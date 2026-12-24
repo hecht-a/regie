@@ -1,0 +1,313 @@
+package main
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"mime"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+)
+
+const (
+	tokenParam     = "k"
+	tokenCookie    = "vmr"
+	cookieLifetime = 365 * 24 * time.Hour
+	maxRequestSize = 1 << 10
+
+	// Délai de reconnexion demandé au navigateur quand le flux d'événements se coupe.
+	streamRetry = "retry: 1000\n\n"
+)
+
+// Server expose l'interface web et l'API. Seule l'API est protégée : les fichiers
+// statiques ne contiennent aucun secret.
+type Server struct {
+	hub     *Hub
+	updater *Updater
+	token   string
+	port    string
+	assets  fs.FS
+	ipLinks bool // liens de liaison par adresse IP plutôt que par nom en .local
+}
+
+func (s *Server) Handler() http.Handler {
+	if s.updater == nil {
+		s.updater = &Updater{current: version, disabled: "mises à jour non configurées"}
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /", s.login(http.FileServerFS(s.assets)))
+	mux.HandleFunc("GET /api/events", s.protect(s.events))
+	mux.HandleFunc("GET /api/info", s.protect(s.info))
+	mux.HandleFunc("POST /api/set", s.protect(s.set))
+	mux.HandleFunc("POST /api/visibility", s.protect(s.visibility))
+	mux.HandleFunc("POST /api/engine/restart", s.protect(s.restartEngine))
+	mux.HandleFunc("GET /api/update", s.protect(s.updateStatus))
+	mux.HandleFunc("POST /api/update/apply", s.protect(s.applyUpdate))
+	mux.HandleFunc("POST /api/macros/save", s.protect(s.saveMacro))
+	mux.HandleFunc("POST /api/macros/delete", s.protect(s.deleteMacro))
+	mux.HandleFunc("POST /api/macros/trigger", s.protect(s.triggerMacro))
+	mux.HandleFunc("POST /api/scenes/save", s.protect(s.scene(s.hub.SaveScene)))
+	mux.HandleFunc("POST /api/scenes/apply", s.protect(s.scene(s.hub.ApplyScene)))
+	mux.HandleFunc("POST /api/scenes/delete", s.protect(s.scene(s.hub.DeleteScene)))
+	return mux
+}
+
+func (s *Server) validToken(candidate string) bool {
+	return subtle.ConstantTimeCompare([]byte(candidate), []byte(s.token)) == 1
+}
+
+// login pose le cookie d'accès quand la page est ouverte avec le lien complet (?k=...).
+// SameSite=Strict : un autre site ne peut pas piloter le mixeur à travers le navigateur.
+func (s *Server) login(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.validToken(r.URL.Query().Get(tokenParam)) {
+			http.SetCookie(w, &http.Cookie{
+				Name: tokenCookie, Value: s.token, Path: "/", HttpOnly: true,
+				SameSite: http.SameSiteStrictMode, MaxAge: int(cookieLifetime.Seconds()),
+			})
+		}
+		w.Header().Set("Cache-Control", "no-cache")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) protect(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie(tokenCookie)
+		if err != nil || !s.validToken(cookie.Value) {
+			http.Error(w, "accès refusé : ouvrir le lien complet affiché sur le PC", http.StatusUnauthorized)
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "flux non supporté", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	if _, err := w.Write([]byte(streamRetry)); err != nil {
+		return
+	}
+	messages, unsubscribe := s.hub.Subscribe()
+	defer unsubscribe()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case message, open := <-messages:
+			if !open {
+				return
+			}
+			if _, err := w.Write(message); err != nil {
+				return
+			}
+			flusher.Flush()
+		}
+	}
+}
+
+// decode lit le corps JSON d'une demande et répond lui-même en cas de refus.
+func decode(w http.ResponseWriter, r *http.Request, into any) bool {
+	// Type imposé : un formulaire d'un autre site ne peut pas l'envoyer sans pré-vérification CORS.
+	if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
+		http.Error(w, "Content-Type application/json attendu", http.StatusUnsupportedMediaType)
+		return false
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestSize))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(into); err != nil {
+		http.Error(w, "demande illisible", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+func reply(w http.ResponseWriter, err error) {
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, ErrInvalidCommand):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, ErrNoServer):
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+	default:
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) set(w http.ResponseWriter, r *http.Request) {
+	var command Command
+	if decode(w, r, &command) {
+		reply(w, s.hub.Apply(r.Context(), command))
+	}
+}
+
+func (s *Server) visibility(w http.ResponseWriter, r *http.Request) {
+	var hidden struct {
+		Strips []int `json:"strips"`
+		Buses  []int `json:"buses"`
+	}
+	if decode(w, r, &hidden) {
+		reply(w, s.hub.SetHidden(r.Context(), hidden.Strips, hidden.Buses))
+	}
+}
+
+// updateStatus dit s'il existe une version plus récente. Une vérification impossible
+// (pas d'accès à Internet) n'est pas une erreur de l'API : elle est décrite dans la réponse.
+func (s *Server) updateStatus(w http.ResponseWriter, r *http.Request) {
+	status, err := s.updater.Check(r.Context(), false)
+	response := struct {
+		UpdateStatus
+		Error string `json:"error"`
+	}{UpdateStatus: status}
+	if err != nil {
+		response.Error = err.Error()
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(response)
+}
+
+func (s *Server) applyUpdate(w http.ResponseWriter, r *http.Request) {
+	var none struct{}
+	if !decode(w, r, &none) {
+		return
+	}
+	installed, err := s.updater.Apply(r.Context())
+	switch {
+	case errors.Is(err, errUpToDate):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case err != nil:
+		http.Error(w, err.Error(), http.StatusBadGateway)
+	default:
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"version": installed})
+	}
+}
+
+func (s *Server) restartEngine(w http.ResponseWriter, r *http.Request) {
+	var none struct{}
+	if decode(w, r, &none) {
+		reply(w, s.hub.RestartEngine(r.Context()))
+	}
+}
+
+func (s *Server) saveMacro(w http.ResponseWriter, r *http.Request) {
+	var macro Macro
+	if decode(w, r, &macro) {
+		reply(w, s.hub.SaveMacro(r.Context(), macro))
+	}
+}
+
+func (s *Server) deleteMacro(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Index int `json:"index"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.DeleteMacro(r.Context(), request.Index))
+	}
+}
+
+func (s *Server) triggerMacro(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Index int  `json:"index"`
+		On    bool `json:"on"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.TriggerMacro(r.Context(), request.Index, request.On))
+	}
+}
+
+// scene adapte une action du hub portant sur une scène nommée.
+func (s *Server) scene(action func(context.Context, string) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Name string `json:"name"`
+		}
+		if decode(w, r, &request) {
+			reply(w, action(r.Context(), request.Name))
+		}
+	}
+}
+
+type pairingLink struct {
+	URL string   `json:"url"`
+	QR  []string `json:"qr"` // lignes de modules, '1' = sombre
+}
+
+// info donne, au navigateur du PC uniquement, les liens à ouvrir sur les autres appareils.
+func (s *Server) info(w http.ResponseWriter, r *http.Request) {
+	links := []pairingLink{}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && net.ParseIP(host).IsLoopback() {
+		for _, host := range s.pairingHosts() {
+			link := pairingLink{URL: fmt.Sprintf("http://%s/?%s=%s", net.JoinHostPort(host, s.port), tokenParam, s.token)}
+			if matrix, _, err := encodeQR(link.URL, qrNoForcedMask); err == nil {
+				link.QR = qrRows(matrix)
+			}
+			links = append(links, link)
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string][]pairingLink{"links": links})
+}
+
+// pairingHosts donne l'adresse à ouvrir sur les autres appareils : le nom du PC en
+// .local, qui survit à un changement d'adresse IP. Les adresses IP ne servent que sur
+// demande (--ip-links) ou si le nom du PC est inutilisable.
+func (s *Server) pairingHosts() []string {
+	if !s.ipLinks {
+		if name, err := os.Hostname(); err == nil {
+			if host, ok := localName(name); ok {
+				return []string{host}
+			}
+		}
+	}
+	return localAddresses()
+}
+
+// localName transforme un nom de machine en nom mDNS (« MonPC » -> « monpc.local »).
+func localName(hostname string) (string, bool) {
+	const maxLabelLength = 63
+	name, _, _ := strings.Cut(strings.ToLower(hostname), ".")
+	if name == "" || len(name) > maxLabelLength {
+		return "", false
+	}
+	for _, character := range name {
+		isLetterOrDigit := character >= 'a' && character <= 'z' || character >= '0' && character <= '9'
+		if !isLetterOrDigit && character != '-' {
+			return "", false
+		}
+	}
+	return name + ".local", true
+}
+
+// localAddresses liste les adresses IPv4 privées de la machine (Wi-Fi, Ethernet).
+func localAddresses() []string {
+	addresses := []string{}
+	found, err := net.InterfaceAddrs()
+	if err != nil {
+		return addresses
+	}
+	for _, address := range found {
+		network, ok := address.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		if ip := network.IP.To4(); ip != nil && ip.IsPrivate() {
+			addresses = append(addresses, ip.String())
+		}
+	}
+	return addresses
+}

@@ -1,0 +1,141 @@
+package main
+
+import (
+	"fmt"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+var demoMacroInstruction = regexp.MustCompile(`^Command\.Button\[(\d+)\]\.State=([01])$`)
+
+var demoInstruction = regexp.MustCompile(`^(Strip|Bus)\[(\d+)\]\.(Gain|Mute|Solo|[AB]\d)=(-?\d+(?:\.\d+)?)$`)
+
+// demoRemote simule un Voicemeeter Potato : il sert au mode --demo et aux tests.
+type demoRemote struct {
+	values   map[string]float32
+	labels   map[string]string
+	dirty    bool
+	started  time.Time
+	restarts int // redémarrages du moteur audio demandés
+
+	macros     map[int]bool // boutons macro enfoncés
+	macroDirty bool
+	macroLog   []string // historique des appuis, pour les tests
+}
+
+func newDemoRemote() *demoRemote {
+	demo := &demoRemote{values: map[string]float32{}, labels: map[string]string{}, dirty: true, started: time.Now(), macros: map[int]bool{}}
+	layout := layouts[KindPotato]
+	stripLabels := []string{"Micro", "Guitare", "", "", "Console", "Musique", "Discord", "Jeu"}
+	stripGains := []float32{0, -6, 0, 0, -12, -18.5, -3, -9}
+	for i := range layout.stripNames() {
+		prefix := fmt.Sprintf("Strip[%d]", i)
+		demo.values[prefix+".Gain"], demo.values[prefix+".Mute"], demo.values[prefix+".Solo"] = stripGains[i], 0, 0
+		demo.labels[prefix+".Label"] = stripLabels[i]
+		for _, route := range layout.Routes {
+			demo.values[prefix+"."+route] = 0
+		}
+		demo.values[prefix+".A1"] = 1 // tout part vers le casque
+	}
+	demo.values["Strip[4].Mute"] = 1
+	demo.values["Strip[0].B1"], demo.values["Strip[5].A2"], demo.values["Strip[7].B2"] = 1, 1, 1
+	for i := range layout.busNames() {
+		prefix := fmt.Sprintf("Bus[%d]", i)
+		demo.values[prefix+".Gain"], demo.values[prefix+".Mute"] = 0, 0
+		demo.labels[prefix+".Label"] = ""
+	}
+	demo.labels["Bus[0].Label"], demo.labels["Bus[1].Label"], demo.labels["Bus[5].Label"] = "Casque", "Enceintes", "Stream"
+	demo.values["Bus[1].Gain"] = -20
+	return demo
+}
+
+func (d *demoRemote) Login() error        { return nil }
+func (d *demoRemote) Logout()             {}
+func (d *demoRemote) Kind() (Kind, error) { return KindPotato, nil }
+
+func (d *demoRemote) Dirty() (bool, error) {
+	dirty := d.dirty
+	d.dirty = false
+	return dirty, nil
+}
+
+func (d *demoRemote) MacroDirty() (bool, error) {
+	dirty := d.macroDirty
+	d.macroDirty = false
+	return dirty, nil
+}
+
+func (d *demoRemote) MacroStatus(button int) (bool, error) { return d.macros[button], nil }
+
+func (d *demoRemote) Float(param string) (float32, error) {
+	value, known := d.values[param]
+	if !known {
+		return 0, fmt.Errorf("paramètre inconnu : %s", param)
+	}
+	return value, nil
+}
+
+func (d *demoRemote) String(param string) (string, error) {
+	label, known := d.labels[param]
+	if !known {
+		return "", fmt.Errorf("paramètre inconnu : %s", param)
+	}
+	return label, nil
+}
+
+// Level fabrique un signal qui respire, atténué par le gain. Comme dans Voicemeeter, le
+// mute d'un bus le fait taire, mais celui d'une entrée ne coupe pas sa mesure de niveau.
+func (d *demoRemote) Level(levelType LevelType, channel int) (float32, error) {
+	prefix := fmt.Sprintf("Bus[%d]", channel/busChannels)
+	isInput := levelType == LevelPostFaderInput
+	if isInput {
+		physical := len(layouts[KindPotato].PhysicalStrips) * physicalStripChannels
+		index := channel / physicalStripChannels
+		if channel >= physical {
+			index = len(layouts[KindPotato].PhysicalStrips) + (channel-physical)/virtualStripChannels
+		}
+		prefix = fmt.Sprintf("Strip[%d]", index)
+	}
+	if !isInput && d.values[prefix+".Mute"] != 0 {
+		return 0, nil
+	}
+	elapsed := time.Since(d.started).Seconds()
+	seed := float64(len(prefix)*7 + int(prefix[len(prefix)-2]))
+	wave := 0.5 + 0.5*math.Sin(elapsed*(1.3+math.Mod(seed, 5)*0.4)+seed)
+	amplitude := 0.05 + 0.45*wave*wave
+	return float32(amplitude * math.Pow(10, float64(d.values[prefix+".Gain"])/20)), nil
+}
+
+func (d *demoRemote) Run(script string) error {
+	for _, instruction := range strings.FieldsFunc(script, func(r rune) bool { return r == ';' || r == ',' || r == '\n' }) {
+		if strings.TrimSpace(instruction) == strings.TrimSuffix(restartEngineScript, ";") {
+			d.restarts++
+			continue
+		}
+		if macro := demoMacroInstruction.FindStringSubmatch(strings.TrimSpace(instruction)); macro != nil {
+			button, _ := strconv.Atoi(macro[1])
+			d.macros[button] = macro[2] == "1"
+			d.macroDirty = true
+			d.macroLog = append(d.macroLog, macro[1]+"="+macro[2])
+			continue
+		}
+		match := demoInstruction.FindStringSubmatch(strings.TrimSpace(instruction))
+		if match == nil {
+			return fmt.Errorf("instruction refusée : %q", instruction)
+		}
+		param := fmt.Sprintf("%s[%s].%s", match[1], match[2], match[3])
+		if _, known := d.values[param]; !known {
+			return fmt.Errorf("paramètre inconnu : %s", param)
+		}
+		value, err := strconv.ParseFloat(match[4], 32)
+		if err != nil {
+			return err
+		}
+		d.values[param] = float32(value)
+		d.dirty = true
+	}
+	return nil
+}

@@ -1,0 +1,434 @@
+[
+ {
+  "text": "",
+  "mask": 0,
+  "version": 1,
+  "sha256": "4ce260f1891fd1b827103e74ba1bc3c445e9a9c336d6d5a0e03656ccb28da00e"
+ },
+ {
+  "text": "",
+  "mask": 1,
+  "version": 1,
+  "sha256": "8e483b7db5c8206e00c27085b2ea1c8999d2d1dc31c51d9d75f71f624c9788c4"
+ },
+ {
+  "text": "",
+  "mask": 2,
+  "version": 1,
+  "sha256": "c5b2ff57c6c72524628f36231579f6d838d85c950c53802481414817fa45d050"
+ },
+ {
+  "text": "",
+  "mask": 3,
+  "version": 1,
+  "sha256": "f22e75050053fe3062ab016ee58f7a9d71f94519d6989ca3ba044962ddc7db62"
+ },
+ {
+  "text": "",
+  "mask": 4,
+  "version": 1,
+  "sha256": "f92949913cefb3ccc375b3d86fd3f8978bce56f50528bc7e1d0fbe2591a89930"
+ },
+ {
+  "text": "",
+  "mask": 5,
+  "version": 1,
+  "sha256": "aed2110e6fb662434341969561d3317cb839e7782948a27d1bf3dd09c38f857b"
+ },
+ {
+  "text": "",
+  "mask": 6,
+  "version": 1,
+  "sha256": "75231898ebe631b5700ca6a743071a286342718784d644815e63017a04e6ad44"
+ },
+ {
+  "text": "",
+  "mask": 7,
+  "version": 1,
+  "sha256": "85c87ede59c823667e04bf29223e4ff3d2b1fc192c8caab0d185923f3ccd25cf"
+ },
+ {
+  "text": "VM",
+  "mask": 0,
+  "version": 1,
+  "sha256": "0f19603af6d1ef1d11c217a6ebc0d03a3d4a097161f572c87299f41b6b1a3d73"
+ },
+ {
+  "text": "VM",
+  "mask": 1,
+  "version": 1,
+  "sha256": "07fee91e5270285878d027a8146a3a6f3c679343205b887ac7c7b99cac1ec6db"
+ },
+ {
+  "text": "VM",
+  "mask": 2,
+  "version": 1,
+  "sha256": "d7fc140c7f2871fd42c88b4883a83d1cc14e44f19892e9ecc309aa272f668af8"
+ },
+ {
+  "text": "VM",
+  "mask": 3,
+  "version": 1,
+  "sha256": "bf7b0ba8a8468f587fed7bc97083483f8ccd79d716b52d40f879092b6c4ce347"
+ },
+ {
+  "text": "VM",
+  "mask": 4,
+  "version": 1,
+  "sha256": "28f19e8abd3ea7eae213f7c15214a00de18654152cf8c11d134228cab34b897c"
+ },
+ {
+  "text": "VM",
+  "mask": 5,
+  "version": 1,
+  "sha256": "7ef925a6ec4ce54dc6b6e7175bb85aba5fdfeccc108cb0615aae0500da6e74d2"
+ },
+ {
+  "text": "VM",
+  "mask": 6,
+  "version": 1,
+  "sha256": "95d4518e3f2907f02a38f9828b2a97740764a68c252b4f4fb44edd07ca8ed78c"
+ },
+ {
+  "text": "VM",
+  "mask": 7,
+  "version": 1,
+  "sha256": "3216c15b65227b47b2ae55289c1d7965f3040d5507ef77742af375cb871410d2"
+ },
+ {
+  "text": "http://10.0.0.2/",
+  "mask": 0,
+  "version": 1,
+  "sha256": "a26955616763143027f13a0f8d5dd63fd5d178d2ab8ec7cced42c0a063b3c6bc"
+ },
+ {
+  "text": "http://10.0.0.2/",
+  "mask": 1,
+  "version": 1,
+  "sha256": "1f53226445ce20c6bfdac3792842047c16731bdec8c4b9335e70de127ecd3fc4"
+ },
+ {
+  "text": "http://10.0.0.2/",
+  "mask": 2,
+  "version": 1,
+  "sha256": "8d462f4e551c8f3d55180f6ab1bf6169b1f367233b1899e27b2579db5d39f24d"
+ },
+ {
+  "text": "http://10.0.0.2/",
+  "mask": 3,
+  "version": 1,
+  "sha256": "e61205ba6103b291ea0a5c2789256eafb44af324081cc2a3f86fcaf1c9824796"
+ },
+ {
+  "text": "http://10.0.0.2/",
+  "mask": 4,
+  "version": 1,
+  "sha256": "ed51fa6d08d16b0869902c0b169de06c432d1d8c2c820decb30a96ded287f9ae"
+ },
+ {
+  "text": "http://10.0.0.2/",
+  "mask": 5,
+  "version": 1,
+  "sha256": "ebb9a33a2d7765a7b9844dd82c2dbd14fdf399c30e64710e4cbdeb4990fbfc84"
+ },
+ {
+  "text": "http://10.0.0.2/",
+  "mask": 6,
+  "version": 1,
+  "sha256": "03580a289122e61a1c27e68ff4dcb7e0ac24161a53369dac61c60757fa990321"
+ },
+ {
+  "text": "http://10.0.0.2/",
+  "mask": 7,
+  "version": 1,
+  "sha256": "36c273d9b048f047aff9ee3748804ea550c5a36cc03c399b2620c6f99c2cbadd"
+ },
+ {
+  "text": "http://192.168.1.20:8787/?k=abcd",
+  "mask": 0,
+  "version": 2,
+  "sha256": "3a472a4bccf8946767963701f9e1e4dc3b17c341185400f476e082f41895cca3"
+ },
+ {
+  "text": "http://192.168.1.20:8787/?k=abcd",
+  "mask": 1,
+  "version": 2,
+  "sha256": "35c74d6191f2d32eef78893bcdd37f5ed13c2478a2a95e977096d37d0d414027"
+ },
+ {
+  "text": "http://192.168.1.20:8787/?k=abcd",
+  "mask": 2,
+  "version": 2,
+  "sha256": "386098656bef547b22a4b7bb7cb26bf647e1d25ee33b6027b571824dd1f0593a"
+ },
+ {
+  "text": "http://192.168.1.20:8787/?k=abcd",
+  "mask": 3,
+  "version": 2,
+  "sha256": "a73746e8fad1c33938f4861a741bccfe174116a9d17975ca45cb3e097525b1a0"
+ },
+ {
+  "text": "http://192.168.1.20:8787/?k=abcd",
+  "mask": 4,
+  "version": 2,
+  "sha256": "fdbb0e8a27676167c5f1378adfd98b425df9eec002152355bf4cfd2e7b05d502"
+ },
+ {
+  "text": "http://192.168.1.20:8787/?k=abcd",
+  "mask": 5,
+  "version": 2,
+  "sha256": "b8e700d151d50b6ae88ee1a0dc6ac6584be0edd13bae96646d489f9baadcaea1"
+ },
+ {
+  "text": "http://192.168.1.20:8787/?k=abcd",
+  "mask": 6,
+  "version": 2,
+  "sha256": "c5662902044a41b01701507003f1146039ad55ca42ed8ac308f3ef4a1c6ddc5a"
+ },
+ {
+  "text": "http://192.168.1.20:8787/?k=abcd",
+  "mask": 7,
+  "version": 2,
+  "sha256": "f3fb164d263b61ae0bbd8a74f9815d381de28588291e752f8ddb8d01c94d2a52"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=abcdefghjk",
+  "mask": 0,
+  "version": 3,
+  "sha256": "1e7c415a4432bfe638a0653b511eefdc23d36acbabf7bcd320370d6315802f7d"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=abcdefghjk",
+  "mask": 1,
+  "version": 3,
+  "sha256": "74a92f20d41af1ae3bd0b250d7a87a9f89d4b8e8e71b58d3a9063e54e9761517"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=abcdefghjk",
+  "mask": 2,
+  "version": 3,
+  "sha256": "c78c1767ee83fb24c41f8e8d3c4d2142761ad8cd3d2fc31b1136c7ab1e1a39a7"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=abcdefghjk",
+  "mask": 3,
+  "version": 3,
+  "sha256": "dcc71b0e29023978e07c5d5fc3799c470fdd744fe6c1bddf71afcc24004330fc"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=abcdefghjk",
+  "mask": 4,
+  "version": 3,
+  "sha256": "16eef425ba4245997f8d2752aa2e6de6bfa5f4d00a5c943a3ce4f03b64cd8332"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=abcdefghjk",
+  "mask": 5,
+  "version": 3,
+  "sha256": "c6095828eb7891ca2b06bc71b2fa6d2968a55252bcca57c00da637aeba93f806"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=abcdefghjk",
+  "mask": 6,
+  "version": 3,
+  "sha256": "bbce9cba9266a607486e28039a3705deef7f2ab4a55ce38725ed1d532a663e46"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=abcdefghjk",
+  "mask": 7,
+  "version": 3,
+  "sha256": "bf4544169ded6dae4d97fea5431e82fedae45b3cccdf43ac621d2c01c5e7d47b"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=z9z9z9z9z9z9z9z9z9z9z9",
+  "mask": 0,
+  "version": 3,
+  "sha256": "a5f2661823fecf264afc37661898addef5def8201628cbfc20822e9769f516e3"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=z9z9z9z9z9z9z9z9z9z9z9",
+  "mask": 1,
+  "version": 3,
+  "sha256": "80138c0a694b124e25e540a76d553a137196af527a56ec376a9171051a7beb77"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=z9z9z9z9z9z9z9z9z9z9z9",
+  "mask": 2,
+  "version": 3,
+  "sha256": "efe7367543edcf1bcd1ea4c607355470f58b463dab92837f847a5bf729ee121e"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=z9z9z9z9z9z9z9z9z9z9z9",
+  "mask": 3,
+  "version": 3,
+  "sha256": "db101226d0f298ae776f735f2f6ee7d2f3ed14b445671c5939f4a085214c2368"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=z9z9z9z9z9z9z9z9z9z9z9",
+  "mask": 4,
+  "version": 3,
+  "sha256": "b99c4aa96a96b7a4f47ad18762e7635c5f2d07143ead9e23d83ee5c493a14829"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=z9z9z9z9z9z9z9z9z9z9z9",
+  "mask": 5,
+  "version": 3,
+  "sha256": "bcf32d5358a3d4580c9047baea0276d86038f638b2e7d67fb0daacee505bd3ae"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=z9z9z9z9z9z9z9z9z9z9z9",
+  "mask": 6,
+  "version": 3,
+  "sha256": "d7eb0685b2220903376bd9c45c1484ab59585716b083f842be47f7c1d874362b"
+ },
+ {
+  "text": "http://192.168.100.200:8787/?k=z9z9z9z9z9z9z9z9z9z9z9",
+  "mask": 7,
+  "version": 3,
+  "sha256": "8908f25a5e27658e1bc701b4fe604ff27c48a229b099e8d34ad3c7f4e0a7364e"
+ },
+ {
+  "text": "http://pc-du-salon.example:8787/?k=abcdefghjk&vue=console-tablette",
+  "mask": 0,
+  "version": 4,
+  "sha256": "af83981012193231dabae8f4c828aa3ca24867296ebbda0e0b75c805ea70a166"
+ },
+ {
+  "text": "http://pc-du-salon.example:8787/?k=abcdefghjk&vue=console-tablette",
+  "mask": 1,
+  "version": 4,
+  "sha256": "6d1d57c3c6b9e71d992a10cb2a311e4f73c14b8a123b4ed06ad617e58fc86f11"
+ },
+ {
+  "text": "http://pc-du-salon.example:8787/?k=abcdefghjk&vue=console-tablette",
+  "mask": 2,
+  "version": 4,
+  "sha256": "0f411baba1994dcfabe9f60e92b7ca2c5c5deb7535cc6196c5d44d67ab723e43"
+ },
+ {
+  "text": "http://pc-du-salon.example:8787/?k=abcdefghjk&vue=console-tablette",
+  "mask": 3,
+  "version": 4,
+  "sha256": "27dc9b909c0ff105aca17823ab92e92c6f387fc1c0b19dc747f7043b8fe6916e"
+ },
+ {
+  "text": "http://pc-du-salon.example:8787/?k=abcdefghjk&vue=console-tablette",
+  "mask": 4,
+  "version": 4,
+  "sha256": "a8005b9f7224a740bccbdbe9e81cf9078c7c0a27d98c957ce7aee5b9444c0657"
+ },
+ {
+  "text": "http://pc-du-salon.example:8787/?k=abcdefghjk&vue=console-tablette",
+  "mask": 5,
+  "version": 4,
+  "sha256": "51726ff829dcfc82fb4e5566dc75b4ce3aa743a4b5c45c7164d33847b7dfc4f3"
+ },
+ {
+  "text": "http://pc-du-salon.example:8787/?k=abcdefghjk&vue=console-tablette",
+  "mask": 6,
+  "version": 4,
+  "sha256": "102e6edbe51ccb785922dd2cec948679d5d5b1b5445fd4c8541d3ddd79a9ab22"
+ },
+ {
+  "text": "http://pc-du-salon.example:8787/?k=abcdefghjk&vue=console-tablette",
+  "mask": 7,
+  "version": 4,
+  "sha256": "7a017f7d00cf1b873665d98807d85ed640ebf62cc744a0b88fe1a14da6c77160"
+ },
+ {
+  "text": "Télécommande Voicemeeter, accents et octets UTF-8 : é è à ç ù € xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "mask": 0,
+  "version": 5,
+  "sha256": "ccb71d38b8bd0634abba85d8e4ab9fbf6620af6154c31c6649c97c2d7d998969"
+ },
+ {
+  "text": "Télécommande Voicemeeter, accents et octets UTF-8 : é è à ç ù € xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "mask": 1,
+  "version": 5,
+  "sha256": "344240e9a24892f5c517d0b3ba7b25960429a0ac6a315f74d74b3a1f1cbda11f"
+ },
+ {
+  "text": "Télécommande Voicemeeter, accents et octets UTF-8 : é è à ç ù € xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "mask": 2,
+  "version": 5,
+  "sha256": "0f396f0504cd9d274438014241289fd0fc3fd21bf7c0472eb353b03698646088"
+ },
+ {
+  "text": "Télécommande Voicemeeter, accents et octets UTF-8 : é è à ç ù € xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "mask": 3,
+  "version": 5,
+  "sha256": "9f4ae6f58b85899ad63b84439055ef93674de4bdd8737874a7da9c5bae424cd9"
+ },
+ {
+  "text": "Télécommande Voicemeeter, accents et octets UTF-8 : é è à ç ù € xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "mask": 4,
+  "version": 5,
+  "sha256": "0b8c4f6d8e5720b1eb6bf83cd147345a98d632019d5ebe676c61cd657b890450"
+ },
+ {
+  "text": "Télécommande Voicemeeter, accents et octets UTF-8 : é è à ç ù € xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "mask": 5,
+  "version": 5,
+  "sha256": "5a02e9c76877c4bf630f573037d9f44aeff27053a8136ecd7eb6a71dfa896384"
+ },
+ {
+  "text": "Télécommande Voicemeeter, accents et octets UTF-8 : é è à ç ù € xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "mask": 6,
+  "version": 5,
+  "sha256": "77781b7d915e6ba00aed474b2fa099ffe920d9a4a49a9663384b3ab157a02b5e"
+ },
+ {
+  "text": "Télécommande Voicemeeter, accents et octets UTF-8 : é è à ç ù € xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "mask": 7,
+  "version": 5,
+  "sha256": "e7653eb80ef008e97f216bdfe0304538421ff1b61d23537e55381f9814749ae6"
+ },
+ {
+  "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+  "mask": 0,
+  "version": 5,
+  "sha256": "c86866eba1c6a3670aef4666cb0907c6d87db68caa47302461f4cd274ba88d1a"
+ },
+ {
+  "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+  "mask": 1,
+  "version": 5,
+  "sha256": "916fbd5e6b8322c9a03cb1d53269c33be30d9ff1d74581d365ef58080c3cfc40"
+ },
+ {
+  "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+  "mask": 2,
+  "version": 5,
+  "sha256": "9164499e8408e091ae74f21dd0b644070ba2925c69c9480c851c1f3070fcdeae"
+ },
+ {
+  "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+  "mask": 3,
+  "version": 5,
+  "sha256": "68efce71fe3dd6452f7c25b2f3deaca5b7e177097570f56e1300e95f68b791a5"
+ },
+ {
+  "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+  "mask": 4,
+  "version": 5,
+  "sha256": "cab225c530a7004ad9a5a4b585219864ade8cee93c950bfda67312299d0e2536"
+ },
+ {
+  "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+  "mask": 5,
+  "version": 5,
+  "sha256": "6aeed07325cfb55b787b8ceeefe573a2dd6e38c0675d46b6b8e4611c630425b5"
+ },
+ {
+  "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+  "mask": 6,
+  "version": 5,
+  "sha256": "be4d1a3f85d08969cb174a0ab7ad3d8b8197eb6cf45f228d5181f2d7d16df4ed"
+ },
+ {
+  "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+  "mask": 7,
+  "version": 5,
+  "sha256": "1b9d07265dafa9c732d34770546de9097bc04947abff53568ae90620d1dcddb0"
+ }
+]

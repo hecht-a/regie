@@ -1,0 +1,169 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"unsafe"
+)
+
+const (
+	remoteDLLName = "VoicemeeterRemote64.dll"
+	// Clé de désinstallation de Voicemeeter : son UninstallString donne le dossier d'installation.
+	uninstallKey     = `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\VB:Voicemeeter {17359A74-1236-5467}`
+	keyWow6432       = 0x0200 // KEY_WOW64_32KEY : Voicemeeter s'enregistre côté 32 bits
+	stringBufferSize = 512    // taille fixée par l'API pour GetParameterStringW
+	codeNoServer     = -2
+)
+
+// dllRemote appelle VoicemeeterRemote64.dll. Aucun flottant n'est passé par valeur :
+// les lectures passent par pointeur et les écritures par un script texte.
+type dllRemote struct {
+	login, logout, kind, dirty, getFloat, getString, getLevel, setParameters *syscall.LazyProc
+	macroDirty, macroStatus                                                  *syscall.LazyProc
+}
+
+func openRemote(path string) (Remote, error) {
+	if path == "" {
+		path = findRemoteDLL()
+	}
+	dll := syscall.NewLazyDLL(path)
+	if err := dll.Load(); err != nil {
+		return nil, fmt.Errorf("Voicemeeter est introuvable sur ce PC (%s) : %w", path, err)
+	}
+	return &dllRemote{
+		login:         dll.NewProc("VBVMR_Login"),
+		logout:        dll.NewProc("VBVMR_Logout"),
+		kind:          dll.NewProc("VBVMR_GetVoicemeeterType"),
+		dirty:         dll.NewProc("VBVMR_IsParametersDirty"),
+		getFloat:      dll.NewProc("VBVMR_GetParameterFloat"),
+		getString:     dll.NewProc("VBVMR_GetParameterStringW"),
+		getLevel:      dll.NewProc("VBVMR_GetLevel"),
+		setParameters: dll.NewProc("VBVMR_SetParameters"),
+		macroDirty:    dll.NewProc("VBVMR_MacroButton_IsDirty"),
+		macroStatus:   dll.NewProc("VBVMR_MacroButton_GetStatus"),
+	}, nil
+}
+
+func findRemoteDLL() string {
+	if directory, err := installDirectory(); err == nil {
+		return filepath.Join(directory, remoteDLLName)
+	}
+	return filepath.Join(os.Getenv("ProgramFiles(x86)"), "VB", "Voicemeeter", remoteDLLName)
+}
+
+func installDirectory() (string, error) {
+	path, err := syscall.UTF16PtrFromString(uninstallKey)
+	if err != nil {
+		return "", err
+	}
+	name, err := syscall.UTF16PtrFromString("UninstallString")
+	if err != nil {
+		return "", err
+	}
+	for _, access := range []uint32{syscall.KEY_READ | keyWow6432, syscall.KEY_READ} {
+		var key syscall.Handle
+		if syscall.RegOpenKeyEx(syscall.HKEY_LOCAL_MACHINE, path, 0, access, &key) != nil {
+			continue
+		}
+		var buffer [1024]uint16
+		size := uint32(len(buffer) * 2)
+		err := syscall.RegQueryValueEx(key, name, nil, nil, (*byte)(unsafe.Pointer(&buffer[0])), &size)
+		syscall.RegCloseKey(key)
+		if err == nil {
+			return filepath.Dir(strings.Trim(syscall.UTF16ToString(buffer[:]), `"`)), nil
+		}
+	}
+	return "", fmt.Errorf("clé de registre de Voicemeeter absente")
+}
+
+// result convertit le code de retour (un `long` C) en erreur Go.
+func result(function string, code uintptr) error {
+	switch value := int32(code); {
+	case value == 0:
+		return nil
+	case value == codeNoServer:
+		return ErrNoServer
+	default:
+		return fmt.Errorf("%s a renvoyé %d", function, value)
+	}
+}
+
+func (r *dllRemote) Login() error {
+	code, _, _ := r.login.Call()
+	if int32(code) == 1 { // connecté à l'API, mais Voicemeeter n'est pas encore lancé
+		return nil
+	}
+	return result("VBVMR_Login", code)
+}
+
+func (r *dllRemote) Logout() {
+	r.logout.Call()
+}
+
+func (r *dllRemote) Kind() (Kind, error) {
+	var kind int32
+	code, _, _ := r.kind.Call(uintptr(unsafe.Pointer(&kind)))
+	return Kind(kind), result("VBVMR_GetVoicemeeterType", code)
+}
+
+func (r *dllRemote) Dirty() (bool, error) {
+	code, _, _ := r.dirty.Call()
+	if int32(code) == 1 {
+		return true, nil
+	}
+	return false, result("VBVMR_IsParametersDirty", code)
+}
+
+func (r *dllRemote) Float(param string) (float32, error) {
+	name, err := syscall.BytePtrFromString(param)
+	if err != nil {
+		return 0, err
+	}
+	var value float32
+	code, _, _ := r.getFloat.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&value)))
+	return value, result("VBVMR_GetParameterFloat", code)
+}
+
+func (r *dllRemote) String(param string) (string, error) {
+	name, err := syscall.BytePtrFromString(param)
+	if err != nil {
+		return "", err
+	}
+	var buffer [stringBufferSize + 1]uint16
+	code, _, _ := r.getString.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&buffer[0])))
+	return syscall.UTF16ToString(buffer[:]), result("VBVMR_GetParameterStringW", code)
+}
+
+func (r *dllRemote) Level(levelType LevelType, channel int) (float32, error) {
+	var value float32
+	code, _, _ := r.getLevel.Call(uintptr(levelType), uintptr(channel), uintptr(unsafe.Pointer(&value)))
+	return value, result("VBVMR_GetLevel", code)
+}
+
+func (r *dllRemote) MacroDirty() (bool, error) {
+	code, _, _ := r.macroDirty.Call()
+	if int32(code) > 0 { // numéro du dernier bouton modifié
+		return true, nil
+	}
+	return false, result("VBVMR_MacroButton_IsDirty", code)
+}
+
+// MacroStatus lit l'état enfoncé ou relâché d'un bouton (mode par défaut de l'API).
+func (r *dllRemote) MacroStatus(button int) (bool, error) {
+	const pushOrRelease = 0 // VBVMR_MACROBUTTON_MODE_DEFAULT
+	var value float32
+	code, _, _ := r.macroStatus.Call(uintptr(button), uintptr(unsafe.Pointer(&value)), pushOrRelease)
+	return value != 0, result("VBVMR_MacroButton_GetStatus", code)
+}
+
+func (r *dllRemote) Run(script string) error {
+	text, err := syscall.BytePtrFromString(script)
+	if err != nil {
+		return err
+	}
+	code, _, _ := r.setParameters.Call(uintptr(unsafe.Pointer(text)))
+	return result("VBVMR_SetParameters", code)
+}

@@ -1,0 +1,162 @@
+# Régie
+
+Télécommande web pour Voicemeeter : un seul exécutable Windows qui sert une interface
+tactile sur le réseau local et pilote Voicemeeter par son API Remote officielle
+(`VoicemeeterRemote64.dll`, installée avec Voicemeeter). Aucune dépendance, aucun
+runtime à installer.
+
+## Interface
+
+- **Tablette (720 px de large et plus)** : console complète sur un écran, entrées et
+  sorties côte à côte, faders verticaux avec VU-mètre et échelle en dB. Quand les voies
+  ne tiennent plus en largeur, leur zone défile horizontalement (l'échelle reste en
+  place) : un balayage horizontal fait défiler, un glissé vertical règle le fader.
+- **Téléphone** : liste à faders horizontaux, onglets Entrées / Sorties / Macros.
+- **Par voie** : gain, mute, solo (entrées), VU-mètre avec tenue de crête, sorties
+  actives rappelées sous le nom. Une voie coupée passe entièrement en gris ; son niveau
+  reste affiché, sans couleur, pour savoir qu'un signal arrive.
+- **Gestes** : glisser un fader (le déplacement est relatif, poser le doigt ne change
+  rien) ; double appui sur un fader pour revenir à 0 dB ; appui sur le nom d'une voie
+  pour ouvrir son panneau (réglage au demi-dB, mute, solo, envoi vers chaque sortie).
+- **Réglages** (bouton en haut à droite) : voies affichées, scènes, boutons macro,
+  version et mise à jour, redémarrage du moteur audio.
+- **Scènes** : un état complet du mixeur (gains, mutes, envois vers les sorties ; pas
+  le solo) enregistré sous un nom. Un premier appui sur la scène l'arme, un second la
+  rappelle : un appui accidentel ne change donc rien.
+- **Boutons macro** : les boutons de l'application MacroButtons se pilotent depuis une
+  colonne « Macros » (un onglet sur téléphone). Comme l'API ne donne ni leur liste ni
+  leur nom, chaque bouton se déclare dans les réglages : son numéro (à partir de 0),
+  un libellé et son type. « Deux positions » suit l'état du bouton ; « Impulsion »
+  l'enfonce puis le relâche, et c'est le serveur qui relâche, pour qu'une coupure
+  réseau ne le laisse jamais enfoncé. MacroButtons doit être lancé sur le PC.
+- **Poignée des macros** : entre les voies et les macros, une poignée se glisse pour
+  répartir la largeur. Élargie, la colonne aligne plusieurs boutons par rangée.
+- **Alerte de solo** : dès qu'une entrée est en solo, même masquée, un bouton orange le
+  signale en haut de l'écran ; un appui désactive tous les solos.
+- **Verrouillage** (cadenas) : un appui bloque tous les réglages, les VU-mètres restent
+  vivants. Un appui maintenu d'environ une seconde déverrouille.
+- **Reprise de connexion** : au réveil de l'appareil ou après une coupure du réseau,
+  l'affichage est estompé et bloqué tant que l'état réel n'est pas revenu du PC.
+
+Voies masquées, scènes et boutons macro sont enregistrés sur le PC et partagés par tous
+les appareils. Le verrou et la largeur des macros sont propres à chaque appareil.
+
+Sur une tablette dédiée, régler l'écran pour qu'il reste allumé : la page ne peut pas
+l'empêcher de se mettre en veille, les navigateurs réservent cette fonction au HTTPS.
+
+## Installation sur le PC de Voicemeeter
+
+1. Télécharger `regie.exe` depuis la dernière publication du dépôt GitHub (onglet
+   « Releases ») et le ranger dans un dossier stable, par exemple `C:\Outils\`.
+2. Double-cliquer dessus. Le navigateur s'ouvre sur l'interface et affiche un QR code et
+   le lien à ouvrir sur les autres appareils. Ce lien utilise le nom du PC en `.local`
+   (par exemple `http://monpc.local:8787/…`) : il reste valable si l'adresse IP du PC
+   change. Accepter la demande du pare-feu Windows pour les réseaux **privés**.
+3. Sur la tablette ou le téléphone (même Wi-Fi) : scanner le QR code ou ouvrir le lien,
+   puis ajouter la page à l'écran d'accueil (Safari : Partager → « Sur l'écran
+   d'accueil »). Le lien contient le code d'accès, il faut le garder entier.
+4. Lancement automatique à chaque ouverture de session :
+
+   ```
+   regie.exe --install
+   ```
+
+   `--uninstall` le retire.
+
+Régie tourne sans fenêtre, avec une icône dans la zone de notification (près de
+l'horloge) : un clic ouvre la télécommande sur le PC, un clic droit propose de quitter.
+
+Si une ancienne version nommée `voicemeeter-remote-web.exe` était installée, ses réglages
+(code d'accès, scènes, voies masquées) sont repris au premier lancement de `regie.exe`.
+
+## Mise à jour
+
+Les réglages affichent la version installée. Quand une version plus récente est publiée
+sur GitHub, un bouton « Installer la mise à jour » apparaît, depuis n'importe quel
+appareil relié : le PC télécharge le nouvel exécutable, vérifie son empreinte SHA-256,
+remplace l'ancien et relance Régie. La connexion se coupe quelques secondes puis revient.
+
+- La source est figée dans l'exécutable à sa construction (le dépôt GitHub d'où il
+  vient) : une interface peut seulement demander « installe la dernière version
+  publiée », jamais choisir un fichier.
+- Les publications doivent être téléchargeables sans compte : cela suppose un dépôt
+  **public**.
+- Un exécutable construit à la main, sans dépôt, n'a pas de mise à jour automatique.
+- L'empreinte protège d'un téléchargement abîmé. La confiance dans le contenu repose sur
+  HTTPS et sur le compte GitHub qui publie : qui contrôle ce compte contrôle ce que le
+  PC installe.
+
+## Options
+
+| Option | Effet |
+| --- | --- |
+| `--listen :8787` | Adresse et port d'écoute |
+| `--background` | Démarre sans ouvrir le navigateur (utilisé par le lancement automatique) |
+| `--demo` | Simule un Voicemeeter Potato, pour essayer l'interface sans Voicemeeter |
+| `--dll <chemin>` | Chemin de `VoicemeeterRemote64.dll` si la détection échoue |
+| `--ip-links` | Affiche les liens par adresse IP, pour un appareil qui ne résout pas les noms en `.local` (certains Android anciens) |
+| `--install` / `--uninstall` | Ajoute ou retire le lancement à l'ouverture de session |
+
+Les données sont dans `%APPDATA%\regie\` : `token` (code d'accès), `config.json` (voies
+masquées, scènes et boutons macro) et `server.log` (journal). Supprimer `token` en
+génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
+
+## Sécurité
+
+- L'API exige le code d'accès (cookie `HttpOnly`, `SameSite=Strict`) : un autre appareil
+  du réseau ou un site web ouvert dans le navigateur ne peut pas piloter le mixeur.
+- Les commandes sont limitées à des listes fermées (gain, mute, solo, envois, scènes et
+  macros déclarées) ; le nom du paramètre Voicemeeter est construit par le serveur,
+  jamais repris de la requête.
+- Le trafic est en HTTP, non chiffré : à utiliser sur le réseau local uniquement, ne pas
+  exposer le port sur Internet.
+
+## Développement
+
+```
+go test ./...            # tests (Voicemeeter et GitHub simulés)
+go run . --demo          # interface de démonstration, sur toute plateforme
+./build.sh v1.2.3 proprietaire/depot   # dist/regie.exe et son empreinte
+```
+
+La CI GitHub (`.github/workflows/regie.yml`) lance les tests et construit `regie.exe` à
+chaque poussée ; l'exécutable est dans les artefacts de l'exécution. Pour publier une
+version, pousser une étiquette :
+
+```
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+### Tests de bout en bout
+
+Les scripts de `e2e/` pilotent Chrome en émulation tactile (tablette puis téléphone)
+contre le mode démo. Il faut Node 22 ou plus récent et Chrome.
+
+```
+go run . --demo --background --listen 127.0.0.1:8787 &
+chrome --headless=new --remote-debugging-port=9333 about:blank &
+node e2e/test.mjs "http://127.0.0.1:8787/?k=<code d'accès>"
+```
+
+Le code d'accès est dans le fichier `token` du dossier de données. `e2e/network.mjs`
+teste la coupure réseau silencieuse à travers le relais `e2e/proxy.mjs` (mode d'emploi
+en tête de chaque fichier). Relancer le mode démo avant chaque passage : il repart
+toujours du même état.
+
+### Fichiers
+
+| Fichier | Rôle |
+| --- | --- |
+| `mixer.go` | Modèle : éditions de Voicemeeter, lecture de l'état et des niveaux, commandes |
+| `hub.go` | Connexion à Voicemeeter et diffusion en direct (Server-Sent Events) |
+| `config.go` | Voies masquées, scènes et boutons macro, enregistrés dans `config.json` |
+| `server.go` | Routes HTTP et contrôle d'accès |
+| `update.go` | Vérification et installation des mises à jour depuis GitHub |
+| `qr.go` | Générateur de QR code, vérifié contre une implémentation de référence (`testdata/`) |
+| `remote_windows.go` | Appels à la DLL Voicemeeter |
+| `platform_windows.go` | Lancement automatique, navigateur, boîtes de dialogue, relance |
+| `tray_windows.go` | Icône de la zone de notification |
+| `demo.go` | Voicemeeter simulé (mode `--demo` et tests) |
+| `web/` | Interface (HTML, CSS, JavaScript sans dépendance), embarquée dans l'exécutable |
+| `e2e/` | Tests de bout en bout en émulation tactile |

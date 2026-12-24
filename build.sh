@@ -1,0 +1,19 @@
+#!/bin/sh
+# Construit dist/regie.exe (Windows 64 bits) et son empreinte SHA-256.
+#
+#   ./build.sh [version] [dépôt GitHub]
+#
+# La version s'affiche dans les réglages ; le dépôt (« propriétaire/nom ») est celui où
+# l'exécutable ira chercher ses mises à jour. Sans dépôt, la mise à jour est désactivée.
+set -eu
+
+cd "$(dirname "$0")"
+version="${1:-dev}"
+repository="${2:-}"
+
+mkdir -p dist
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
+  -ldflags "-H=windowsgui -s -w -X main.version=${version} -X main.updateRepository=${repository}" \
+  -o dist/regie.exe .
+(cd dist && sha256sum regie.exe > regie.exe.sha256)
+echo "dist/regie.exe construit (version ${version})"

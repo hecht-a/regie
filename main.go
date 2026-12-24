@@ -1,0 +1,194 @@
+// Régie : télécommande web pour Voicemeeter. Sert une interface tactile sur le réseau
+// local et relaie les réglages à Voicemeeter par son API Remote officielle.
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"embed"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+//go:embed web
+var embedded embed.FS
+
+const (
+	appName       = "regie"
+	appTitle      = "Régie"
+	legacyAppName = "voicemeeter-remote-web" // nom du dossier de données avant le renommage
+	defaultListen = ":8787"
+	tokenLength   = 10
+
+	listenRetries    = 50
+	listenRetryPause = 200 * time.Millisecond
+	tokenAlphabet    = "abcdefghjkmnpqrstuvwxyz23456789" // sans caractères ambigus (l, 1, o, 0, i)
+)
+
+func main() {
+	if err := run(); err != nil {
+		log.Print(err)
+		showMessage(appTitle, err.Error())
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	listen := flag.String("listen", defaultListen, "adresse d'écoute")
+	demo := flag.Bool("demo", false, "simule Voicemeeter Potato (pour essayer l'interface)")
+	background := flag.Bool("background", false, "démarre sans ouvrir le navigateur")
+	install := flag.Bool("install", false, "lance la télécommande à chaque ouverture de session Windows")
+	uninstall := flag.Bool("uninstall", false, "retire le lancement automatique")
+	dllPath := flag.String("dll", "", "chemin de VoicemeeterRemote64.dll (détecté par défaut)")
+	ipLinks := flag.Bool("ip-links", false, "affiche les liens par adresse IP plutôt que par nom en .local")
+	afterUpdate := flag.Bool("after-update", false, "interne : relance qui suit une mise à jour")
+	flag.Parse()
+
+	switch {
+	case *install:
+		return reportAutostart(installAutostart(), "La télécommande se lancera à chaque ouverture de session.")
+	case *uninstall:
+		return reportAutostart(uninstallAutostart(), "Le lancement automatique est retiré.")
+	}
+
+	directory, err := dataDirectory()
+	if err != nil {
+		return err
+	}
+	if logFile, err := os.Create(filepath.Join(directory, "server.log")); err == nil {
+		defer logFile.Close()
+		log.SetOutput(logFile)
+	}
+	token, err := loadToken(filepath.Join(directory, "token"))
+	if err != nil {
+		return err
+	}
+
+	_, port, err := net.SplitHostPort(*listen)
+	if err != nil {
+		return fmt.Errorf("adresse d'écoute invalide : %w", err)
+	}
+	localURL := fmt.Sprintf("http://localhost:%s/?%s=%s", port, tokenParam, token)
+
+	executable, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	removePreviousExecutable(executable)
+
+	listener, err := net.Listen("tcp", *listen)
+	// Après une mise à jour, l'ancienne version met un instant à libérer le port.
+	for attempt := 0; err != nil && *afterUpdate && attempt < listenRetries; attempt++ {
+		time.Sleep(listenRetryPause)
+		listener, err = net.Listen("tcp", *listen)
+	}
+	if err != nil {
+		// Port occupé : la télécommande tourne déjà, on se contente de l'afficher.
+		if !*background {
+			openBrowser(localURL)
+		}
+		return nil
+	}
+
+	var remote Remote = newDemoRemote()
+	if !*demo {
+		if remote, err = openRemote(*dllPath); err != nil {
+			return err
+		}
+	}
+	assets, err := fs.Sub(embedded, "web")
+	if err != nil {
+		return err
+	}
+
+	// En mode démo, rien n'est enregistré : les essais ne touchent pas aux vrais réglages.
+	var store ConfigStore
+	if !*demo {
+		store.path = filepath.Join(directory, "config.json")
+	}
+	hub, err := NewHub(remote, store)
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	go hub.Run(ctx)
+	go runTray(localURL, stop)
+
+	updater := NewUpdater(executable, newRestart(executable, stop))
+	if *demo {
+		updater.disabled = "le mode démo ne se met pas à jour"
+	}
+
+	server := &http.Server{
+		Handler:           (&Server{hub: hub, updater: updater, token: token, port: port, assets: assets, ipLinks: *ipLinks}).Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	go func() {
+		<-ctx.Done()
+		_ = server.Close()
+	}()
+	log.Printf("à l'écoute sur %s", listener.Addr())
+	if !*background {
+		openBrowser(localURL)
+	}
+	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	<-hub.done
+	return nil
+}
+
+func reportAutostart(err error, success string) error {
+	if err != nil {
+		return err
+	}
+	showMessage(appTitle, success)
+	return nil
+}
+
+func dataDirectory() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	directory := filepath.Join(base, appName)
+	// Reprise des réglages d'avant le renommage. Si l'ancien dossier ne peut pas être
+	// renommé (ancienne version encore ouverte), on continue à s'en servir tel quel.
+	legacy := filepath.Join(base, legacyAppName)
+	if _, err := os.Stat(directory); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(legacy); err == nil && os.Rename(legacy, directory) != nil {
+			return legacy, nil
+		}
+	}
+	return directory, os.MkdirAll(directory, 0o700)
+}
+
+// loadToken relit le code d'accès, ou en crée un au premier lancement.
+func loadToken(path string) (string, error) {
+	if content, err := os.ReadFile(path); err == nil {
+		if token := strings.TrimSpace(string(content)); len(token) >= tokenLength {
+			return token, nil
+		}
+	}
+	random := make([]byte, tokenLength)
+	if _, err := rand.Read(random); err != nil {
+		return "", err
+	}
+	token := make([]byte, tokenLength)
+	for i, value := range random {
+		token[i] = tokenAlphabet[int(value)%len(tokenAlphabet)]
+	}
+	return string(token), os.WriteFile(path, token, 0o600)
+}

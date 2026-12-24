@@ -1,0 +1,12 @@
+# Exécutables construits (publiés par la CI, pas versionnés)
+dist/
+
+# Go
+*.test
+*.out
+
+# Systèmes et éditeurs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

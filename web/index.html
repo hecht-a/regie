@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Régie">
+<meta name="theme-color" content="#0e1114" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eef0f3" media="(prefers-color-scheme: light)">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+<title>Régie</title>
+</head>
+<body>
+<header class="top">
+  <h1 id="title">Voicemeeter</h1>
+  <div id="scenes" class="scenes" role="group" aria-label="Scènes"></div>
+  <div class="tabs" role="tablist" aria-label="Voies affichées">
+    <button type="button" role="tab" id="tab-strips" data-tab="strips" aria-controls="strips" aria-selected="true">Entrées</button>
+    <button type="button" role="tab" id="tab-buses" data-tab="buses" aria-controls="buses" aria-selected="false">Sorties</button>
+    <button type="button" role="tab" id="tab-macros" data-tab="macros" aria-controls="macros" aria-selected="false" hidden>Macros</button>
+  </div>
+  <button type="button" id="solo-alert" class="solo-alert" hidden>Solo actif · désactiver</button>
+  <span id="status" class="status" role="status" data-state="pending">Connexion…</span>
+  <button type="button" id="lock" class="icon-button lock" aria-pressed="false" aria-label="Verrouiller l'écran">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M8 11V8a4 4 0 0 1 8 0v3"/>
+      <rect x="5" y="11" width="14" height="9" rx="2"/>
+    </svg>
+  </button>
+  <button type="button" id="settings-open" class="icon-button" aria-label="Réglages">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 7h9m6 0h3M3 12h3m6 0h9M3 17h11m6 0h1"/>
+      <circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="12" r="2.5"/><circle cx="17" cy="17" r="2.5"/>
+    </svg>
+  </button>
+</header>
+
+<div class="messages">
+  <p id="notice" class="notice" role="alert" hidden></p>
+  <section id="pairing" class="pairing" hidden aria-labelledby="pairing-title">
+    <div>
+      <h2 id="pairing-title">Sur la tablette ou le téléphone</h2>
+      <p>Scanne le QR code ou ouvre le lien, puis ajoute la page à l'écran d'accueil.</p>
+    </div>
+    <ul id="pairing-links"></ul>
+  </section>
+</div>
+
+<p id="toast" class="toast" role="status" hidden></p>
+
+<main>
+  <div id="mixer" class="mixer">
+  <div class="scale" aria-hidden="true">
+    <div class="scale-marks">
+      <span style="--at: 1">+12</span>
+      <span style="--at: 0.8333">0</span>
+      <span style="--at: 0.6667">−12</span>
+      <span style="--at: 0.5">−24</span>
+      <span style="--at: 0.3333">−36</span>
+      <span style="--at: 0.1667">−48</span>
+      <span style="--at: 0">−60</span>
+    </div>
+  </div>
+  <div id="strips" class="bank" role="tabpanel" aria-labelledby="tab-strips"></div>
+  <div id="buses" class="bank is-inactive" role="tabpanel" aria-labelledby="tab-buses"></div>
+  </div>
+  <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Largeur de la colonne des macros" tabindex="0" hidden></div>
+  <div id="macros" class="bank is-inactive is-empty" role="tabpanel" aria-labelledby="tab-macros">
+    <section class="group">
+      <h2 class="group-caption">Macros</h2>
+      <div id="macro-list" class="macro-list"></div>
+    </section>
+  </div>
+</main>
+
+<dialog id="sheet" class="sheet" aria-labelledby="sheet-title">
+  <header class="sheet-head">
+    <div>
+      <h2 id="sheet-title"></h2>
+      <p id="sheet-name"></p>
+    </div>
+    <button type="button" id="sheet-close" class="sheet-close" aria-label="Fermer">Fermer</button>
+  </header>
+  <div class="sheet-gain">
+    <button type="button" data-step="-0.5" aria-label="Baisser de 0,5 dB">−</button>
+    <output id="sheet-gain"></output>
+    <button type="button" data-step="0.5" aria-label="Monter de 0,5 dB">+</button>
+  </div>
+  <button type="button" id="sheet-zero" class="sheet-zero">Remettre à 0 dB</button>
+  <div class="sheet-toggles">
+    <button type="button" id="sheet-mute" class="toggle mute" aria-pressed="false">Mute</button>
+    <button type="button" id="sheet-solo" class="toggle solo" aria-pressed="false">Solo</button>
+  </div>
+  <section id="sheet-routing" aria-labelledby="sheet-routing-title">
+    <h3 id="sheet-routing-title">Envoyer vers</h3>
+    <div id="sheet-routes" class="sheet-routes"></div>
+  </section>
+</dialog>
+
+<dialog id="settings" class="sheet" aria-labelledby="settings-title">
+  <header class="sheet-head">
+    <h2 id="settings-title">Réglages</h2>
+    <button type="button" id="settings-close" class="sheet-close">Fermer</button>
+  </header>
+  <section aria-labelledby="settings-channels-title">
+    <h3 id="settings-channels-title">Voies affichées</h3>
+    <div id="settings-channels" class="settings-channels"></div>
+  </section>
+  <section aria-labelledby="settings-scenes-title">
+    <h3 id="settings-scenes-title">Scènes</h3>
+    <ul id="settings-scenes" class="settings-scenes"></ul>
+    <form id="scene-form" class="scene-form">
+      <input id="scene-name" type="text" maxlength="24" placeholder="Nom de la scène" aria-label="Nom de la scène" autocomplete="off" required>
+      <button type="submit">Enregistrer l'état actuel</button>
+    </form>
+  </section>
+  <section aria-labelledby="settings-macros-title">
+    <h3 id="settings-macros-title">Boutons macro</h3>
+    <p class="settings-hint">Déclare ici les boutons de l'application MacroButtons à piloter. Leur numéro part de 0 : le premier bouton en haut à gauche, puis ligne par ligne.</p>
+    <ul id="settings-macros" class="settings-scenes"></ul>
+    <form id="macro-form" class="macro-form">
+      <input id="macro-index" type="number" min="0" max="79" step="1" inputmode="numeric" placeholder="N°" aria-label="Numéro du bouton" required>
+      <input id="macro-label" type="text" maxlength="24" placeholder="Libellé" aria-label="Libellé du bouton" autocomplete="off" required>
+      <select id="macro-kind" aria-label="Type de bouton">
+        <option value="pulse">Impulsion</option>
+        <option value="toggle">Deux positions</option>
+      </select>
+      <button type="submit">Ajouter</button>
+    </form>
+  </section>
+  <section aria-labelledby="settings-app-title">
+    <h3 id="settings-app-title">Régie</h3>
+    <p id="update-status" class="settings-hint" role="status">Vérification de la version…</p>
+    <button type="button" id="update-apply" class="sheet-action" hidden>Installer la mise à jour</button>
+  </section>
+  <section aria-labelledby="settings-engine-title">
+    <h3 id="settings-engine-title">Voicemeeter</h3>
+    <button type="button" id="engine-restart" class="sheet-action">Redémarrer le moteur audio</button>
+  </section>
+</dialog>
+
+<template id="group-template">
+  <section class="group">
+    <h2 class="group-caption"></h2>
+    <ul class="channels"></ul>
+  </section>
+</template>
+
+<template id="channel-template">
+  <li class="channel">
+    <button type="button" class="channel-head">
+      <span class="channel-title"></span>
+      <span class="channel-name"></span>
+      <span class="channel-routes"></span>
+    </button>
+    <div class="fader" role="slider" tabindex="0" aria-valuemin="-60" aria-valuemax="12">
+      <span class="fader-meter">
+        <span class="fader-meter-level"></span>
+        <span class="fader-meter-peak"></span>
+      </span>
+      <span class="fader-track"><span class="fader-fill"></span></span>
+      <span class="fader-cap"></span>
+    </div>
+    <output class="channel-gain"><span class="gain-value"></span><span class="gain-unit"> dB</span></output>
+    <button type="button" class="toggle solo" aria-pressed="false"><span class="toggle-long">Solo</span><span class="toggle-short">S</span></button>
+    <button type="button" class="toggle mute" aria-pressed="false"><span class="toggle-long">Mute</span><span class="toggle-short">M</span></button>
+  </li>
+</template>
+
+<template id="route-template">
+  <button type="button" class="toggle route" aria-pressed="false">
+    <strong></strong>
+    <span></span>
+  </button>
+</template>
+
+<template id="link-template">
+  <li>
+    <svg class="qr" role="img" aria-label="QR code du lien" shape-rendering="crispEdges"><rect fill="#fff"/><path fill="#000"/></svg>
+    <code></code>
+    <button type="button">Copier</button>
+  </li>
+</template>
+
+<template id="macro-row-template">
+  <li>
+    <span></span>
+    <button type="button" data-action="delete">Supprimer</button>
+  </li>
+</template>
+
+<template id="scene-row-template">
+  <li>
+    <span></span>
+    <button type="button" data-action="save">Remplacer</button>
+    <button type="button" data-action="delete">Supprimer</button>
+  </li>
+</template>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
