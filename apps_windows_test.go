@@ -157,6 +157,48 @@ func TestShortcutTargetReadsTheProgramBehindAStartMenuShortcut(t *testing.T) {
 	t.Logf("%d raccourcis mènent à un programme présent sur le disque", programs)
 }
 
+func TestShortcutProgramRecognisesTheApplicationBehindAShortcut(t *testing.T) {
+	const discord = `C:\Users\moi\AppData\Local\Discord\app-1.0.9\Discord.exe`
+	const launcher = `C:\Users\moi\AppData\Local\Discord\Update.exe`
+	cases := []struct {
+		name               string
+		program, arguments string
+		running            string
+		want               bool
+	}{
+		{"programme sans argument", `C:\Outils\Notes.exe`, "", `c:\outils\notes.exe`, true},
+		{"un autre programme", `C:\Outils\Notes.exe`, "", `C:\Outils\Autre.exe`, false},
+		{"lanceur Squirrel", launcher, "--processStart Discord.exe", discord, true},
+		{"lanceur Squirrel, nom entre guillemets et suite", launcher, `--processStart "Discord.exe" --process-start-args "--start-minimized"`, discord, true},
+		{"le lanceur lui-même n'est pas l'application", launcher, "--processStart Discord.exe", launcher, false},
+		{"même nom, autre dossier", launcher, "--processStart Discord.exe", `C:\Ailleurs\Discord.exe`, false},
+		{"autre programme du même dossier", launcher, "--processStart Discord.exe", `C:\Users\moi\AppData\Local\Discord\app-1.0.9\Autre.exe`, false},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			matches := shortcutProgram(test.program, test.arguments)
+			if matches == nil {
+				t.Fatal("ce raccourci aurait dû désigner un programme")
+			}
+			if got := matches(test.running); got != test.want {
+				t.Errorf("matches(%q) = %v, attendu %v", test.running, got, test.want)
+			}
+		})
+	}
+	// Ces raccourcis ne disent pas quelle fenêtre est la leur : l'application est relancée.
+	unknown := map[string][2]string{
+		"navigateur et son application web": {`C:\Navigateur\nav.exe`, "--app-id=abc"},
+		"lanceur sans nom de programme":     {launcher, "--processStart"},
+		"lanceur visant un chemin":          {launcher, `--processStart ..\Autre\Autre.exe`},
+		"document":                          {`C:\Docs\lisezmoi.txt`, ""},
+	}
+	for name, shortcut := range unknown {
+		if shortcutProgram(shortcut[0], shortcut[1]) != nil {
+			t.Errorf("%s : aucune fenêtre ne devrait être cherchée", name)
+		}
+	}
+}
+
 // Ce test ouvre la Table des caractères de Windows un instant : réduite dans la barre
 // des tâches, elle doit revenir à l'écran, devant les autres fenêtres.
 func TestAnOpenApplicationIsBroughtBackToTheScreen(t *testing.T) {
@@ -164,7 +206,7 @@ func TestAnOpenApplicationIsBroughtBackToTheScreen(t *testing.T) {
 	if _, err := os.Stat(program); err != nil {
 		t.Skip("Table des caractères absente de ce PC")
 	}
-	if appWindow(program) != 0 {
+	if appWindow(sameProgram(program)) != 0 {
 		t.Skip("la Table des caractères est déjà ouverte : le test ne touche pas à une fenêtre qu'il n'a pas ouverte")
 	}
 	previous, _, _ := getForegroundWindow.Call()
@@ -180,13 +222,18 @@ func TestAnOpenApplicationIsBroughtBackToTheScreen(t *testing.T) {
 	})
 	var window uintptr
 	for range 50 {
-		if window = appWindow(program); window != 0 {
+		if window = appWindow(sameProgram(program)); window != 0 {
 			break
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	if window == 0 {
 		t.Fatal("la fenêtre de l'application ouverte n'a pas été trouvée")
+	}
+	// Un raccourci de lanceur Squirrel, posé un dossier plus haut, désigne la même fenêtre.
+	launcher := filepath.Join(os.Getenv("SystemRoot"), "Update.exe")
+	if found := appWindow(shortcutProgram(launcher, "--processStart charmap.exe")); found != window {
+		t.Errorf("fenêtre trouvée par le raccourci du lanceur : %#x, attendu %#x", found, window)
 	}
 	const minimize = 6
 	showWindow.Call(window, minimize)

@@ -66,10 +66,7 @@ func openShortcut(path string) error {
 	return shellOpen(path)
 }
 
-// runningWindow rend la fenêtre de l'application visée par un raccourci, ou 0. Seul un
-// raccourci vers un programme sans argument est concerné : avec des arguments, le même
-// programme sert à plusieurs applications (un navigateur et ses applications web, par
-// exemple), et sa fenêtre ne serait pas forcément la bonne.
+// runningWindow rend la fenêtre de l'application visée par un raccourci, ou 0.
 func runningWindow(shortcutPath string) uintptr {
 	if !strings.EqualFold(filepath.Ext(shortcutPath), ".lnk") {
 		return 0
@@ -79,10 +76,70 @@ func runningWindow(shortcutPath string) uintptr {
 		program, arguments, err = shortcutTarget(shortcutPath)
 		return err
 	})
-	if err != nil || strings.TrimSpace(arguments) != "" || !strings.EqualFold(filepath.Ext(program), ".exe") {
+	if err != nil {
 		return 0
 	}
-	return appWindow(program)
+	matches := shortcutProgram(program, arguments)
+	if matches == nil {
+		return 0
+	}
+	return appWindow(matches)
+}
+
+// Un installeur Squirrel (Discord, entre autres) ne met pas l'application dans son
+// raccourci, mais son lanceur : « Update.exe --processStart Discord.exe ». L'application
+// elle-même est rangée plus bas, dans un dossier par version (app-1.0.9/Discord.exe).
+const (
+	squirrelLauncher = "Update.exe"
+	squirrelStart    = "--processStart"
+)
+
+// shortcutProgram rend de quoi reconnaître, parmi les programmes en cours, celui qu'ouvre
+// un raccourci, ou nil si le raccourci ne le dit pas. Avec des arguments, le même
+// programme sert en général à plusieurs applications (un navigateur et ses applications
+// web, par exemple) et sa fenêtre ne serait pas forcément la bonne : seul le lanceur
+// Squirrel, qui nomme l'application à ouvrir, fait exception.
+func shortcutProgram(program, arguments string) func(running string) bool {
+	if !strings.EqualFold(filepath.Ext(program), ".exe") {
+		return nil
+	}
+	if strings.TrimSpace(arguments) == "" {
+		return sameProgram(program)
+	}
+	name := squirrelProgram(program, arguments)
+	if name == "" {
+		return nil
+	}
+	folder := filepath.Dir(program) + string(filepath.Separator)
+	return func(running string) bool {
+		return len(running) > len(folder) && strings.EqualFold(running[:len(folder)], folder) && strings.EqualFold(filepath.Base(running), name)
+	}
+}
+
+func sameProgram(program string) func(running string) bool {
+	return func(running string) bool { return strings.EqualFold(running, program) }
+}
+
+// squirrelProgram rend le nom du programme que lance un raccourci Squirrel, ou une chaîne
+// vide si ce n'en est pas un.
+func squirrelProgram(program, arguments string) string {
+	if !strings.EqualFold(filepath.Base(program), squirrelLauncher) {
+		return ""
+	}
+	_, rest, found := strings.Cut(arguments, squirrelStart)
+	if !found {
+		return ""
+	}
+	rest = strings.TrimLeft(rest, " =")
+	name, _, _ := strings.Cut(rest, " ")
+	if strings.HasPrefix(rest, `"`) {
+		name, _, _ = strings.Cut(rest[1:], `"`)
+	}
+	// Un simple nom de programme, sans chemin : il est cherché sous le dossier du lanceur.
+	if name == "" || filepath.Base(name) != name || !strings.EqualFold(filepath.Ext(name), ".exe") {
+		return ""
+	}
+	return name
 }
 
 // shortcutTarget lit le programme et les arguments d'un raccourci .lnk. À appeler sur
@@ -133,10 +190,10 @@ var windowSearch struct {
 	found    uintptr
 }
 
-// appWindow rend la fenêtre d'un programme en cours d'exécution, ou 0. Windows énumère
-// les fenêtres de la plus récemment utilisée à la plus ancienne : la première qui
-// convient est donc la bonne.
-func appWindow(program string) uintptr {
+// appWindow rend la fenêtre d'un programme en cours d'exécution, reconnu par son chemin,
+// ou 0. Windows énumère les fenêtres de la plus récemment utilisée à la plus ancienne :
+// la première qui convient est donc la bonne.
+func appWindow(matches func(program string) bool) uintptr {
 	windowSearch.Lock()
 	defer windowSearch.Unlock()
 	if windowSearch.callback == 0 {
@@ -150,7 +207,7 @@ func appWindow(program string) uintptr {
 	}
 	windowSearch.found = 0
 	windowSearch.accept = func(window uintptr) bool {
-		return isAppWindow(window) && strings.EqualFold(windowProgram(window), program)
+		return isAppWindow(window) && matches(windowProgram(window))
 	}
 	enumWindows.Call(windowSearch.callback, 0)
 	return windowSearch.found
