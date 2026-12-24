@@ -4,15 +4,19 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
 // Une application déjà ouverte n'est pas lancée une seconde fois : sa fenêtre est
-// ramenée à l'écran, même réduite dans la barre des tâches.
+// ramenée à l'écran, même réduite dans la barre des tâches. Rangée dans la zone de
+// notification, elle n'a plus de fenêtre visible : elle est alors relancée, ce qui lui
+// fait rouvrir la sienne, et Régie la passe devant les autres dès qu'elle paraît.
 
 var (
 	coCreateInstance = ole32.NewProc("CoCreateInstance")
@@ -27,6 +31,7 @@ var (
 	getWindowLongPtr         = user32.NewProc("GetWindowLongPtrW")
 	getWindowTextLength      = user32.NewProc("GetWindowTextLengthW")
 	getWindowThreadProcessID = user32.NewProc("GetWindowThreadProcessId")
+	postMessage              = user32.NewProc("PostMessageW")
 	sendInput                = user32.NewProc("SendInput")
 
 	kernel32                  = syscall.NewLazyDLL("kernel32.dll")
@@ -53,23 +58,43 @@ var (
 	iidPersistFile = [16]byte{0x0B, 0x01, 0x00, 0x00, 0, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46}
 )
 
+// Après un lancement, la fenêtre de l'application est guettée pendant ce délai.
+const (
+	launchWatch = 8 * time.Second
+	launchPoll  = 200 * time.Millisecond
+)
+
 // openShortcut ouvre l'application d'un raccourci. Si elle tourne déjà, sa fenêtre est
 // ramenée à l'écran au lieu d'en lancer une autre.
 func openShortcut(path string) error {
-	if window := runningWindow(path); window != 0 {
-		showAppWindow(window)
-		return nil
+	matches := shortcutMatcher(path)
+	if matches != nil {
+		if window := appWindow(matches); window != 0 {
+			showAppWindow(window)
+			return nil
+		}
 	}
 	// Le programme lancé hérite du droit de passer devant : une application à instance
 	// unique peut ainsi réafficher sa propre fenêtre.
 	allowForeground()
-	return shellOpen(path)
+	if err := shellOpen(path); err != nil {
+		return err
+	}
+	if matches != nil {
+		go func() {
+			if !bringForwardWhenShown(matches, launchWatch) {
+				log.Printf("application lancée, mais aucune fenêtre n'est apparue en %s : %s", launchWatch, filepath.Base(path))
+			}
+		}()
+	}
+	return nil
 }
 
-// runningWindow rend la fenêtre de l'application visée par un raccourci, ou 0.
-func runningWindow(shortcutPath string) uintptr {
+// shortcutMatcher rend de quoi reconnaître le programme d'un raccourci parmi ceux qui
+// tournent, ou nil si le raccourci ne permet pas de le dire.
+func shortcutMatcher(shortcutPath string) func(running string) bool {
 	if !strings.EqualFold(filepath.Ext(shortcutPath), ".lnk") {
-		return 0
+		return nil
 	}
 	var program, arguments string
 	err := onShellThread(func() (err error) {
@@ -77,13 +102,25 @@ func runningWindow(shortcutPath string) uintptr {
 		return err
 	})
 	if err != nil {
-		return 0
+		return nil
 	}
-	matches := shortcutProgram(program, arguments)
-	if matches == nil {
-		return 0
+	return shortcutProgram(program, arguments)
+}
+
+// bringForwardWhenShown guette la fenêtre d'une application qu'on vient de lancer et la
+// passe devant les autres dès qu'elle paraît. Le droit de passer devant se perd en
+// chemin quand le lancement passe par un intermédiaire (le lanceur Squirrel) ou réveille
+// une application déjà ouverte, rangée dans la zone de notification : sa fenêtre revient
+// alors derrière les autres, et rien ne semble se passer. Rend false si aucune fenêtre
+// n'est apparue dans le délai.
+func bringForwardWhenShown(matches func(program string) bool, watch time.Duration) bool {
+	for deadline := time.Now().Add(watch); time.Now().Before(deadline); time.Sleep(launchPoll) {
+		if window := appWindow(matches); window != 0 {
+			showAppWindow(window)
+			return true
+		}
 	}
-	return appWindow(matches)
+	return false
 }
 
 // Un installeur Squirrel (Discord, entre autres) ne met pas l'application dans son
@@ -259,6 +296,12 @@ func showAppWindow(window uintptr) {
 	const restore = 9
 	if minimized, _, _ := isIconic.Call(window); minimized != 0 {
 		showWindow.Call(window, restore)
+		// Une fenêtre qui est restée réduite reçoit la demande que lui ferait la barre des
+		// tâches : c'est alors l'application elle-même qui se restaure.
+		if still, _, _ := isIconic.Call(window); still != 0 {
+			const systemCommand, commandRestore = 0x0112, 0xF120
+			postMessage.Call(window, systemCommand, commandRestore, 0)
+		}
 	}
 	allowForeground()
 	setForegroundWindow.Call(window)

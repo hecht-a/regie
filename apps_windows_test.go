@@ -201,6 +201,65 @@ func TestShortcutProgramRecognisesTheApplicationBehindAShortcut(t *testing.T) {
 
 // Ce test ouvre la Table des caractères de Windows un instant : réduite dans la barre
 // des tâches, elle doit revenir à l'écran, devant les autres fenêtres.
+// Une application rangée dans la zone de notification n'a plus de fenêtre visible. La
+// relancer lui fait rouvrir la sienne, mais sans le droit de passer devant : c'est Régie
+// qui doit l'y amener dès qu'elle paraît.
+func TestAWindowShownAfterTheLaunchIsBroughtForward(t *testing.T) {
+	program := filepath.Join(os.Getenv("SystemRoot"), "System32", "charmap.exe")
+	if _, err := os.Stat(program); err != nil {
+		t.Skip("Table des caractères absente de ce PC")
+	}
+	matches := sameProgram(program)
+	if appWindow(matches) != 0 {
+		t.Skip("la Table des caractères est déjà ouverte : le test ne touche pas à une fenêtre qu'il n'a pas ouverte")
+	}
+	previous, _, _ := getForegroundWindow.Call()
+	command := exec.Command(program)
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = command.Process.Kill()
+		if previous != 0 {
+			showAppWindow(previous)
+		}
+	})
+	var window uintptr
+	for range 50 {
+		if window = appWindow(matches); window != 0 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if window == 0 {
+		t.Fatal("la fenêtre de l'application ouverte n'a pas été trouvée")
+	}
+	const hide, showWithoutActivating = 0, 4
+	showWindow.Call(window, hide)
+	if previous != 0 {
+		showAppWindow(previous)
+	}
+	if appWindow(matches) != 0 {
+		t.Fatal("une fenêtre cachée ne devrait pas être trouvée")
+	}
+	if bringForwardWhenShown(matches, 3*launchPoll) {
+		t.Error("aucune fenêtre n'est visible : rien ne devait être ramené")
+	}
+
+	shown := make(chan bool)
+	go func() { shown <- bringForwardWhenShown(matches, 5*time.Second) }()
+	time.Sleep(2 * launchPoll)
+	showWindow.Call(window, showWithoutActivating) // elle revient, derrière les autres
+
+	if !<-shown {
+		t.Fatal("la fenêtre revenue n'a pas été vue")
+	}
+	time.Sleep(300 * time.Millisecond)
+	if front, _, _ := getForegroundWindow.Call(); front != window {
+		t.Error("la fenêtre revenue n'est pas passée devant les autres")
+	}
+}
+
 func TestAnOpenApplicationIsBroughtBackToTheScreen(t *testing.T) {
 	program := filepath.Join(os.Getenv("SystemRoot"), "System32", "charmap.exe")
 	if _, err := os.Stat(program); err != nil {

@@ -92,7 +92,9 @@ runtime à installer.
   chaque ouverture, avec une recherche. Le bouton porte l'icône de l'application, sauf
   si un émoji est choisi. Si l'application est déjà ouverte, sa fenêtre revient à
   l'écran, même réduite dans la barre des tâches, au lieu d'en lancer une seconde ;
-  sinon l'appui équivaut à un double-clic sur le raccourci. Un raccourci qui passe des
+  sinon l'appui équivaut à un double-clic sur le raccourci, et Régie passe la fenêtre
+  devant les autres dès qu'elle paraît (cas d'une application rangée dans la zone de
+  notification, qui n'a plus de fenêtre à ramener). Un raccourci qui passe des
   arguments à son programme (une application web d'un navigateur, par exemple) est
   toujours lancé : Régie ne saurait pas reconnaître sa fenêtre. Pour une application
   absente de la liste (celles du Microsoft Store n'y figurent pas), il suffit de lui
