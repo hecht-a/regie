@@ -592,6 +592,14 @@ const helpFit = await settingsFit("#settings [data-settings-panel='help'] dd:las
 check("l'aide occupe la fenêtre jusqu'en bas", helpFit.sheet - helpFit.body <= 24 && helpFit.last <= helpFit.body && helpFit.sheet <= 810, helpFit);
 await tap("#settings [data-settings-tab='macros']");
 await tap("#macro-add");
+const pinnedActions = await evaluate(`(() => {
+  const body = document.querySelector("#settings .settings-body");
+  body.scrollTop = 0;
+  const area = body.getBoundingClientRect();
+  const room = id => Math.round(area.bottom - document.getElementById(id).getBoundingClientRect().bottom);
+  return { scrollable: body.scrollHeight > body.clientHeight, submit: room("macro-submit"), cancel: room("macro-cancel") };
+})()`);
+check("« Annuler » et « Ajouter » se voient sans défiler", pinnedActions.scrollable && pinnedActions.submit >= 0 && pinnedActions.cancel >= 0, pinnedActions);
 const editorFit = await settingsFit("#macro-submit");
 check("l'éditeur de bouton défile jusqu'à « Ajouter »", editorFit.sheet - editorFit.body <= 24 && editorFit.last <= editorFit.body, editorFit);
 const swatchRing = await evaluate(`(() => {

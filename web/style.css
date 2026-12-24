@@ -769,7 +769,24 @@ main {
 .check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 600; }
 .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
 .check:has(input:disabled) { color: var(--muted); }
-.editor-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* Annuler et Enregistrer restent visibles au bas de l'éditeur, aussi long soit-il : la
+   barre couvre la marge intérieure de la zone défilante, que le formulaire déborde d'autant. */
+.macro-editor { margin-bottom: -12px; }
+/* Un champ amené à l'écran (par le clavier, par exemple) s'arrête au-dessus de la barre. */
+.settings-body:has(.macro-editor:not([hidden])) { scroll-padding-bottom: 68px; }
+.editor-actions {
+  position: sticky;
+  bottom: -12px;   /* la marge intérieure de la zone défilante, que la barre recouvre */
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 -6px;
+  padding: 10px 6px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.editor-actions button { background: var(--panel); }
 #macro-submit { border-color: var(--accent); background: var(--accent); color: #fff; }
 
 .settings-scenes { display: grid; gap: 8px; margin: 0 0 10px; padding: 0; list-style: none; }
