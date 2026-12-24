@@ -50,9 +50,13 @@ export interface MacroShape {
   confirm?: boolean;
 }
 
+// Place d'un bouton sur la grille du pavé, en cases.
+export interface MacroCell { x: number; y: number; w: number; h: number }
+
 export interface Macro extends MacroShape {
   id: number;
   on: boolean;
+  cell?: MacroCell;      // absente tant que le bouton n'a pas été rangé à la main
 }
 
 export interface MixerState {

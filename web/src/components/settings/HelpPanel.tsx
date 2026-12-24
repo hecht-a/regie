@@ -20,6 +20,8 @@ export function HelpPanel() {
       <dd>Un appui sur le cadenas bloque les réglages. Maintiens-le une seconde pour déverrouiller.</dd>
       <dt>Boutons macro</dt>
       <dd>Un bouton maintenu reste actif tant que le doigt est posé. Le bouton aux quatre carrés, en haut, affiche les boutons en plein écran.</dd>
+      <dt>Ranger le pavé de boutons</dt>
+      <dd>En plein écran, « Organiser » : glisse un bouton où tu veux, tire son coin pour l'agrandir. Le rangement est le même sur tous les appareils.</dd>
       <dt>Changer l'ordre des voies</dt>
       <dd>Rubrique Voies, « Réorganiser les voies », puis glisse chaque voie à sa place.</dd>
     </dl>

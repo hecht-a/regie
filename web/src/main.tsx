@@ -1,6 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@xyflow/react/dist/base.css";
+import "react-grid-layout/css/styles.css";
+import "react-resizable/css/styles.css";
 import "./style.css";
 import { App } from "./App";
 import { setupConnection } from "./connection";

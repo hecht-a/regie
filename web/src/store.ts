@@ -21,6 +21,7 @@ export interface AppState {
   screen: Screen;                     // console, routage par liens ou pavé de boutons macro
   tab: ShownTab;                      // sur téléphone, la banque affichée
   reordering: boolean;
+  arranging: boolean;                 // rangement des boutons du pavé en cours
   sheet: { bank: Bank; index: number } | null;   // voie dont le panneau est ouvert
   effectSheet: number | null;                    // effet dont le panneau est ouvert (vue des liens)
   settings: { open: boolean; tab: SettingsTab };
@@ -38,6 +39,7 @@ let state: AppState = {
   screen: readFlag(STORAGE_KEYS.padView) ? "pad" : "console",
   tab: "strips",
   reordering: false,
+  arranging: false,
   sheet: null,
   effectSheet: null,
   settings: { open: false, tab: "channels" },

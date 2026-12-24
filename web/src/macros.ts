@@ -1,7 +1,9 @@
 import { post } from "./api";
 import { formatGain } from "./lib/format";
 import { patchServer } from "./mixer";
-import type { Macro, MacroMode, MacroShape } from "./types";
+import { sameCell } from "./lib/macroGrid";
+import { getState } from "./store";
+import type { Macro, MacroCell, MacroMode, MacroShape } from "./types";
 import { report } from "./ui";
 
 // Déclenchement des boutons macro.
@@ -60,6 +62,23 @@ export function releaseMacro(id: number) {
 
 export function releaseHeldMacros() {
   for (const id of [...held.keys()]) releaseMacro(id);
+}
+
+// ───────────── Rangement du pavé ─────────────
+
+// Range les boutons sur la grille du pavé. La liste remplace tout le rangement : un bouton
+// absent retourne au placement automatique. L'affichage suit sans attendre le serveur.
+export function arrangeMacros(cells: Array<MacroCell & { id: number }>) {
+  const wanted = new Map(cells.map(({ id, ...cell }) => [id, cell]));
+  const macros = getState().server?.macros ?? [];
+  if (macros.every(macro => sameCell(macro.cell, wanted.get(macro.id)))) return;
+  const revert = patchServer(server => ({
+    macros: server.macros.map(macro => ({ ...macro, cell: wanted.get(macro.id) })),
+  }));
+  post("/api/macros/layout", { cells }).catch(error => {
+    revert();
+    report(error);
+  });
 }
 
 // ───────────── Applications du PC ─────────────

@@ -24,11 +24,17 @@ export const notify = (text: string) => () => showToast(text);
 // boutons macro.
 export function setScreen(screen: Screen) {
   storeFlag(STORAGE_KEYS.padView, screen === "pad");
-  setState(current => ({ screen, reordering: screen === "console" && current.reordering, effectSheet: null }));
+  setState(current => ({
+    screen,
+    reordering: screen === "console" && current.reordering,
+    arranging: screen === "pad" && current.arranging,
+    effectSheet: null,
+  }));
 }
 
 export const selectTab = (tab: ShownTab) => setState({ tab });
 export const setReordering = (reordering: boolean) => setState({ reordering });
+export const setArranging = (arranging: boolean) => setState({ arranging });
 
 export const openSheet = (bank: Bank, index: number) => setState({ sheet: { bank, index } });
 export const closeSheet = () => setState({ sheet: null });
@@ -52,7 +58,7 @@ export function setLocked(locked: boolean) {
   storeFlag(STORAGE_KEYS.locked, locked);
   // Un écran verrouillé ne garde aucune fenêtre ouverte.
   setState(current => (locked
-    ? { locked, sheet: null, effectSheet: null, settings: { ...current.settings, open: false } }
+    ? { locked, arranging: false, sheet: null, effectSheet: null, settings: { ...current.settings, open: false } }
     : { locked }));
 }
 

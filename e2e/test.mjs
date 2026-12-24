@@ -537,21 +537,65 @@ const padLayout = () => evaluate(`(() => {
   const list = document.getElementById("macro-list");
   const wide = [...list.querySelectorAll(".macro")].find(button => button.dataset.wide === "true").getBoundingClientRect();
   const normal = [...list.querySelectorAll(".macro")].find(button => button.dataset.wide !== "true").getBoundingClientRect();
-  return { view: document.body.dataset.view, columns: getComputedStyle(list).gridTemplateColumns.split(" ").length, ratio: Math.round(wide.width / normal.width * 10) / 10, height: Math.round(normal.height), width: Math.round(list.getBoundingClientRect().width) };
+  const cells = [...list.querySelectorAll(".macro-cell")].map(cell => cell.getBoundingClientRect());
+  const overlap = cells.some((a, i) => cells.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1));
+  return { view: document.body.dataset.view, cells: cells.length, overlap, ratio: Math.round(wide.width / normal.width * 10) / 10, height: Math.round(normal.height), width: Math.round(list.getBoundingClientRect().width) };
 })()`);
+// Place à l'écran d'un bouton du pavé, par son rang dans la liste.
+const padCell = nth => evaluate(`(() => {
+  const r = document.querySelectorAll("#macro-list .macro-cell")[${nth}].getBoundingClientRect();
+  return { left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+})()`);
+const arranging = () => evaluate(`document.querySelector(".macro-pad").dataset.arranging`);
 await tap("#pad-toggle");
 await sleep(300);
 const pad = await padLayout();
-check("le pavé met les boutons en plein écran, en grande grille",
-  pad.view === "pad" && !(await visible("#mixer")) && pad.columns >= 5 && pad.height >= 112 && pad.width > 1000, pad);
+check("le pavé met les boutons en plein écran, sur une grille",
+  pad.view === "pad" && !(await visible("#mixer")) && pad.cells >= 4 && !pad.overlap && pad.height >= 112 && pad.width > 1000, pad);
 check("un bouton double largeur occupe deux cases", pad.ratio > 2 && pad.ratio < 2.2, pad);
 await tap("#macro-list .macro", 1);
 await sleep(500);
 check("les boutons du pavé agissent", await pressed("#macro-list .macro", 1) === "true");
 await tap("#macro-list .macro", 1);
+
+section("Rangement du pavé");
+const padBefore = await padCell(1);
+const padNeighbour = await padCell(0);
+await tap("#pad-arrange");
+check("« Organiser » ouvre le rangement, avec son quadrillage", await arranging() === "true" && await count("#macro-list .macro-grid-cells") === 1);
+await tap("#macro-list .macro", 1);
+await sleep(400);
+check("pendant le rangement, un bouton n'agit pas", await pressed("#macro-list .macro", 1) !== "true");
+// Le deuxième bouton descend dans une zone libre du pavé.
+await page.drag(padBefore.x, padBefore.y, padBefore.x + 320, padBefore.y + 380, 20);
+const padMoved = await padCell(1);
+check("un bouton se pose où on le lâche", padMoved.left > padBefore.left + 250 && padMoved.top > padBefore.top + 300 && padMoved.width === padBefore.width, { padBefore, padMoved });
+check("sans déranger ses voisins", JSON.stringify(await padCell(0)) === JSON.stringify(padNeighbour) && !(await padLayout()).overlap);
+// Tiré par son coin, il s'agrandit.
+await page.drag(padMoved.left + padMoved.width - 8, padMoved.top + padMoved.height - 8, padMoved.left + padMoved.width + 160, padMoved.top + padMoved.height + 54, 20);
+const padGrown = await padCell(1);
+check("un bouton s'agrandit par son coin", padGrown.width > padMoved.width + 120 && padGrown.height > padMoved.height + 40 && padGrown.left === padMoved.left && padGrown.top === padMoved.top, { padMoved, padGrown });
+// Lâché sur un autre bouton, il ne prend pas sa place.
+await page.drag(padNeighbour.x, padNeighbour.y, padGrown.x, padGrown.y, 20);
+check("deux boutons ne se chevauchent jamais", !(await padLayout()).overlap, await padCell(0));
+await tap("#pad-arrange-done");
+check("« Terminé » referme le rangement", await arranging() === "false" && await count("#macro-list .macro-grid-cells") === 0);
+await tap("#macro-list .macro", 1);
+await sleep(500);
+check("et les boutons agissent de nouveau", await pressed("#macro-list .macro", 1) === "true");
+await tap("#macro-list .macro", 1);
 await page.reload();
 await hidePairing();
+await sleep(400);
 check("le pavé est retenu d'une ouverture à l'autre", (await padLayout()).view === "pad" && await pressed("#pad-toggle") === "true");
+check("le rangement aussi : il est enregistré sur le PC", JSON.stringify(await padCell(1)) === JSON.stringify(padGrown), await padCell(1));
+await tap("#pad-arrange");
+await tap("#pad-auto");
+check("le rangement automatique demande confirmation", (await texts("#pad-auto"))[0] === "Tout ranger ?" && JSON.stringify(await padCell(1)) === JSON.stringify(padGrown));
+await tap("#pad-auto");
+await sleep(600);
+check("puis remet chaque bouton à sa place d'origine", JSON.stringify(await padCell(1)) === JSON.stringify(padBefore), await padCell(1));
+await tap("#pad-arrange-done");
 await tap("#patch-toggle");
 check("le routage prend la place du pavé", await visible("#patch") && await pressed("#pad-toggle") === "false" && await evaluate(`document.body.dataset.view`) === "patch");
 await tap("#patch-toggle");

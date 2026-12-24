@@ -1094,14 +1094,80 @@ main {
 
   main:not(.is-pad) .macro[data-long="true"]:not([data-wide="true"]) .macro-label { font-size: 11px; }
 
-  /* Pavé de boutons : les macros prennent tout l'écran, en grande grille. */
+  /* Pavé de boutons : les macros prennent tout l'écran, sur une grille libre. */
   main.is-pad > :not(#macros) { display: none !important; }
-  main.is-pad #macros { flex: 1; width: auto; }
-  main.is-pad .macro-list { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  main.is-pad .toggle.macro { min-height: 112px; font-size: 16px; border-radius: 16px; }
-  main.is-pad .macro-icon { font-size: 34px; }
-  main.is-pad .macro-group { margin-top: 10px; font-size: 12px; }
-  main.is-pad .macro[data-mode]::after { top: 10px; right: 10px; width: 10px; height: 10px; }
+  main.is-pad #macros { display: flex; flex: 1; width: auto; min-width: 0; }
+}
+
+/* ───────────── Pavé de boutons ───────────── */
+
+.macro-pad { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.macro-grid-bar { display: flex; flex: none; align-items: center; gap: 10px; min-height: 40px; margin-bottom: 6px; }
+.macro-grid-bar .group-caption { flex: 1; height: auto; margin: 0 0 0 2px; line-height: 1.3; }
+.macro-grid-bar p { flex: 1; margin: 0 0 0 2px; color: var(--muted); font-size: 13px; }
+.macro-grid-bar button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--control);
+  color: var(--text);
+  font-weight: 600;
+}
+.macro-grid-bar button.primary { border-color: transparent; background: var(--accent); color: #fff; }
+.macro-grid-bar button[data-armed="true"] { border-color: transparent; background: var(--mute); color: #fff; }
+
+/* La grille défile si les boutons descendent plus bas que l'écran. Sa marge négative
+   compense la marge intérieure qui laisse sa place au halo d'un bouton allumé. */
+.macro-grid { flex: 1; min-height: 0; margin: -4px; overflow: hidden auto; scrollbar-width: none; }
+.macro-grid-board { position: relative; }
+.macro-grid-cells { position: absolute; top: 0; left: 0; pointer-events: none; }
+.macro-grid-cells rect { fill: var(--strip); }
+
+/* Un bouton remplit sa case ; son texte et son icône suivent la taille de celle-ci. */
+.macro-cell { container-type: size; }
+.macro-cell .toggle.macro { width: 100%; height: 100%; min-height: 0; border-radius: 16px; font-size: 16px; }
+.macro-cell .macro-icon { font-size: 34px; }
+.macro-cell .macro[data-mode]::after { top: 10px; right: 10px; width: 10px; height: 10px; }
+@container (max-height: 80px) {
+  .macro-cell .toggle.macro { grid-auto-flow: column; justify-content: center; align-items: center; gap: 8px; border-radius: 12px; font-size: 14px; }
+  .macro-cell .macro-icon { font-size: 22px; }
+  .macro-cell .macro[data-mode]::after { top: 6px; right: 6px; width: 8px; height: 8px; }
+}
+@container (max-width: 150px) {
+  .macro-cell .toggle.macro { padding: 4px; font-size: 13px; }
+  .macro-cell .macro[data-long="true"] { font-size: 11px; }
+  .macro-cell .macro-icon { font-size: 24px; }
+}
+@container (min-width: 240px) and (min-height: 200px) {
+  .macro-cell .toggle.macro { font-size: 22px; }
+  .macro-cell .macro-icon { font-size: 60px; }
+}
+
+/* Rangement : le bouton se saisit par toute sa surface, et s'agrandit par son coin. */
+.macro-pad[data-arranging="true"] .macro-cell { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.macro-pad[data-arranging="true"] .macro-cell .toggle.macro { pointer-events: none; outline: 1.5px dashed var(--tick-strong); outline-offset: -1.5px; }
+.macro-pad .macro-cell.react-draggable-dragging { cursor: grabbing; }
+.macro-pad .macro-cell.react-draggable-dragging .toggle.macro, .macro-pad .macro-cell.resizing .toggle.macro { outline: 2px solid var(--accent); outline-offset: -2px; }
+.macro-pad .react-grid-item.react-grid-placeholder { border-radius: 16px; background: var(--accent); opacity: 0.22; }
+.macro-pad .macro-cell > .react-resizable-handle {
+  right: 0;
+  bottom: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 12px 0 16px;
+  background: var(--text);
+  opacity: 1;
+  touch-action: none;
+}
+.macro-pad .macro-cell > .react-resizable-handle::after {
+  right: 9px;
+  bottom: 9px;
+  width: 10px;
+  height: 10px;
+  border-right: 2.5px solid var(--bg);
+  border-bottom: 2.5px solid var(--bg);
 }
 
 /* Téléphone : les actions d'une ligne de bouton macro passent sous son libellé. */
