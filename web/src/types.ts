@@ -13,8 +13,25 @@ export interface Channel {
   hidden: boolean;
   color: string;
   routes?: boolean[];   // envois vers les sorties, pour une entrée
+  routeGains?: number[];   // niveau de chaque lien d'une entrée, en dB (Potato seulement)
   sends?: number[];     // niveaux d'envoi vers les effets, pour une entrée matérielle
   returns?: number[];   // niveaux de retour des effets, pour une sortie
+  controls?: Record<string, number>;   // traitements que la voie possède, par clé
+}
+
+// Ce que montre le panneau de la vue des liens : un lien (entrée et sortie), ou une voie seule.
+export interface LinkSelection {
+  strip: number | null;
+  bus: number | null;
+}
+
+// Un traitement que ce Voicemeeter connaît, pour les entrées ou pour les sorties.
+export interface ControlInfo {
+  target: Target;
+  key: string;
+  min: number;
+  max: number;
+  step: number;
 }
 
 // Un effet de Voicemeeter Potato. Les entrées y envoient une part de leur signal, les
@@ -67,6 +84,7 @@ export interface MixerState {
   busOrder: number[];
   routes: string[];      // noms des sorties, dans l'ordre des envois (A1, A2… B1…)
   effects: Effect[];     // dans l'ordre de Channel.sends et Channel.returns ; vide hors Potato
+  controls: ControlInfo[];
   scenes: string[];
   macros: Macro[];
   strips: Channel[];

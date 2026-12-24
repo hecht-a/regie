@@ -48,6 +48,7 @@ export function applyState(received: MixerState) {
       busOrder: reuse(previous?.busOrder, received.busOrder),
       routes: reuse(previous?.routes, received.routes),
       effects: reuse(previous?.effects, received.effects ?? []),
+      controls: reuse(previous?.controls, received.controls ?? []),
       scenes: reuse(previous?.scenes, received.scenes),
       macros: reuse(previous?.macros, received.macros),
       strips: reuse(previous?.strips, received.strips),
@@ -146,13 +147,29 @@ export const hasRoute = (stripIndex: number, routeIndex: number) => Boolean(getS
 // Un effet se règle de deux côtés : l'envoi d'une entrée, le retour sur une sortie.
 export type EffectSide = "send" | "return";
 const EFFECT_SIDES = { send: { bank: "strips", field: "sends" }, return: { bank: "buses", field: "returns" } } as const;
-const effectQueue = new Map<string, { value: number; timer: Timer }>();
+const latestQueue = new Map<string, { value: number; timer: Timer }>();
+
+// Envoie un réglage de curseur sans inonder le PC : pendant un glissé les envois sont
+// espacés, et la dernière valeur gagne.
+function sendLatest(key: string, bank: Bank, index: number, value: number, command: (value: number) => Record<string, unknown>) {
+  releaseChannel(bank, index);
+  const queued = latestQueue.get(key);
+  if (queued) {
+    queued.value = value;
+    return;
+  }
+  const timer = setTimeout(() => {
+    const latest = latestQueue.get(key)?.value ?? value;
+    latestQueue.delete(key);
+    send(bank, index, command(latest)).catch(error => fail(bank, index, error));
+  }, SEND_INTERVAL_MS);
+  latestQueue.set(key, { value, timer });
+}
 
 export const effectLevel = (side: EffectSide, channelIndex: number, effectIndex: number) =>
   getState().view[EFFECT_SIDES[side].bank][channelIndex]?.[EFFECT_SIDES[side].field]?.[effectIndex] ?? 0;
 
-// Règle un envoi ou un retour, de 0 (rien) à 10. L'affichage suit tout de suite ; pendant
-// un glissé de curseur les envois au PC sont espacés, et la dernière valeur gagne.
+// Règle un envoi ou un retour, de 0 (rien) à 10. L'affichage suit tout de suite.
 export function setEffectLevel(side: EffectSide, channelIndex: number, effectIndex: number, level: number) {
   const { bank, field } = EFFECT_SIDES[side];
   const effect = getState().server?.effects[effectIndex];
@@ -162,19 +179,41 @@ export function setEffectLevel(side: EffectSide, channelIndex: number, effectInd
     ...channel,
     [field]: (channel[field] ?? []).map((value, position) => (position === effectIndex ? rounded : value)),
   }));
-  releaseChannel(bank, channelIndex);
-  const key = `${side}:${channelIndex}:${effectIndex}`;
-  const queued = effectQueue.get(key);
-  if (queued) {
-    queued.value = rounded;
-    return;
-  }
-  const timer = setTimeout(() => {
-    const value = effectQueue.get(key)?.value ?? rounded;
-    effectQueue.delete(key);
-    send(bank, channelIndex, { param: side, effect: effect.key, value }).catch(error => fail(bank, channelIndex, error));
-  }, SEND_INTERVAL_MS);
-  effectQueue.set(key, { value: rounded, timer });
+  sendLatest(`${side}:${channelIndex}:${effectIndex}`, bank, channelIndex, rounded, value => ({ param: side, effect: effect.key, value }));
+}
+
+// Allume un effet interne arrêté (on vient de lui donner un envoi ou un retour).
+export function switchEffectOn(effectIndex: number) {
+  const effect = getState().server?.effects[effectIndex];
+  if (effect?.switchable && !effect.on) toggleEffect(effectIndex);
+}
+
+// ───────────── Traitements d'une voie et niveau d'un lien ─────────────
+
+// Règle un traitement (compresseur, égaliseur, limiteur…) d'une voie qui le possède, dans
+// les bornes que le serveur lui donne.
+export function setControl(bank: Bank, index: number, key: string, value: number) {
+  const info = getState().server?.controls.find(known => known.target === TARGETS[bank] && known.key === key);
+  const current = getState().view[bank][index]?.controls?.[key];
+  if (!info || current === undefined) return;
+  const precision = info.step >= 1 ? 1 : 10;
+  const rounded = Math.round(clamp(value, info.min, info.max) * precision) / precision;
+  if (rounded === current) return;
+  patchChannel(bank, index, channel => ({ ...channel, controls: { ...channel.controls, [key]: rounded } }));
+  sendLatest(`control:${bank}:${index}:${key}`, bank, index, rounded, latest => ({ param: "control", control: key, value: latest }));
+}
+
+// Règle le niveau d'un lien : celui de l'entrée dans cette sortie-là seulement.
+export function setRouteGain(stripIndex: number, routeIndex: number, gain: number) {
+  const { server, view } = getState();
+  const current = view.strips[stripIndex]?.routeGains?.[routeIndex];
+  const rounded = roundGain(gain);
+  if (!server || current === undefined || rounded === current) return;
+  patchChannel("strips", stripIndex, channel => ({
+    ...channel,
+    routeGains: (channel.routeGains ?? []).map((value, position) => (position === routeIndex ? rounded : value)),
+  }));
+  sendLatest(`routeGain:${stripIndex}:${routeIndex}`, "strips", stripIndex, rounded, latest => ({ param: "routeGain", route: server.routes[routeIndex], value: latest }));
 }
 
 // Allume ou arrête un effet interne.

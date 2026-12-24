@@ -11,9 +11,9 @@ export function HelpPanel() {
       <dt>Couleur, solo et sorties d'une voie</dt>
       <dd>Touche son nom pour ouvrir son panneau.</dd>
       <dt>Routage</dt>
-      <dd>Le bouton aux deux points reliés ouvre la vue des liens. Tire d'une entrée vers une sortie pour créer un lien. Pour le retirer, refais le même glissé ou touche le lien.</dd>
-      <dt>Effets (Voicemeeter Potato)</dt>
-      <dd>Dans la vue des liens, tire d'une entrée matérielle vers un effet, puis de l'effet vers une sortie. Touche l'effet pour régler chaque niveau, ou pour l'allumer et l'arrêter.</dd>
+      <dd>Le bouton aux deux points reliés ouvre la vue des liens. Tire d'une entrée vers une sortie pour créer un lien ; refais le même glissé pour le retirer. Touche un lien pour ouvrir son panneau : son niveau, les effets de son entrée et de sa sortie, et « Retirer le lien ».</dd>
+      <dt>Effets</dt>
+      <dd>Dans la vue des liens, les briques montrent les effets en place. Touche un lien, une entrée ou une sortie pour en ajouter, les régler ou les retirer. Un effet d'entrée vaut pour tous ses liens, un effet de sortie pour tout ce qui y arrive : Voicemeeter n'a pas d'effet propre à un seul lien, seul son niveau lui appartient. La réverbération, le délai et les FX sont partagés : une entrée matérielle y envoie, une sortie les reprend. La liste dépend de l'édition de Voicemeeter.</dd>
       <dt>Scènes</dt>
       <dd>Un premier appui arme la scène, un second dans les trois secondes la rappelle.</dd>
       <dt>Verrouiller l'écran</dt>

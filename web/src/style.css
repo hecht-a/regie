@@ -607,26 +607,75 @@ main {
 
 /* ───────────── Réglages ───────────── */
 
-/* ───────────── Panneau d'un effet ───────────── */
+/* ───────────── Panneau d'un lien ───────────── */
 
-/* L'en-tête et l'interrupteur restent en place, les niveaux défilent s'il le faut. */
-.effect-sheet[open] { display: flex; flex-direction: column; }
-.effect-switch[aria-pressed="true"] { background: var(--fx); color: var(--bg); }
-/* La zone déborde dans la marge de la fenêtre : la barre de défilement s'y loge, à côté des valeurs. */
-.effect-levels { display: grid; gap: 18px; min-height: 0; margin-right: -12px; padding-right: 12px; overflow: hidden auto; overscroll-behavior: contain; }
-.effect-level { display: grid; grid-template-columns: minmax(72px, 32%) minmax(0, 1fr) 38px; align-items: center; gap: 10px; min-height: 44px; }
-.effect-level-name {
-  overflow: hidden;
-  padding-left: 8px;
-  border-left: 4px solid var(--channel, var(--tick-strong));
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* Ouvert en bas de l'écran, sur toute la largeur : le lien choisi reste visible au-dessus.
+   L'en-tête reste en place, les colonnes défilent s'il le faut. */
+.link-sheet[open] { display: flex; flex-direction: column; gap: 12px; max-height: min(78dvh, calc(var(--visible-height, 100dvh) - 16px)); }
+.link-sheet::backdrop { background: rgb(0 0 0 / 0.28); }
+.link-head { align-items: center; }
+.link-head { flex-wrap: wrap; }
+.link-head h2 { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; font-size: 18px; }
+.link-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--channel, var(--tick-strong)); }
+.link-arrow { color: var(--muted); font-weight: 400; }
+.link-actions { display: flex; flex: none; gap: 8px; }
+.link-remove { border-color: var(--mute); color: var(--mute); }
+
+.link-columns { display: grid; gap: 18px; min-height: 0; margin-right: -12px; padding-right: 12px; overflow: hidden auto; overscroll-behavior: contain; }
+.link-column { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.link-column h3, .link-column h4 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text); font-size: 15px; letter-spacing: 0; text-transform: none; }
+.link-column h4 { margin-top: 8px; font-size: 14px; }
+.link-tag {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--tick-strong);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
-.effect-level input { width: 100%; height: 32px; margin: 0; accent-color: var(--fx); }
-.effect-level output { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
-.effect-level[data-linked="true"] output { color: var(--text); font-weight: 650; }
-.effect-levels .settings-hint { margin: 6px 0 0; }
+.link-column[data-scope="link"] > h3 .link-tag { border-color: var(--text); color: var(--text); }
+.link-column[data-scope="shared"] .link-tag, .link-tag[data-kind="shared"] { border-color: var(--fx); color: var(--fx); }
+.link-scope, .link-note, .link-empty { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+
+.link-effect { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--strip); }
+.link-effect[data-single="true"] { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding-block: 4px; }
+.link-effect[data-single="true"] .link-note { grid-column: 1 / -1; margin-bottom: 4px; }
+.link-effect-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.link-effect-head strong { font-size: 14px; }
+.link-effect-remove, .link-add button {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.link-add { display: flex; flex-wrap: wrap; gap: 6px; }
+.link-add button { min-height: 38px; background: var(--control); color: var(--text); }
+.sheet .link-effect-switch { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
+.link-effect-switch[aria-pressed="true"] { background: var(--fx); color: var(--bg); }
+
+.link-row { display: grid; grid-template-columns: minmax(64px, 34%) minmax(0, 1fr) 62px; align-items: center; gap: 10px; min-height: 40px; }
+.link-row-name { display: grid; font-size: 13.5px; font-weight: 600; }
+.link-row-name small { color: var(--muted); font-size: 11px; font-weight: 500; }
+.link-row input { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); }
+.link-column[data-scope="shared"] .link-row input, .link-effect[data-effect] .link-row input { accent-color: var(--fx); }
+.link-row output { font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 650; text-align: right; white-space: nowrap; }
+.link-row select {
+  grid-column: 2 / -1;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+}
 
 /* Cinq rubriques : la fenêtre garde sa taille de l'une à l'autre, seul le contenu défile.
    Sa hauteur est fixée ici et le contenu prend toute la place restante : il va donc
@@ -1088,9 +1137,12 @@ main {
   .sheet { width: min(460px, 100vw - 32px); margin: auto; padding: 20px; border-radius: 20px; }
   .sheet[open] { max-height: calc(var(--visible-height, 100dvh) - 32px); }
   #settings { width: min(620px, 100vw - 32px); --settings-height: 760px; --settings-margin: 32px; }
-  /* Assez de largeur : envois et retours côte à côte. */
-  #effect-sheet { width: min(760px, 100vw - 32px); }
-  .effect-levels { grid-template-columns: 1fr 1fr; align-items: start; gap: 24px; }
+  /* Le panneau d'un lien garde le bas de l'écran sur tablette aussi, et range ses colonnes côte à côte. */
+  #link-sheet { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 20px 20px 0 0; }
+  .link-sheet[open] { max-height: min(58dvh, calc(var(--visible-height, 100dvh) - 32px)); }
+  .link-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; }
+  .link-columns[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .link-head h2 { font-size: 20px; }
 
   main:not(.is-pad) .macro[data-long="true"]:not([data-wide="true"]) .macro-label { font-size: 11px; }
 
@@ -1317,22 +1369,22 @@ body[data-view="patch"] .tabs { display: none; }
 .patch { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; }
 .patch-hint { flex: none; margin: 0 0 10px; color: var(--muted); font-size: 13px; }
 
-/* Deux ou trois colonnes : entrées à gauche, sorties à droite, effets au milieu. */
-.patch-captions { display: flex; flex: none; }
-.patch-captions .group-caption { flex: 1; height: auto; margin: 0 0 6px; line-height: 1.3; text-align: center; }
-.patch-captions .group-caption:first-child { margin-left: 2px; text-align: left; }
+/* Deux colonnes : entrées à gauche, sorties à droite, et toute la largeur entre elles aux liens. */
+.patch-captions { display: flex; flex: none; justify-content: space-between; gap: 12px; }
+.patch-captions .group-caption { height: auto; margin: 0 2px 6px; line-height: 1.3; }
 .patch-captions .group-caption:last-child { text-align: right; }
+.patch-captions .group-caption span { font-weight: 500; letter-spacing: 0; text-transform: none; }
 
 /* La baie prend toute la hauteur qui reste ; sa hauteur minimale, posée par l'application,
    la fait défiler quand l'écran est trop court pour toutes les voies. */
 .patch-frame { flex: 1 0 0; }
 
-/* La baie est posée par React Flow : les pastilles y sont placées par leurs coordonnées.
+/* La baie est posée par React Flow : les cartes y sont placées par leurs coordonnées.
    Il rogne son cadre par un style en ligne : sans cette exception, le contour des
-   pastilles du bord serait coupé. */
+   cartes du bord serait coupé. */
 .patch-board.react-flow { overflow: visible !important; background: none; }
 .patch-node { position: relative; height: 100%; }
-/* La poignée de lien recouvre toute la pastille. */
+/* La poignée de lien recouvre toute la carte. */
 .patch-handle.react-flow__handle {
   inset: 0;
   width: 100%;
@@ -1346,13 +1398,14 @@ body[data-view="patch"] .tabs { display: none; }
 }
 
 .patch-pad {
-  display: grid;
-  align-content: center;
-  gap: 1px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
   width: 100%;
   height: 100%;
-  min-height: 52px;
-  padding: 6px 12px;
+  padding: 6px 10px 6px 12px;
+  overflow: hidden;
   border: 0;
   border-left: 5px solid var(--channel, var(--tick-strong));
   border-radius: 12px;
@@ -1361,55 +1414,62 @@ body[data-view="patch"] .tabs { display: none; }
   touch-action: none;
   cursor: crosshair;
 }
-.patch-pad[data-bank="buses"] {
-  border-right: 5px solid var(--channel, var(--tick-strong));
-  border-left: 0;
-  text-align: right;
-}
+.patch-pad[data-bank="buses"] { padding: 6px 12px 6px 10px; border-right: 5px solid var(--channel, var(--tick-strong)); border-left: 0; }
+.patch-pad-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .patch-pad-title { overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.patch-pad small { color: var(--muted); font-size: 11.5px; }
+.patch-pad[data-bank="buses"] .patch-pad-title { color: var(--bus-a); }
+.patch-pad small { flex: none; color: var(--muted); font-size: 11.5px; }
 .patch-pad small:empty { display: none; }
 .patch-pad[data-muted="true"] .patch-pad-title { color: var(--muted); }
 
-/* Un effet : même pastille, centrée et cerclée de la couleur des effets. */
-.patch-effect {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 2px;
-  width: 100%;
-  height: 100%;
-  padding: 6px 8px;
-  border: 1.5px solid var(--fx);
-  border-radius: 12px;
-  background: var(--strip);
-  text-align: center;
-  touch-action: none;
-  cursor: crosshair;
+/* Une brique dit ce qu'elle touche par sa couleur : celle de l'entrée pour un effet
+   d'entrée, neutre pour un effet de sortie, violette pour un effet partagé. */
+.patch-bricks { display: flex; flex-wrap: wrap; gap: 4px; max-height: 68px; overflow: hidden; }
+.patch-brick {
+  padding: 0 7px;
+  border: 1px solid var(--tick-strong);
+  border-radius: 6px;
+  background: var(--control);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
 }
-.patch-effect .patch-pad-title { max-width: 100%; }
-/* Écran étroit : la carte garde son nom entier, le décompte perd ses mots. */
-@media (max-width: 719px) {
-  .patch-effect { padding: 6px 4px; }
-  .patch-effect .patch-pad-title { font-size: 13px; }
-  .patch-effect-word { display: none; }
+.patch-pad[data-bank="strips"] .patch-brick[data-kind="insert"] {
+  border-color: var(--channel, var(--tick-strong));
+  background: color-mix(in srgb, var(--channel, var(--control)) 22%, var(--strip));
 }
-.patch-effect small { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
-.patch-effect[data-stopped="true"] { border-style: dashed; border-color: var(--tick-strong); }
-.patch-effect[data-stopped="true"] .patch-pad-title { color: var(--muted); }
+.patch-brick[data-kind="shared"] { border-color: var(--fx); background: color-mix(in srgb, var(--fx) 22%, var(--strip)); }
+.patch-brick[data-kind="gain"] { border-color: var(--channel, var(--text)); background: var(--bg); font-variant-numeric: tabular-nums; }
+.patch-brick[data-muted="true"] { border-style: dashed; color: var(--muted); }
 
-.patch-pad[data-focus="true"], .patch-pad[data-source="true"], .patch-effect[data-source="true"] { outline: 2px solid var(--accent); }
-.patch-pad[data-target], .patch-effect[data-target] { outline: 3px solid var(--accent); background: var(--control); }
-.patch-pad[data-target="remove"], .patch-effect[data-target="remove"] { outline-color: var(--mute); }
+.patch-pad[data-selected="true"], .patch-pad[data-source="true"] { outline: 2px solid var(--accent); }
+.patch-pad[data-target] { outline: 3px solid var(--accent); background: var(--control); }
+.patch-pad[data-target="remove"] { outline-color: var(--mute); }
 .patch-draft[data-action="remove"] { stroke: var(--mute); }
 
-.patch-link-line { fill: none; stroke: var(--channel, var(--accent)); stroke-linecap: round; stroke-width: 3; }
-/* Envois et retours d'effet ont leur couleur ; leur épaisseur, posée par l'application, suit le niveau. */
-.patch-link[data-kind="send"] .patch-link-line, .patch-link[data-kind="return"] .patch-link-line { stroke: var(--fx); }
-.patch-link[data-muted="true"] .patch-link-line { stroke: var(--tick-strong); stroke-dasharray: 6 6; }
-/* Avec des effets à l'écran, les liens directs passent en fond tant qu'aucune voie n'est mise en avant. */
-.patch-frame[data-effects="true"][data-focused="false"] .patch-link[data-kind="route"] { opacity: 0.5; }
-.patch-link[data-dim="true"] { opacity: 0.18; }
+.patch-link-line { fill: none; stroke: var(--channel, var(--accent)); stroke-linecap: round; stroke-linejoin: round; stroke-width: 3; }
+.patch-port { fill: var(--bg); stroke: var(--channel, var(--accent)); stroke-width: 2; }
+.patch-link[data-muted="true"] .patch-link-line { stroke-dasharray: 6 6; opacity: 0.55; }
+/* Un panneau ouvert : son lien, ou les liens de sa voie, ressortent ; les autres s'estompent. */
+.patch-link[data-dim="true"], .patch-link-bricks[data-dim="true"] { opacity: 0.16; }
+.patch-frame[data-selecting="true"] .patch-link[data-dim="false"] .patch-link-line { stroke-width: 4.5; }
 /* Tracé invisible et large : la zone où un doigt attrape le lien. */
 .patch-link-hit { fill: none; stroke: transparent; stroke-width: 22; pointer-events: stroke; cursor: pointer; }
 .patch-draft { fill: none; stroke: var(--accent); stroke-dasharray: 4 6; stroke-linecap: round; stroke-width: 3; }
+/* Les briques d'un lien se posent sur son bout droit, juste avant la sortie. Elles laissent
+   passer les appuis : c'est le lien, dessous, qui les reçoit. */
+.patch-link-bricks { position: absolute; display: flex; gap: 4px; pointer-events: none; }
+/* Sur un écran étroit, les briques d'un lien sont des points : blanc pour son niveau, violet pour un effet partagé. */
+.patch-dot { fill: var(--fx); stroke: var(--bg); stroke-width: 1.5; }
+.patch-dot[data-kind="gain"] { fill: var(--text); }
+.patch-dot[data-muted="true"] { fill: var(--tick-strong); }
+.patch-frame[data-compact="true"] .patch-pad { padding-right: 6px; padding-left: 8px; }
+.patch-frame[data-compact="true"] .patch-pad small { display: none; }
+.patch-frame[data-compact="true"] .patch-brick { padding: 0 5px; font-size: 11px; }
+@media (max-width: 719px) {
+  .patch-captions .group-caption span, .patch-hint span { display: none; }
+  /* Sur téléphone, le lien d'abord : c'est lui qu'on a touché. */
+  .link-column[data-scope="link"] { order: -1; }
+}

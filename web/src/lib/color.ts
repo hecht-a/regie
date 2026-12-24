@@ -7,6 +7,11 @@ export const COLOR_NAMES: Record<string, string> = {
 };
 export const CUSTOM_COLOR = /^#[0-9a-f]{6}$/;
 
+// Teinte donnée, dans la vue des liens, à une entrée qui n'a pas de couleur choisie :
+// chaque ruban doit se distinguer des autres.
+const FALLBACK_COLORS = ["orange", "yellow", "pink", "purple", "red", "blue", "teal", "green"];
+export const stripColor = (color: string | undefined, index: number) => color || FALLBACK_COLORS[index % FALLBACK_COLORS.length];
+
 const INK_LUMINANCE = 0.179;   // au-dessus, une teinte est assez claire pour porter un texte sombre
 
 export interface ColorProps {

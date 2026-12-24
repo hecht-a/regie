@@ -1,7 +1,7 @@
 import { errorMessage } from "./api";
 import { STORAGE_KEYS, storeFlag } from "./lib/storage";
 import { getState, setState, type Screen, type SettingsTab, type ShownTab } from "./store";
-import type { Bank } from "./types";
+import type { Bank, LinkSelection } from "./types";
 
 // Actions sur l'interface elle-même : messages, vues, fenêtres, verrou.
 
@@ -28,7 +28,7 @@ export function setScreen(screen: Screen) {
     screen,
     reordering: screen === "console" && current.reordering,
     arranging: screen === "pad" && current.arranging,
-    effectSheet: null,
+    linkSheet: null,
   }));
 }
 
@@ -38,8 +38,8 @@ export const setArranging = (arranging: boolean) => setState({ arranging });
 
 export const openSheet = (bank: Bank, index: number) => setState({ sheet: { bank, index } });
 export const closeSheet = () => setState({ sheet: null });
-export const openEffectSheet = (effectIndex: number) => setState({ effectSheet: effectIndex });
-export const closeEffectSheet = () => setState({ effectSheet: null });
+export const openLinkSheet = (selection: LinkSelection) => setState({ linkSheet: selection });
+export const closeLinkSheet = () => setState({ linkSheet: null });
 
 // Affiche une rubrique des réglages, et ouvre la fenêtre si elle ne l'est pas déjà.
 export function openSettings(tab?: SettingsTab) {
@@ -58,7 +58,7 @@ export function setLocked(locked: boolean) {
   storeFlag(STORAGE_KEYS.locked, locked);
   // Un écran verrouillé ne garde aucune fenêtre ouverte.
   setState(current => (locked
-    ? { locked, arranging: false, sheet: null, effectSheet: null, settings: { ...current.settings, open: false } }
+    ? { locked, arranging: false, sheet: null, linkSheet: null, settings: { ...current.settings, open: false } }
     : { locked }));
 }
 

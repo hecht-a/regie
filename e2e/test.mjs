@@ -178,15 +178,40 @@ check("revenir à la palette efface la couleur libre",
 await tap("#sheet-close");
 
 section("Routage par liens");
-// Les liens directs : envois et retours d'effet ont leur section plus bas.
 const linkCount = () => count('#patch-board .patch-link[data-kind="route"]');
+// Un point d'un lien, à une fraction de sa longueur : là où un doigt le touche.
+const linkPoint = (strip, bus, share = 0.4) => evaluate(`(() => {
+  const path = document.querySelector('#patch-board .patch-link[data-strip="${strip}"][data-bus="${bus}"] .patch-link-hit');
+  if (!path) return null;
+  const point = path.getPointAtLength(path.getTotalLength() * ${share});
+  const matrix = path.getScreenCTM();
+  return { x: point.x * matrix.a + matrix.e, y: point.y * matrix.d + matrix.f };
+})()`);
+const tapLink = async (strip, bus, share) => {
+  const point = await linkPoint(strip, bus, share);
+  await page.touch("touchStart", point.x, point.y);
+  await page.touch("touchEnd");
+  await sleep(400);
+};
+const linkSheetOpen = () => evaluate(`document.getElementById("link-sheet").open`);
+const linkTitle = async () => (await texts("#link-title"))[0];
+const linkScopes = () => evaluate(`[...document.querySelectorAll("#link-sheet .link-column")].map(column => column.dataset.scope).join()`);
+const stripPad = index => `#patch-board .patch-pad[data-bank="strips"][data-index="${index}"]`;
+const busPad = index => `#patch-board .patch-pad[data-bank="buses"][data-index="${index}"]`;
 const sends = await count("#strips .channel-routes span:not(.is-none)");
 await tap("#patch-toggle");
 await sleep(400);
 check("la vue de routage remplace la console", await visible("#patch") && !(await visible("#mixer")));
 check("un lien par envoi", await linkCount() === sends, { links: await linkCount(), sends });
-const source = await box('#patch-board .patch-pad[data-bank="strips"]', 1);   // Guitare
-const destination = await box('#patch-board .patch-pad[data-bank="buses"]', 7);   // B3
+check("deux colonnes : les entrées à gauche, les sorties à droite",
+  await evaluate(`new Set([...document.querySelectorAll("#patch-board .react-flow__node")].map(node => Math.round(node.getBoundingClientRect().left))).size`) === 2
+  && (await box(stripPad(0))).x < (await box(busPad(0))).x);
+check("la baie prend toute la hauteur", await evaluate(`(() => {
+  const bottom = selector => [...document.querySelectorAll(selector)].at(-1).getBoundingClientRect().bottom;
+  return Math.abs(bottom(".patch-frame") - document.querySelector("main").getBoundingClientRect().bottom) < 24 && bottom(".patch-frame") - bottom("#patch-board .patch-pad") < 24;
+})()`));
+const source = await box(stripPad(1));   // Guitare
+const destination = await box(busPad(7));   // B3
 await page.drag(source.x, source.y, destination.x, destination.y, 20);
 check("tirer d'une entrée vers une sortie crée le lien", await linkCount() === sends + 1, await linkCount());
 await page.drag(source.x, source.y, destination.x, destination.y, 20);
@@ -195,98 +220,163 @@ check("le retrait est annoncé", (await texts("#toast"))[0] === "Guitare → B3 
 // Dans l'autre sens, de la sortie vers l'entrée, le geste vaut pareil.
 await page.drag(destination.x, destination.y, source.x, source.y, 20);
 check("le glissé inverse recrée le lien", await linkCount() === sends + 1, await linkCount());
-await tap('#patch-board .patch-pad[data-bank="strips"]', 1);
-check("un appui sur une pastille met ses liens en avant",
-  await count('#patch-board .patch-link[data-kind="route"][data-dim="true"]') === sends + 1 - 2 && await count('#patch-board .patch-link[data-kind="route"][data-dim="false"]') === 2);
-await tap('#patch-board .patch-pad[data-bank="strips"]', 1);
-// On touche le lien Guitare → B3 pour le retirer, près de la sortie : au milieu, il passe
-// derrière les effets.
-const middle = await evaluate(`(() => {
-  const board = document.getElementById("patch-board").getBoundingClientRect();
-  const target = document.querySelectorAll('#patch-board .patch-pad[data-bank="buses"]')[7].getBoundingClientRect();
-  const hit = [...document.querySelectorAll("#patch-board .patch-link-hit")].find(path => {
-    const end = path.getPointAtLength(path.getTotalLength());
-    const start = path.getPointAtLength(0);
-    return Math.abs(end.y + board.top - (target.top + target.height / 2)) < 2 && Math.abs(start.y + board.top - ${source.y}) < 2;
-  });
-  const point = hit.getPointAtLength(hit.getTotalLength() * 0.85);
-  return { x: point.x + board.left, y: point.y + board.top };
-})()`);
-await page.touch("touchStart", middle.x, middle.y);
-await page.touch("touchEnd");
+check("un glissé n'ouvre pas de panneau", !(await linkSheetOpen()));
+// Là où des liens se croisent, c'est celui du dessus qui répond : on touche celui-ci sur
+// son bout droit, où il arrive seul.
+await tapLink(1, 7, 0.9);
+check("toucher un lien ouvre son panneau, sans le retirer", await linkSheetOpen() && await linkTitle() === "Guitare→B3" && await linkCount() === sends + 1, await linkTitle());
+check("le lien choisi ressort, les autres s'estompent",
+  await count('#patch-board .patch-link[data-dim="false"]') === 1 && await count('#patch-board .patch-link[data-dim="true"]') === sends
+  && await evaluate(`document.querySelector(".patch-frame").dataset.selecting`) === "true");
+check("ses deux voies sont entourées", await count('#patch-board .patch-pad[data-selected="true"]') === 2);
+const linkSheetBox = await evaluate(`(() => { const r = document.getElementById("link-sheet").getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width) }; })()`);
+check("le panneau s'ouvre en bas, sur toute la largeur, et laisse voir la baie",
+  linkSheetBox.bottom === 810 && linkSheetBox.width === 1080 && linkSheetBox.top > 300, linkSheetBox);
+check("trois colonnes dans l'ordre du signal", await linkScopes() === "strip,link,bus", await linkScopes());
+await tap("#link-remove");
 await sleep(500);
-check("toucher un lien le retire", await linkCount() === sends, await linkCount());
+check("« Retirer le lien » le retire et referme le panneau", await linkCount() === sends && !(await linkSheetOpen()), await linkCount());
+check("ce retrait est annoncé", (await texts("#toast"))[0] === "Guitare → B3 : lien retiré", await texts("#toast"));
+check("panneau fermé, plus rien n'est estompé", await count('#patch-board .patch-link[data-dim="true"]') === 0);
 
-section("Effets dans le routage");
-const kindCount = (kind, more = "") => count(`#patch-board .patch-link[data-kind="${kind}"]${more}`);
-const stripPad = index => box('#patch-board .patch-pad[data-bank="strips"]', index);
-const busPad = index => box('#patch-board .patch-pad[data-bank="buses"]', index);
-const effectCard = index => box("#patch-board .patch-effect", index);
-const dragBetween = async (from, to) => { await page.drag(from.x, from.y, to.x, to.y, 20); await sleep(300); };
-const effectSheetOpen = () => evaluate(`document.getElementById("effect-sheet").open`);
-check("les quatre effets de Potato sont au milieu", await evaluate(`[...document.querySelectorAll("#patch-board .patch-effect")].map(card => card.dataset.effect).join()`) === "reverb,delay,fx1,fx2");
-check("les effets sont entre les entrées et les sorties", (await stripPad(0)).x < (await effectCard(0)).x && (await effectCard(0)).x < (await busPad(0)).x);
-check("la baie prend toute la hauteur", await evaluate(`(() => {
-  const bottom = selector => [...document.querySelectorAll(selector)].at(-1).getBoundingClientRect().bottom;
-  return Math.abs(bottom(".patch-frame") - document.querySelector("main").getBoundingClientRect().bottom) < 24 && bottom(".patch-frame") - bottom("#patch-board .patch-pad") < 24;
-})()`));
-const sendsBefore = await kindCount("send");
-const returnsBefore = await kindCount("return");
-check("les envois et les retours déjà réglés ont leur lien", sendsBefore === 3 && returnsBefore === 3, { sendsBefore, returnsBefore });
-await dragBetween(await stripPad(2), await effectCard(1));
-check("tirer d'une entrée vers un effet crée l'envoi", await kindCount("send") === sendsBefore + 1, await kindCount("send"));
-check("l'envoi est annoncé", (await texts("#toast"))[0].endsWith("→ Délai : lien créé"), await texts("#toast"));
-await dragBetween(await effectCard(1), await busPad(6));
-check("tirer de l'effet vers une sortie crée le retour", await kindCount("return") === returnsBefore + 1, await kindCount("return"));
-check("le retour est annoncé", (await texts("#toast"))[0] === "Délai → B2 : lien créé", await texts("#toast"));
-await sleep(700);
-check("le serveur garde l'envoi et le retour", await kindCount("send") === sendsBefore + 1 && await kindCount("return") === returnsBefore + 1);
-check("le délai est arrêté : ses liens sont en pointillé", await kindCount("send", '[data-muted="true"]') === 2 && await kindCount("return", '[data-muted="true"]') === 2);
-await tap('#patch-board .patch-pad[data-bank="strips"]', 1);
-check("une entrée mise en avant éclaire ses envois et les retours de ses effets",
-  await kindCount("send", '[data-dim="false"]') === 2 && await kindCount("return", '[data-dim="false"]') === returnsBefore + 1,
-  { sends: await kindCount("send", '[data-dim="false"]'), returns: await kindCount("return", '[data-dim="false"]') });
-await tap('#patch-board .patch-pad[data-bank="strips"]', 1);
-await dragBetween(await busPad(6), await effectCard(1));
-check("refaire le glissé, même à l'envers, retire le retour", await kindCount("return") === returnsBefore, await kindCount("return"));
-await dragBetween(await stripPad(2), await effectCard(1));
-check("refaire le glissé retire l'envoi", await kindCount("send") === sendsBefore, await kindCount("send"));
-await dragBetween(await stripPad(5), await effectCard(0));
-check("une entrée virtuelle ne s'envoie pas vers un effet", await kindCount("send") === sendsBefore && (await texts("#toast"))[0] === "Seules les entrées matérielles s'envoient vers un effet", await texts("#toast"));
+section("Effets et niveau par lien");
+const brickList = selector => evaluate(`[...document.querySelectorAll(${JSON.stringify(selector + " .patch-brick")})].map(brick => brick.dataset.brick).join()`);
+const linkBricks = (strip, bus) => brickList(`.patch-link-bricks[data-strip="${strip}"][data-bus="${bus}"]`);
+const brickText = async selector => (await texts(selector))[0] ?? "";
+const inStrip = '#link-sheet .link-column[data-scope="strip"]';
+const inLink = '#link-sheet .link-column[data-scope="link"]';
+const inBus = '#link-sheet .link-column[data-scope="bus"]';
+const inShared = '#link-sheet .link-column[data-scope="shared"]';
+const settle = () => sleep(700);   // le temps que le serveur renvoie l'état
 
-await tap("#patch-board .patch-effect", 0);
-await sleep(300);
-check("un appui sur un effet ouvre son panneau", await effectSheetOpen() && (await texts("#effect-title"))[0] === "Réverbération");
-check("un niveau par entrée matérielle et par sortie", await count('#effect-sheet .effect-level[data-side="send"]') === 5 && await count('#effect-sheet .effect-level[data-side="return"]') === 8);
-const inFour = '#effect-sheet .effect-level[data-side="send"][data-index="3"]';
-await page.fill(`${inFour} input`, "7");
-await sleep(700);
-check("monter un niveau crée le lien", await kindCount("send") === sendsBefore + 1 && (await texts(`${inFour} output`))[0] === "7,0", await texts(`${inFour} output`));
-await page.fill(`${inFour} input`, "0");
-await sleep(700);
-check("le ramener à zéro le retire", await kindCount("send") === sendsBefore, await kindCount("send"));
-check("la réverbération est allumée", await pressed("#effect-on") === "true" && await kindCount("send", '[data-muted="true"]') === 1);
-await tap("#effect-on");
-await sleep(700);
-check("l'interrupteur arrête l'effet", await pressed("#effect-on") === "false" && await kindCount("send", '[data-muted="true"]') === sendsBefore
-  && await evaluate(`document.querySelector('#patch-board .patch-effect[data-effect="reverb"]').dataset.stopped`) === "true");
-await tap("#effect-on");
-await sleep(700);
-check("et le rallume", await pressed("#effect-on") === "true" && await kindCount("send", '[data-muted="true"]') === 1);
-await tap("#effect-close");
-check("le panneau se referme", !(await effectSheetOpen()));
-// La dernière carte est sous la fenêtre qui s'ouvre : le même appui ne doit pas la refermer.
-await tap("#patch-board .patch-effect", 3);
-await sleep(300);
-check("le panneau reste ouvert quand l'appui tombe à côté de la fenêtre", await effectSheetOpen() && (await texts("#effect-title"))[0] === "FX 2");
-await page.touch("touchStart", 6, 400);
+check("les effets d'une entrée sont des briques sur sa carte", await brickList(stripPad(0)) === "gate,comp,denoiser,fx-reverb", await brickList(stripPad(0)));
+check("une brique donne son réglage", await brickText(`${stripPad(0)} [data-brick="gate"]`) === "Porte 3,0", await brickText(`${stripPad(0)} [data-brick="gate"]`));
+check("les effets d'une sortie aussi", await brickList(busPad(0)) === "eq,fx-reverb,fx-delay", await brickList(busPad(0)));
+check("un effet arrêté a sa brique en pointillé", await evaluate(`document.querySelector(${JSON.stringify(`${busPad(0)} [data-brick="fx-delay"]`)}).dataset.muted`) === "true");
+check("un lien porte son niveau et les effets partagés qui s'y entendent", await linkBricks(0, 0) === "gain,fx-reverb" && (await brickText('.patch-link-bricks[data-strip="0"][data-bus="0"] [data-brick="gain"]')).endsWith("6,0 dB"), await linkBricks(0, 0));
+check("un lien sans effet n'a pas de brique", await linkBricks(3, 0) === "");
+// Les briques d'un lien se posent sur son bout droit, juste avant la sortie : elles ne
+// couvrent pas le milieu de la baie, où les liens se croisent.
+const brickPlace = await evaluate(`(() => {
+  const bricks = document.querySelector('.patch-link-bricks[data-strip="0"][data-bus="0"]').getBoundingClientRect();
+  const from = document.querySelector(${JSON.stringify(stripPad(0))}).getBoundingClientRect();
+  const to = document.querySelector(${JSON.stringify(busPad(0))}).getBoundingClientRect();
+  return { left: Math.round(bricks.left), right: Math.round(bricks.right), middle: Math.round((from.right + to.left) / 2), target: Math.round(to.left) };
+})()`);
+check("les briques d'un lien sont au bout du lien, hors du milieu de la baie", brickPlace.left > brickPlace.middle && brickPlace.right <= brickPlace.target, brickPlace);
+
+await tapLink(0, 0);
+check("le panneau du lien Micro → A1", await linkSheetOpen() && await linkTitle() === "Micro→A1 Casque", await linkTitle());
+check("l'entrée dit à quels liens ses effets s'appliquent", (await brickText(`${inStrip} .link-scope`)).includes("A1, B1"), await brickText(`${inStrip} .link-scope`));
+check("la sortie dit ce qui y arrive", (await brickText(`${inBus} .link-scope`)).includes("Micro"), await brickText(`${inBus} .link-scope`));
+check("le niveau du lien est affiché", await evaluate(`document.getElementById("link-gain").value`) === "-6");
+await page.fill("#link-gain", "-12");
+await settle();
+check("régler le niveau du lien met sa brique à jour", (await brickText('.patch-link-bricks[data-strip="0"][data-bus="0"] [data-brick="gain"]')).endsWith("12,0 dB"), await linkBricks(0, 0));
+await page.fill("#link-gain", "0");
+await settle();
+check("à 0 dB, la brique de niveau disparaît", await linkBricks(0, 0) === "fx-reverb", await linkBricks(0, 0));
+
+await page.fill(`${inStrip} .link-effect[data-insert="gate"] input`, "5");
+await settle();
+check("régler un effet de l'entrée met sa brique à jour", await brickText(`${stripPad(0)} [data-brick="gate"]`) === "Porte 5,0", await brickText(`${stripPad(0)} [data-brick="gate"]`));
+await tap(`${inStrip} .link-effect[data-insert="gate"] .link-effect-remove`);
+await settle();
+check("retirer un effet enlève sa brique et le propose à l'ajout",
+  await brickList(stripPad(0)) === "comp,denoiser,fx-reverb" && await count(`${inStrip} .link-add [data-add="gate"]`) === 1 && await count(`${inStrip} .link-effect[data-insert="gate"]`) === 0, await brickList(stripPad(0)));
+await tap(`${inStrip} .link-add [data-add="gate"]`);
+await settle();
+check("l'ajouter le remet, à son réglage de départ", await brickList(stripPad(0)) === "gate,comp,denoiser,fx-reverb" && await brickText(`${stripPad(0)} [data-brick="gate"]`) === "Porte 3,0", await brickList(stripPad(0)));
+await tap(`${inStrip} .link-add [data-add="pitch"]`);
+await settle();
+check("un effet à plusieurs réglages les montre tous", await count(`${inStrip} .link-effect[data-insert="pitch"] .link-row`) === 5 && (await brickList(stripPad(0))).includes("pitch"), await count(`${inStrip} .link-effect[data-insert="pitch"] .link-row`));
+await tap(`${inStrip} .link-effect[data-insert="pitch"] .link-effect-remove`);
+await settle();
+check("et se retire d'un coup", !(await brickList(stripPad(0))).includes("pitch"), await brickList(stripPad(0)));
+check("les effets réservés aux entrées virtuelles sont nommés", (await texts(`${inStrip} .link-note`)).some(note => note.startsWith("Réservé aux entrées virtuelles")), await texts(`${inStrip} .link-note`));
+
+await tap(`${inBus} .link-add [data-add="limit"]`);
+await settle();
+check("ajouter un effet à la sortie pose sa brique", await brickList(busPad(0)) === "eq,limit,fx-reverb,fx-delay" && (await brickText(`${busPad(0)} [data-brick="limit"]`)).endsWith("3,0 dB"), await brickList(busPad(0)));
+await tap(`${inBus} .link-add [data-add="mode"]`);
+await settle();
+const busMode = `${inBus} .link-effect[data-insert="mode"] select`;
+check("le mode de sortie se choisit dans une liste", await evaluate(`document.querySelector(${JSON.stringify(busMode)}).value`) === "1" && await evaluate(`document.querySelector(${JSON.stringify(busMode)}).options.length`) === 14);
+await page.fill(busMode, "4");
+await settle();
+check("le choix est gardé par le serveur", await evaluate(`document.querySelector(${JSON.stringify(busMode)}).value`) === "4" && (await brickList(busPad(0))).includes("mode"), await brickList(busPad(0)));
+await tap(`${inBus} .link-effect[data-insert="mode"] .link-effect-remove`);
+await tap(`${inBus} .link-effect[data-insert="limit"] .link-effect-remove`);
+await settle();
+check("retirer les effets de la sortie", await brickList(busPad(0)) === "eq,fx-reverb,fx-delay", await brickList(busPad(0)));
+
+const reverb = `${inLink} .link-effect[data-effect="reverb"]`;
+const delay = `${inLink} .link-effect[data-effect="delay"]`;
+check("l'effet partagé du lien a son envoi et son retour", (await texts(`${reverb} output`)).join(" ") === "4,0 5,0", await texts(`${reverb} output`));
+check("chacun dit à quoi il sert aussi", (await texts(`${reverb} small`)).join(" | ") === "sert aussi vers Stream | reprend aussi Guitare", await texts(`${reverb} small`));
+check("le délai, qui ne s'entend pas ici, est proposé à l'ajout", await count(delay) === 0 && await count(`${inLink} .link-add [data-add="delay"]`) === 1);
+await tap(`${inLink} .link-add [data-add="delay"]`);
+await settle();
+check("ajouter un effet partagé règle l'envoi, garde le retour et allume l'effet",
+  (await texts(`${delay} output`)).join(" ") === "4,0 4,0" && await pressed(`${delay} .link-effect-switch`) === "true" && await linkBricks(0, 0) === "fx-reverb,fx-delay",
+  { levels: await texts(`${delay} output`), bricks: await linkBricks(0, 0) });
+await tap(`${reverb} .link-effect-switch`);
+await settle();
+check("l'interrupteur arrête l'effet : sa brique passe en pointillé",
+  await pressed(`${reverb} .link-effect-switch`) === "false" && await evaluate(`document.querySelector('.patch-link-bricks[data-strip="0"][data-bus="0"] [data-brick="fx-reverb"]').dataset.muted`) === "true");
+await tap(`${reverb} .link-effect-switch`);
+await settle();
+check("et le rallume", await pressed(`${reverb} .link-effect-switch`) === "true");
+await page.fill(`${delay} input[data-side="send"]`, "0");
+await settle();
+check("un envoi ramené à zéro retire la brique, mais l'effet reste dans le panneau ouvert", await linkBricks(0, 0) === "fx-reverb" && await count(delay) === 1, await linkBricks(0, 0));
+await tap(`${inLink} .link-add [data-add="fx1"]`);
+await settle();
+check("un effet externe n'a pas d'interrupteur", await count(`${inLink} .link-effect[data-effect="fx1"]`) === 1 && await count(`${inLink} .link-effect[data-effect="fx1"] .link-effect-switch`) === 0);
+await page.fill(`${inLink} .link-effect[data-effect="fx1"] input[data-side="send"]`, "0");
+await page.fill(`${inLink} .link-effect[data-effect="fx1"] input[data-side="return"]`, "0");
+await settle();
+await tap("#link-close");
+check("le panneau se referme", !(await linkSheetOpen()));
+
+await tapLink(5, 0);
+check("le lien d'une entrée virtuelle : pas d'effet partagé, et le panneau le dit",
+  await linkTitle() === "Musique→A1 Casque" && await count(`${inLink} .link-effect`) === 0 && (await texts(`${inLink} .link-note`)).some(note => note.startsWith("Pas d'effet partagé ici")), await linkTitle());
+check("son égaliseur 3 bandes a ses trois curseurs", await count(`${inStrip} .link-effect[data-insert="eq3"] input`) === 3);
+check("son niveau de lien est le sien", await evaluate(`document.getElementById("link-gain").value`) === "-12");
+// Le lien est retiré depuis un autre appareil : le panneau n'a plus d'objet.
+await api("/api/set", { target: "strip", index: 5, param: "route", route: "A1", value: 0 });
+await settle();
+check("un lien retiré ailleurs referme son panneau", !(await linkSheetOpen()) && await linkCount() === sends - 1, await linkCount());
+await api("/api/set", { target: "strip", index: 5, param: "route", route: "A1", value: 1 });
+await settle();
+
+await tap(busPad(0));
+check("toucher une sortie ouvre son panneau : ses effets et ses retours",
+  await linkSheetOpen() && await linkTitle() === "A1 Casque" && await linkScopes() === "bus,shared" && await count(`${inShared} .link-effect`) === 4 && await count("#link-remove") === 0,
+  { title: await linkTitle(), scopes: await linkScopes() });
+check("ses liens ressortent", await count('#patch-board .patch-link[data-dim="false"]') === await count('#patch-board .patch-link[data-bus="0"]') && await count('#patch-board .patch-link[data-dim="true"]') > 0);
+await page.fill(`${inShared} .link-effect[data-effect="reverb"] input`, "0");
+await settle();
+check("couper un retour retire l'effet des liens de la sortie", await linkBricks(0, 0) === "", await linkBricks(0, 0));
+await page.fill(`${inShared} .link-effect[data-effect="reverb"] input`, "5");
+await settle();
+check("le remonter le remet", await linkBricks(0, 0) === "fx-reverb", await linkBricks(0, 0));
+await tap("#link-close");
+await tap(stripPad(0));
+check("toucher une entrée ouvre son panneau : ses effets et ses envois",
+  await linkTitle() === "Micro" && await linkScopes() === "strip,shared" && (await texts(`${inShared} .link-effect output`)).join(" ") === "4,0 0,0 0,0 0,0",
+  { title: await linkTitle(), levels: await texts(`${inShared} .link-effect output`) });
+await tap("#link-close");
+// La dernière carte est sous le panneau qui s'ouvre : le même appui ne doit ni le refermer
+// ni toucher à l'un de ses curseurs.
+await tap(stripPad(7));
+check("le panneau reste ouvert quand l'appui tombe là où il s'ouvre", await linkSheetOpen() && await linkTitle() === "Jeu", await linkTitle());
+check("une entrée virtuelle n'a pas d'envoi : le panneau le dit", await count(`${inShared} .link-effect`) === 0 && (await brickText(`${inShared} .link-scope`)).includes("seules les entrées matérielles"));
+await page.touch("touchStart", 540, 30);
 await page.touch("touchEnd");
 await sleep(400);
-check("un appui en dehors de la fenêtre la ferme", !(await effectSheetOpen()));
-await tap("#patch-board .patch-effect", 2);
-await sleep(300);
-check("un effet externe n'a pas d'interrupteur", await effectSheetOpen() && (await texts("#effect-title"))[0] === "FX 1" && await count("#effect-on") === 0);
-await tap("#effect-close");
+check("un appui en dehors du panneau le ferme", !(await linkSheetOpen()));
 await tap("#patch-toggle");
 check("on revient à la console", await visible("#mixer") && !(await visible("#patch")));
 
@@ -654,28 +744,46 @@ await tap("#patch-toggle");
 await sleep(400);
 const phonePatch = await evaluate(`(() => {
   const rect = selector => [...document.querySelectorAll(selector)].at(-1).getBoundingClientRect();
-  const titles = [...document.querySelectorAll("#patch-board .patch-effect .patch-pad-title")];
+  const titles = [...document.querySelectorAll("#patch-board .patch-pad-title")];
   return {
     overflow: document.documentElement.scrollWidth - window.innerWidth,
     gap: Math.round(window.innerHeight - rect("#patch-board .patch-pad").bottom),
     clipped: titles.filter(title => title.scrollWidth > title.clientWidth).length,
     columns: new Set([...document.querySelectorAll("#patch-board .react-flow__node")].map(node => Math.round(node.getBoundingClientRect().left))).size,
+    dots: document.querySelectorAll("#patch-board .patch-dot").length,
+    bricks: document.querySelectorAll(".patch-link-bricks").length,
   };
 })()`);
-check("la vue des liens tient sur le téléphone, en trois colonnes et sur toute la hauteur",
-  phonePatch.overflow === 0 && phonePatch.gap < 40 && phonePatch.clipped === 0 && phonePatch.columns === 3, phonePatch);
+check("la vue des liens tient sur le téléphone, en deux colonnes et sur toute la hauteur",
+  phonePatch.overflow === 0 && phonePatch.gap < 40 && phonePatch.clipped === 0 && phonePatch.columns === 2, phonePatch);
+check("sur téléphone, les briques d'un lien deviennent des points", phonePatch.dots > 0 && phonePatch.bricks === 0, phonePatch);
 // Le panneau s'ouvre sous le doigt : l'appui qui l'ouvre ne doit toucher à aucun de ses curseurs.
-await tap("#patch-board .patch-effect", 0);
+await tap('#patch-board .patch-pad[data-bank="strips"][data-index="0"]');
 await sleep(300);
-const phoneLevels = await texts('#effect-sheet .effect-level[data-side="send"] output');
-check("ouvrir le panneau d'un effet ne change aucun niveau", await evaluate(`document.getElementById("effect-sheet").open`) && phoneLevels.join(" ") === "4,0 6,0 0,0 0,0 0,0", phoneLevels);
+const phoneLevels = await texts("#link-sheet .link-row output");
+check("ouvrir le panneau d'une voie ne change aucun niveau", await evaluate(`document.getElementById("link-sheet").open`) && phoneLevels.join(" ") === "3,0 4,5 2,0 4,0 0,0 0,0 0,0", phoneLevels);
 const phoneSheet = await evaluate(`(() => {
-  const sheet = document.getElementById("effect-sheet").getBoundingClientRect();
-  const values = [...document.querySelectorAll("#effect-sheet .effect-level output")].map(output => output.getBoundingClientRect().right);
-  return { bottom: Math.round(sheet.bottom), width: Math.round(sheet.width), right: Math.round(Math.max(...values)) };
+  const sheet = document.getElementById("link-sheet").getBoundingClientRect();
+  const values = [...document.querySelectorAll("#link-sheet .link-row output, #link-sheet .link-effect-remove")].map(element => element.getBoundingClientRect().right);
+  return { top: Math.round(sheet.top), bottom: Math.round(sheet.bottom), width: Math.round(sheet.width), right: Math.round(Math.max(...values)) };
 })()`);
-check("le panneau tient sur le téléphone", phoneSheet.bottom === 844 && phoneSheet.width === 390 && phoneSheet.right <= 390 - 12, phoneSheet);
-await tap("#effect-close");
+check("le panneau tient sur le téléphone", phoneSheet.top > 0 && phoneSheet.bottom === 844 && phoneSheet.width === 390 && phoneSheet.right <= 390 - 12, phoneSheet);
+await tap("#link-close");
+const phoneLink = await evaluate(`(() => {
+  const path = document.querySelector('#patch-board .patch-link[data-strip="0"][data-bus="0"] .patch-link-hit');
+  const point = path.getPointAtLength(path.getTotalLength() * 0.3);
+  const matrix = path.getScreenCTM();
+  return { x: point.x * matrix.a + matrix.e, y: point.y * matrix.d + matrix.f };
+})()`);
+await page.touch("touchStart", phoneLink.x, phoneLink.y);
+await page.touch("touchEnd");
+await sleep(400);
+const phoneOrder = await evaluate(`(() => {
+  const top = scope => document.querySelector('#link-sheet .link-column[data-scope="' + scope + '"]')?.getBoundingClientRect().top;
+  return { link: top("link"), strip: top("strip"), bus: top("bus"), remove: Boolean(document.getElementById("link-remove")) };
+})()`);
+check("sur téléphone, le panneau d'un lien commence par le lien lui-même", phoneOrder.remove && phoneOrder.link < phoneOrder.strip && phoneOrder.strip < phoneOrder.bus, phoneOrder);
+await tap("#link-close");
 await tap("#patch-toggle");
 
 // ───────────── Retour sur tablette : ouverture, mise à jour, contours ─────────────

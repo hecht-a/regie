@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { readFlag, STORAGE_KEYS } from "./lib/storage";
-import type { Bank, Channel, MixerState } from "./types";
+import type { Bank, Channel, LinkSelection, MixerState } from "./types";
 
 // État de l'interface, partagé par tous les composants. Il se modifie par setState,
 // toujours en remplaçant les objets (jamais en les modifiant sur place) : un composant
@@ -23,7 +23,7 @@ export interface AppState {
   reordering: boolean;
   arranging: boolean;                 // rangement des boutons du pavé en cours
   sheet: { bank: Bank; index: number } | null;   // voie dont le panneau est ouvert
-  effectSheet: number | null;                    // effet dont le panneau est ouvert (vue des liens)
+  linkSheet: LinkSelection | null;               // lien ou voie dont le panneau est ouvert (vue des liens)
   settings: { open: boolean; tab: SettingsTab };
 }
 
@@ -41,7 +41,7 @@ let state: AppState = {
   reordering: false,
   arranging: false,
   sheet: null,
-  effectSheet: null,
+  linkSheet: null,
   settings: { open: false, tab: "channels" },
 };
 
