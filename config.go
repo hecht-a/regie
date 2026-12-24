@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -46,6 +47,14 @@ type Macro struct {
 
 // channelColors est la palette proposée pour repérer une voie.
 var channelColors = []string{"red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"}
+
+// customColorPattern décrit une couleur libre, choisie hors palette : #rrggbb en minuscules.
+var customColorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+
+// validColor accepte une couleur de la palette ou une couleur libre.
+func validColor(color string) bool {
+	return slices.Contains(channelColors, color) || customColorPattern.MatchString(color)
+}
 
 // Config regroupe les réglages propres à la télécommande, partagés par tous les appareils.
 type Config struct {
@@ -96,7 +105,7 @@ func withColor(colors map[int]string, index int, color string) (map[int]string, 
 	if index < 0 || index >= maxChannels {
 		return nil, fmt.Errorf("index de voie hors limites : %d", index)
 	}
-	if color != "" && !slices.Contains(channelColors, color) {
+	if color != "" && !validColor(color) {
 		return nil, fmt.Errorf("couleur inconnue : %q", color)
 	}
 	updated := map[int]string{}

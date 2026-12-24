@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -84,8 +85,23 @@ func (u *Updater) unavailable() string {
 		return "la mise à jour automatique n'existe que sous Windows"
 	case !repositoryPattern.MatchString(u.repository):
 		return "cet exécutable ne vient pas d'une publication GitHub"
+	case !directoryWritable(filepath.Dir(u.executable)):
+		// Cas typique : regie.exe posé à la racine de C:\ ou dans Program Files.
+		return fmt.Sprintf("Régie est dans un dossier protégé (%s). Déplace regie.exe dans un dossier personnel, "+
+			"par exemple Documents, puis relance-le", filepath.Dir(u.executable))
 	}
 	return ""
+}
+
+// directoryWritable dit si le programme peut créer un fichier dans ce dossier : la mise
+// à jour en a besoin pour remplacer l'exécutable.
+func directoryWritable(directory string) bool {
+	probe, err := os.CreateTemp(directory, ".regie-essai-*")
+	if err != nil {
+		return false
+	}
+	probe.Close()
+	return os.Remove(probe.Name()) == nil
 }
 
 // parseVersion lit « v1.2.3 » ; ok est faux pour une version de développement.

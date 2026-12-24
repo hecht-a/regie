@@ -20,6 +20,10 @@ const REORDER_SCROLL_PX = 14;
 const PATCH_DRAG_PX = 6;          // en dessous, un appui sur une pastille n'est pas un glissé
 const BANK_CAPTIONS = { strips: "Entrées", buses: "Sorties" };
 const COLORS = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
+const CUSTOM_COLOR = /^#[0-9a-f]{6}$/;
+const CUSTOM_COLOR_DEFAULT = "#4c9aff";   // proposée à la première ouverture du sélecteur
+const COLOR_SEND_DELAY_MS = 200;          // le sélecteur émet en continu pendant qu'on y glisse
+const COLOR_SETTLE_MS = 1000;             // après un choix, le temps que le serveur le renvoie
 const COLOR_NAMES = { red: "Rouge", orange: "Orange", yellow: "Jaune", green: "Vert", teal: "Turquoise", blue: "Bleu", purple: "Violet", pink: "Rose" };
 const ARMED_MS = 3000;            // délai pour confirmer une action à deux appuis
 const STALE_AFTER_MS = 2000;      // sans nouvelle du serveur, l'affichage est tenu pour périmé
@@ -28,6 +32,9 @@ const RECONNECT_PAUSE_MS = 3000;  // entre deux reconnexions forcées
 const UNLOCK_HOLD_MS = 800;       // durée d'appui sur le cadenas pour déverrouiller
 const TOAST_MS = 2500;
 const MACRO_FLASH_MS = 250;       // retour visuel d'un bouton macro à impulsion
+const KEYBOARD_MIN_HEIGHT_PX = 120;   // zone visible réduite d'au moins autant : le clavier est ouvert
+const FOCUS_SETTLE_MS = 100;
+const WELCOME_STORAGE_KEY = "regie-welcome-dismissed";
 const LOCK_STORAGE_KEY = "regie-locked";
 const MACROS_WIDTH_STORAGE_KEY = "regie-macros-width";
 const MACROS_WIDTH_DEFAULT = 138;
@@ -97,9 +104,14 @@ function setNotice(text) {
 }
 
 let toastTimer = null;
-function showToast(text) {
+// Message bref en bas de l'écran. Une fenêtre ouverte passe au-dessus du reste de la
+// page : le message est alors placé dans cette fenêtre, pour rester visible.
+function showToast(text, kind = "info") {
   clearTimeout(toastTimer);
+  const host = document.querySelector("dialog[open]") ?? document.body;
+  if (toastElement.parentElement !== host) host.append(toastElement);
   toastElement.textContent = text;
+  toastElement.dataset.kind = kind;
   toastElement.hidden = false;
   toastTimer = setTimeout(() => { toastElement.hidden = true; }, TOAST_MS);
 }
@@ -137,7 +149,10 @@ async function post(path, body) {
 }
 
 const send = command => post("/api/set", command);
-const report = error => setNotice(error.message);
+// Une action refusée ou échouée se signale par un message bref ; le bandeau du haut est
+// réservé aux états durables (Voicemeeter arrêté, PC injoignable).
+const report = error => showToast(error.message, "error");
+const notify = text => () => showToast(text);
 
 // Recale une voie sur le dernier état du serveur.
 function syncChannel(bank, index) {
@@ -370,9 +385,21 @@ function renderChannel(bank, index) {
 }
 
 // Pose (ou retire) la couleur d'une voie sur un élément : les styles lisent data-color.
+// Une couleur est un nom de la palette, ou une couleur libre en #rrggbb : celle-ci est
+// alors posée en style, là où la palette passe par la feuille de style.
 function setColor(element, color) {
-  if (color) element.dataset.color = color;
-  else delete element.dataset.color;
+  element.style.removeProperty("--channel-rgb");
+  if (!color) {
+    delete element.dataset.color;
+    return;
+  }
+  if (!CUSTOM_COLOR.test(color)) {
+    element.dataset.color = color;
+    return;
+  }
+  const value = parseInt(color.slice(1), 16);
+  element.dataset.color = "custom";
+  element.style.setProperty("--channel-rgb", `${value >> 16} ${(value >> 8) & 255} ${value & 255}`);
 }
 
 // ───────────── Alerte de solo ─────────────
@@ -460,6 +487,7 @@ function applyState(state) {
   renderScenes(state.scenes);
   renderMacros(state.macros);
   renderSoloAlert();
+  renderWelcome();
   schedulePatch();
   if (settings.element.open) renderSettings();
 }
@@ -492,7 +520,7 @@ function renderSheet() {
   sheet.title.textContent = displayName(channel);
   sheet.name.textContent = channel.label ? channel.name : "";
   sheet.gain.textContent = formatGain(channel.gain);
-  for (const swatch of sheet.swatches.children) swatch.setAttribute("aria-pressed", (swatch.dataset.color ?? "") === (channel.color ?? ""));
+  renderSwatches(channel.color ?? "");
   sheet.mute.setAttribute("aria-pressed", channel.mute);
   sheet.solo.hidden = !isStrip;
   sheet.routing.hidden = !isStrip;
@@ -538,17 +566,49 @@ function setupSheet() {
 
   // Pastilles de couleur : « aucune », puis la palette. La couleur est partagée par tous
   // les appareils, donc elle s'affiche au retour du serveur.
-  sheet.swatches.replaceChildren(...["", ...COLORS].map(color => {
+  const sendColor = color => post("/api/color", { target: TARGETS[sheet.bank], index: sheet.index, color }).catch(report);
+  const presets = ["", ...COLORS].map(color => {
     const swatch = document.createElement("button");
     swatch.type = "button";
     swatch.className = "swatch";
+    swatch.dataset.value = color;
     swatch.setAttribute("aria-label", color ? COLOR_NAMES[color] : "Aucune couleur");
     setColor(swatch, color);
-    swatch.addEventListener("click", () => {
-      post("/api/color", { target: TARGETS[sheet.bank], index: sheet.index, color }).catch(report);
-    });
+    swatch.addEventListener("click", () => sendColor(color));
     return swatch;
-  }));
+  });
+
+  // Dernière pastille : une couleur libre, par le sélecteur de couleur de l'appareil.
+  const custom = document.createElement("label");
+  custom.className = "swatch swatch-custom";
+  const picker = document.createElement("input");
+  picker.type = "color";
+  picker.value = CUSTOM_COLOR_DEFAULT;
+  picker.setAttribute("aria-label", "Autre couleur");
+  let sendTimer;
+  picker.addEventListener("input", () => {
+    const color = picker.value.toLowerCase();
+    sheet.pickedAt = performance.now();
+    setColor(custom, color);
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(() => sendColor(color), COLOR_SEND_DELAY_MS);
+  });
+  custom.append(picker);
+  sheet.customSwatch = custom;
+  sheet.picker = picker;
+  sheet.swatches.replaceChildren(...presets, custom);
+}
+
+// Coche la pastille de la couleur en cours ; une couleur libre s'affiche sur la dernière.
+function renderSwatches(color) {
+  const isCustom = CUSTOM_COLOR.test(color);
+  for (const swatch of sheet.swatches.querySelectorAll("button")) swatch.setAttribute("aria-pressed", swatch.dataset.value === color);
+  sheet.customSwatch.dataset.selected = isCustom;
+  // Pendant qu'on choisit, le sélecteur garde la main : l'état du serveur a un temps de
+  // retard, et le recaler dessus ferait sauter la teinte sous le doigt.
+  if (isCustom && performance.now() - (sheet.pickedAt ?? -COLOR_SETTLE_MS) < COLOR_SETTLE_MS) return;
+  setColor(sheet.customSwatch, isCustom ? color : "");
+  if (isCustom) sheet.picker.value = color;
 }
 
 // ───────────── Boutons macro ─────────────
@@ -850,6 +910,13 @@ function setPatchView(active) {
   }
 }
 
+// Entrée et sortie reliées par un glissé, quel que soit le sens dans lequel il a été fait.
+function patchPair(pad, target) {
+  const input = pad.dataset.bank === "strips" ? pad : target;
+  const output = input === pad ? target : pad;
+  return { stripIndex: Number(input.dataset.index), busIndex: Number(output.dataset.index) };
+}
+
 function setupPatch() {
   patch.toggle.addEventListener("click", () => setPatchView(patch.element.hidden));
   new ResizeObserver(schedulePatch).observe(patch.board);
@@ -878,8 +945,15 @@ function setupPatch() {
     const target = under && under.dataset.bank !== drag.pad.dataset.bank ? under : null;
     if (target !== drag.target) {
       drag.target?.removeAttribute("data-target");
-      target?.setAttribute("data-target", "true");
       drag.target = target;
+      // Refaire un lien qui existe le retire : la pastille et le tracé l'annoncent en rouge.
+      let action = "";
+      if (target) {
+        const { stripIndex, busIndex } = patchPair(drag.pad, target);
+        action = view.strips[stripIndex].routes[busIndex] ? "remove" : "add";
+        target.dataset.target = action;
+      }
+      patch.draft.dataset.action = action;
     }
   });
 
@@ -889,17 +963,17 @@ function setupPatch() {
     drag = null;
     patch.dragging = false;
     patch.draft.removeAttribute("d");
+    patch.draft.dataset.action = "";
     const released = event.type === "pointerup";
     if (!moved && released) {
       // Simple appui : met en avant les liens de cette pastille, ou annule la mise en avant.
       const same = patch.focus?.bank === pad.dataset.bank && patch.focus.index === Number(pad.dataset.index);
       patch.focus = same ? null : { bank: pad.dataset.bank, index: Number(pad.dataset.index) };
     } else if (target && released) {
-      const input = pad.dataset.bank === "strips" ? pad : target;
-      const output = input === pad ? target : pad;
-      const stripIndex = Number(input.dataset.index);
-      const busIndex = Number(output.dataset.index);
-      if (!view.strips[stripIndex].routes[busIndex]) toggleRoute(stripIndex, busIndex);
+      const { stripIndex, busIndex } = patchPair(pad, target);
+      const removing = view.strips[stripIndex].routes[busIndex];
+      toggleRoute(stripIndex, busIndex);
+      showToast(`${displayName(view.strips[stripIndex])} → ${server.routes[busIndex]} : lien ${removing ? "retiré" : "créé"}`);
     }
     renderPatch();
   };
@@ -921,7 +995,9 @@ function renderScenes(names) {
     button.type = "button";
     button.className = "scene";
     // Un rappel change tout le mixeur : il faut un second appui pour le confirmer.
-    confirmOnSecondTap(button, name, `Rappeler ${name} ?`, () => post("/api/scenes/apply", { name }).catch(report));
+    confirmOnSecondTap(button, name, `Rappeler ${name} ?`, () => {
+      post("/api/scenes/apply", { name }).then(notify(`Scène « ${name} » rappelée`)).catch(report);
+    });
     return button;
   }));
 }
@@ -939,6 +1015,7 @@ const settings = {
   macroIndex: document.getElementById("macro-index"),
   macroLabel: document.getElementById("macro-label"),
   macroKind: document.getElementById("macro-kind"),
+  tab: "channels",   // rubrique affichée, retenue tant que la page reste ouverte
 };
 
 function setHidden(bank, index, hidden) {
@@ -984,17 +1061,115 @@ function renderSettings() {
   settings.scenes.replaceChildren(...server.scenes.map(name => {
     const item = templates.sceneRow.content.firstElementChild.cloneNode(true);
     item.querySelector("span").textContent = name;
-    item.querySelector('[data-action="save"]').addEventListener("click", () => post("/api/scenes/save", { name }).catch(report));
-    item.querySelector('[data-action="delete"]').addEventListener("click", () => post("/api/scenes/delete", { name }).catch(report));
+    item.querySelector('[data-action="save"]').addEventListener("click", () => {
+      post("/api/scenes/save", { name }).then(notify(`Scène « ${name} » remplacée par l'état actuel`)).catch(report);
+    });
+    item.querySelector('[data-action="delete"]').addEventListener("click", () => {
+      post("/api/scenes/delete", { name }).then(notify(`Scène « ${name} » supprimée`)).catch(report);
+    });
     return item;
   }));
 
   settings.macros.replaceChildren(...server.macros.map(macro => {
     const item = templates.macroRow.content.firstElementChild.cloneNode(true);
     item.querySelector("span").textContent = `N° ${macro.index} · ${macro.label} · ${macro.toggle ? "deux positions" : "impulsion"}`;
-    item.querySelector("button").addEventListener("click", () => post("/api/macros/delete", { index: macro.index }).catch(report));
+    item.querySelector("button").addEventListener("click", () => {
+      post("/api/macros/delete", { index: macro.index }).then(notify(`Bouton « ${macro.label} » retiré`)).catch(report);
+    });
     return item;
   }));
+
+  document.getElementById("settings-scenes-empty").hidden = server.scenes.length > 0;
+  document.getElementById("settings-macros-empty").hidden = server.macros.length > 0;
+}
+
+// Affiche une rubrique des réglages et ouvre la fenêtre si elle ne l'est pas déjà.
+function openSettings(tab = settings.tab) {
+  settings.tab = tab;
+  for (const button of settings.element.querySelectorAll("[data-settings-tab]")) {
+    button.setAttribute("aria-selected", button.dataset.settingsTab === tab);
+  }
+  for (const panel of settings.element.querySelectorAll("[data-settings-panel]")) {
+    panel.hidden = panel.dataset.settingsPanel !== tab;
+  }
+  if (settings.element.open) return;
+  renderSettings();
+  refreshUpdate();
+  settings.element.showModal();
+}
+
+// ───────────── Accueil ─────────────
+
+const welcome = document.getElementById("welcome");
+
+function welcomeDismissed() {
+  try {
+    return localStorage.getItem(WELCOME_STORAGE_KEY) === "1";
+  } catch {
+    return false;   // stockage indisponible : le message reviendra à chaque ouverture
+  }
+}
+
+// Le message d'accueil ne s'affiche que sur une installation encore vierge (ni scène ni
+// bouton macro), et plus jamais sur cet appareil une fois refermé.
+function renderWelcome() {
+  welcome.hidden = welcomeDismissed() || server.scenes.length > 0 || server.macros.length > 0;
+}
+
+// Une fenêtre qui se ferme ne doit pas emporter le message qu'elle affichait.
+function setupToast() {
+  for (const dialog of document.querySelectorAll("dialog")) {
+    dialog.addEventListener("close", () => document.body.append(toastElement));
+  }
+}
+
+function setupWelcome() {
+  const dismiss = () => {
+    try {
+      localStorage.setItem(WELCOME_STORAGE_KEY, "1");
+    } catch {
+      // Stockage indisponible : on se contente de masquer le message pour cette fois.
+    }
+    welcome.hidden = true;
+  };
+  document.getElementById("welcome-dismiss").addEventListener("click", dismiss);
+  document.getElementById("welcome-help").addEventListener("click", () => {
+    dismiss();
+    openSettings("help");
+  });
+}
+
+// ───────────── Clavier virtuel ─────────────
+// Sur tablette, l'ouverture du clavier dans une fenêtre fait remonter toute la page, et
+// Safari ne la redescend pas toujours à la fermeture. On tient donc la page immobile
+// (styles), on cale les fenêtres dans la zone restée visible, et on recale la page dès
+// que le clavier se referme ou qu'un champ perd le focus.
+
+function resetPageScroll() {
+  if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+}
+
+function setupKeyboard() {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  const root = document.documentElement;
+  const update = () => {
+    const open = window.innerHeight - viewport.height > KEYBOARD_MIN_HEIGHT_PX;
+    root.style.setProperty("--visible-height", `${viewport.height}px`);
+    root.style.setProperty("--visible-top", `${viewport.offsetTop}px`);
+    root.style.setProperty("--keyboard-inset", `${Math.max(0, root.clientHeight - viewport.offsetTop - viewport.height)}px`);
+    document.body.dataset.keyboard = open;
+    if (open) document.activeElement?.scrollIntoView({ block: "nearest" });
+    else resetPageScroll();
+  };
+  viewport.addEventListener("resize", update);
+  viewport.addEventListener("scroll", update);
+  const isTextField = element => element?.matches?.("input, select, textarea") ?? false;
+  document.addEventListener("focusout", () => {
+    // Laisse le temps au focus de passer à un autre champ avant de conclure.
+    setTimeout(() => { if (!isTextField(document.activeElement)) resetPageScroll(); }, FOCUS_SETTLE_MS);
+  });
+  update();
 }
 
 // ───────────── Mise à jour de Régie ─────────────
@@ -1042,11 +1217,10 @@ async function applyUpdate() {
 }
 
 function setupSettings() {
-  document.getElementById("settings-open").addEventListener("click", () => {
-    renderSettings();
-    refreshUpdate();
-    settings.element.showModal();
-  });
+  document.getElementById("settings-open").addEventListener("click", () => openSettings());
+  for (const button of settings.element.querySelectorAll("[data-settings-tab]")) {
+    button.addEventListener("click", () => openSettings(button.dataset.settingsTab));
+  }
   confirmOnSecondTap(update.apply, "Installer la mise à jour", "Redémarrer Régie ?", applyUpdate);
   document.getElementById("reorder-start").addEventListener("click", () => {
     settings.element.close();
@@ -1068,13 +1242,19 @@ function setupSettings() {
       toggle: settings.macroKind.value === "toggle",
     };
     if (!macro.label || !Number.isInteger(macro.index)) return;
-    post("/api/macros/save", macro).then(() => { settings.macroForm.reset(); }).catch(report);
+    post("/api/macros/save", macro).then(() => {
+      settings.macroForm.reset();
+      showToast(`Bouton « ${macro.label} » ajouté`);
+    }).catch(report);
   });
   settings.form.addEventListener("submit", event => {
     event.preventDefault();
     const name = settings.name.value.trim();
     if (!name) return;
-    post("/api/scenes/save", { name }).then(() => { settings.name.value = ""; }).catch(report);
+    post("/api/scenes/save", { name }).then(() => {
+      settings.name.value = "";
+      showToast(`Scène « ${name} » enregistrée`);
+    }).catch(report);
   });
 }
 
@@ -1271,6 +1451,9 @@ setupSoloAlert();
 setupSplitter();
 setupReorder();
 setupPatch();
+setupWelcome();
+setupToast();
+setupKeyboard();
 setupOrientation();
 setupLock();
 setupConnection();

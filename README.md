@@ -24,14 +24,19 @@ runtime à installer.
   cinq fois moins vite et l'aimant est désactivé (réglage fin) ; la valeur s'affiche en
   grand pendant le geste, à la place du nom en vue console.
 - **Couleurs et ordre** : une couleur par voie, choisie dans son panneau (liseré et
-  fader teintés). Dans les réglages, « Réorganiser les voies » ouvre un mode où l'on
+  fader teintés) : huit couleurs prêtes, ou n'importe quelle autre par la dernière
+  pastille, qui ouvre le sélecteur de couleur de l'appareil. Dans les réglages, « Réorganiser les voies » ouvre un mode où l'on
   glisse les voies pour changer leur ordre, entrées et sorties séparément.
 - **Routage par liens** (bouton à deux points reliés, en haut à droite) : les entrées à
   gauche, les sorties à droite, un lien par envoi. On tire d'une pastille à une autre
-  pour créer un lien, on touche un lien pour le retirer, et un appui sur une pastille
-  met ses liens en avant.
-- **Réglages** (bouton en haut à droite) : voies affichées, scènes, boutons macro,
-  version et mise à jour, redémarrage du moteur audio.
+  pour créer un lien. Refaire le même glissé le retire (le tracé passe alors au rouge),
+  tout comme toucher le lien. Un appui sur une pastille met ses liens en avant.
+- **Réglages** (bouton en haut à droite), en cinq rubriques : Voies (affichage et
+  ordre), Scènes, Macros, Aide (rappel des gestes) et Régie (version, mise à jour,
+  redémarrage du moteur audio). La fenêtre reste au-dessus du clavier de la tablette.
+- **Messages** : chaque action des réglages est confirmée par un message bref, une
+  erreur s'affiche en rouge. À la première ouverture, un message d'accueil renvoie vers
+  l'aide ; il disparaît dès qu'une scène ou un bouton macro existe.
 - **Scènes** : un état complet du mixeur (gains, mutes, envois vers les sorties ; pas
   le solo) enregistré sous un nom. Un premier appui sur la scène l'arme, un second la
   rappelle : un appui accidentel ne change donc rien.
@@ -60,7 +65,9 @@ l'empêcher de se mettre en veille, les navigateurs réservent cette fonction au
 ## Installation sur le PC de Voicemeeter
 
 1. Télécharger `regie.exe` depuis la dernière publication du dépôt GitHub (onglet
-   « Releases ») et le ranger dans un dossier stable, par exemple `C:\Outils\`.
+   « Releases ») et le ranger dans un dossier personnel stable, par exemple
+   `Documents\Regie\`. Pas à la racine de `C:\` ni dans `Program Files` : Windows y
+   interdit l'écriture, et Régie ne pourrait pas se mettre à jour.
 2. Double-cliquer dessus. Le navigateur s'ouvre sur l'interface et affiche un QR code et
    le lien à ouvrir sur les autres appareils. Ce lien utilise le nom du PC en `.local`
    (par exemple `http://monpc.local:8787/…`) : il reste valable si l'adresse IP du PC
@@ -95,6 +102,10 @@ remplace l'ancien et relance Régie. La connexion se coupe quelques secondes pui
 - Les publications doivent être téléchargeables sans compte : cela suppose un dépôt
   **public**.
 - Un exécutable construit à la main, sans dépôt, n'a pas de mise à jour automatique.
+- Régie doit pouvoir écrire dans son propre dossier. S'il est protégé, les réglages le
+  disent et le bouton n'apparaît pas : déplacer `regie.exe` dans un dossier personnel,
+  le relancer, puis refaire `regie.exe --install` si le démarrage automatique était
+  activé (il pointe sur l'ancien emplacement).
 - L'empreinte protège d'un téléchargement abîmé. La confiance dans le contenu repose sur
   HTTPS et sur le compte GitHub qui publie : qui contrôle ce compte contrôle ce que le
   PC installe.

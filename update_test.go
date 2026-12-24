@@ -211,3 +211,26 @@ func TestUpdateEndpoints(t *testing.T) {
 		t.Errorf("installation : statut %d, %d relance(s)", status, *restarts)
 	}
 }
+
+func TestUpdateIsDisabledWhenTheInstallFolderIsProtected(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("l'administrateur peut écrire partout : le cas ne se reproduit pas")
+	}
+	updater, restarts := newTestUpdater(t, &fakeGitHub{tag: "v1.2.0", binary: "nouvelle version"}, "v1.1.0")
+	folder := filepath.Dir(updater.executable)
+	if err := os.Chmod(folder, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(folder, 0o755) })
+
+	status, err := updater.Check(context.Background(), false)
+	if err != nil || status.Enabled || !strings.Contains(status.Reason, "dossier protégé") || !strings.Contains(status.Reason, folder) {
+		t.Errorf("état inattendu : %+v, %v", status, err)
+	}
+	if _, err := updater.Apply(context.Background()); err == nil || *restarts != 0 {
+		t.Errorf("installation tentée dans un dossier protégé : %v, %d relance(s)", err, *restarts)
+	}
+	if content, _ := os.ReadFile(updater.executable); string(content) != "ancienne version" {
+		t.Errorf("l'exécutable a été modifié : %q", content)
+	}
+}

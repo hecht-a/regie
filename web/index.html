@@ -17,7 +17,7 @@
 </head>
 <body>
 <header class="top">
-  <h1 id="title">Voicemeeter</h1>
+  <h1 class="brand">Régie <span id="title" class="edition"></span></h1>
   <div id="scenes" class="scenes" role="group" aria-label="Scènes"></div>
   <div class="tabs" role="tablist" aria-label="Voies affichées">
     <button type="button" role="tab" id="tab-strips" data-tab="strips" aria-controls="strips" aria-selected="true">Entrées</button>
@@ -48,6 +48,16 @@
 
 <div class="messages">
   <p id="notice" class="notice" role="alert" hidden></p>
+  <section id="welcome" class="welcome" hidden aria-labelledby="welcome-title">
+    <div>
+      <h2 id="welcome-title">Bienvenue dans Régie</h2>
+      <p>Glisse un fader pour régler une voie, touche son nom pour la colorer ou choisir ses sorties. Les scènes et les boutons macro se créent dans les réglages.</p>
+    </div>
+    <div class="welcome-actions">
+      <button type="button" id="welcome-help">Voir les gestes</button>
+      <button type="button" id="welcome-dismiss">Compris</button>
+    </div>
+  </section>
   <section id="pairing" class="pairing" hidden aria-labelledby="pairing-title">
     <div>
       <h2 id="pairing-title">Sur la tablette ou le téléphone</h2>
@@ -66,7 +76,7 @@
 
 <main>
   <section id="patch" class="patch" aria-label="Routage des entrées vers les sorties" hidden>
-    <p class="patch-hint">Glisse une entrée vers une sortie pour créer un lien. Touche un lien pour le retirer.</p>
+    <p class="patch-hint">Glisse une entrée vers une sortie pour créer un lien. Refais le même glissé, ou touche le lien, pour le retirer.</p>
     <div id="patch-board" class="patch-board">
       <div class="patch-column">
         <h2 class="group-caption">Entrées</h2>
@@ -128,47 +138,80 @@
   </section>
 </dialog>
 
-<dialog id="settings" class="sheet" aria-labelledby="settings-title">
+<dialog id="settings" class="sheet settings" aria-labelledby="settings-title">
   <header class="sheet-head">
     <h2 id="settings-title">Réglages</h2>
     <button type="button" id="settings-close" class="sheet-close">Fermer</button>
   </header>
-  <section aria-labelledby="settings-channels-title">
-    <h3 id="settings-channels-title">Voies affichées</h3>
-    <div id="settings-channels" class="settings-channels"></div>
-    <button type="button" id="reorder-start" class="sheet-action">Réorganiser les voies</button>
-  </section>
-  <section aria-labelledby="settings-scenes-title">
-    <h3 id="settings-scenes-title">Scènes</h3>
-    <ul id="settings-scenes" class="settings-scenes"></ul>
-    <form id="scene-form" class="scene-form">
-      <input id="scene-name" type="text" maxlength="24" placeholder="Nom de la scène" aria-label="Nom de la scène" autocomplete="off" required>
-      <button type="submit">Enregistrer l'état actuel</button>
-    </form>
-  </section>
-  <section aria-labelledby="settings-macros-title">
-    <h3 id="settings-macros-title">Boutons macro</h3>
-    <p class="settings-hint">Déclare ici les boutons de l'application MacroButtons à piloter. Leur numéro part de 0 : le premier bouton en haut à gauche, puis ligne par ligne.</p>
-    <ul id="settings-macros" class="settings-scenes"></ul>
-    <form id="macro-form" class="macro-form">
-      <input id="macro-index" type="number" min="0" max="79" step="1" inputmode="numeric" placeholder="N°" aria-label="Numéro du bouton" required>
-      <input id="macro-label" type="text" maxlength="24" placeholder="Libellé" aria-label="Libellé du bouton" autocomplete="off" required>
-      <select id="macro-kind" aria-label="Type de bouton">
-        <option value="pulse">Impulsion</option>
-        <option value="toggle">Deux positions</option>
-      </select>
-      <button type="submit">Ajouter</button>
-    </form>
-  </section>
-  <section aria-labelledby="settings-app-title">
-    <h3 id="settings-app-title">Régie</h3>
-    <p id="update-status" class="settings-hint" role="status">Vérification de la version…</p>
-    <button type="button" id="update-apply" class="sheet-action" hidden>Installer la mise à jour</button>
-  </section>
-  <section aria-labelledby="settings-engine-title">
-    <h3 id="settings-engine-title">Voicemeeter</h3>
-    <button type="button" id="engine-restart" class="sheet-action">Redémarrer le moteur audio</button>
-  </section>
+  <div class="settings-tabs" role="tablist" aria-label="Rubriques des réglages">
+    <button type="button" role="tab" data-settings-tab="channels" aria-selected="true">Voies</button>
+    <button type="button" role="tab" data-settings-tab="scenes" aria-selected="false">Scènes</button>
+    <button type="button" role="tab" data-settings-tab="macros" aria-selected="false">Macros</button>
+    <button type="button" role="tab" data-settings-tab="help" aria-selected="false">Aide</button>
+    <button type="button" role="tab" data-settings-tab="app" aria-selected="false">Régie</button>
+  </div>
+  <div class="settings-body">
+    <section data-settings-panel="channels" role="tabpanel">
+      <p class="settings-hint">Touche une voie pour l'afficher ou la masquer.</p>
+      <div id="settings-channels" class="settings-channels"></div>
+      <button type="button" id="reorder-start" class="sheet-action">Réorganiser les voies</button>
+    </section>
+
+    <section data-settings-panel="scenes" role="tabpanel" hidden>
+      <p class="settings-hint">Une scène retient les gains, les mutes et les envois de toutes les voies. Dans la barre du haut, un premier appui l'arme, un second la rappelle.</p>
+      <ul id="settings-scenes" class="settings-scenes"></ul>
+      <p id="settings-scenes-empty" class="settings-empty">Aucune scène pour l'instant. Règle ton mixeur, puis enregistre-le sous un nom.</p>
+      <form id="scene-form" class="scene-form">
+        <input id="scene-name" type="text" maxlength="24" placeholder="Nom de la scène" aria-label="Nom de la scène" autocomplete="off" required>
+        <button type="submit">Enregistrer l'état actuel</button>
+      </form>
+    </section>
+
+    <section data-settings-panel="macros" role="tabpanel" hidden>
+      <p class="settings-hint">Déclare ici les boutons de l'application MacroButtons à piloter. Leur numéro part de 0 : le premier bouton en haut à gauche, puis ligne par ligne.</p>
+      <ul id="settings-macros" class="settings-scenes"></ul>
+      <p id="settings-macros-empty" class="settings-empty">Aucun bouton déclaré pour l'instant.</p>
+      <form id="macro-form" class="macro-form">
+        <input id="macro-index" type="number" min="0" max="79" step="1" inputmode="numeric" placeholder="N°" aria-label="Numéro du bouton" required>
+        <input id="macro-label" type="text" maxlength="24" placeholder="Libellé" aria-label="Libellé du bouton" autocomplete="off" required>
+        <select id="macro-kind" aria-label="Type de bouton">
+          <option value="pulse">Impulsion</option>
+          <option value="toggle">Deux positions</option>
+        </select>
+        <button type="submit">Ajouter</button>
+      </form>
+    </section>
+
+    <section data-settings-panel="help" role="tabpanel" hidden>
+      <dl class="gestures">
+        <dt>Régler une voie</dt>
+        <dd>Glisse le fader. Poser le doigt ne change rien : seul le déplacement compte.</dd>
+        <dt>Revenir à 0 dB</dt>
+        <dd>Double appui sur le fader. En glissant, il se cale aussi tout seul sur 0 dB quand il passe tout près.</dd>
+        <dt>Réglage fin</dt>
+        <dd>Pendant le réglage, écarte le doigt sur le côté : le fader va cinq fois moins vite.</dd>
+        <dt>Couleur, solo et sorties d'une voie</dt>
+        <dd>Touche son nom pour ouvrir son panneau.</dd>
+        <dt>Routage</dt>
+        <dd>Le bouton aux deux points reliés ouvre la vue des liens. Tire d'une entrée vers une sortie pour créer un lien. Pour le retirer, refais le même glissé ou touche le lien.</dd>
+        <dt>Scènes</dt>
+        <dd>Un premier appui arme la scène, un second dans les trois secondes la rappelle.</dd>
+        <dt>Verrouiller l'écran</dt>
+        <dd>Un appui sur le cadenas bloque les réglages. Maintiens-le une seconde pour déverrouiller.</dd>
+        <dt>Changer l'ordre des voies</dt>
+        <dd>Rubrique Voies, « Réorganiser les voies », puis glisse chaque voie à sa place.</dd>
+      </dl>
+    </section>
+
+    <section data-settings-panel="app" role="tabpanel" hidden>
+      <h3>Version</h3>
+      <p id="update-status" class="settings-hint" role="status">Vérification de la version…</p>
+      <button type="button" id="update-apply" class="sheet-action" hidden>Installer la mise à jour</button>
+      <h3>Voicemeeter</h3>
+      <p class="settings-hint">À utiliser quand un périphérique audio a décroché. Le son se coupe un instant.</p>
+      <button type="button" id="engine-restart" class="sheet-action">Redémarrer le moteur audio</button>
+    </section>
+  </div>
 </dialog>
 
 <template id="group-template">

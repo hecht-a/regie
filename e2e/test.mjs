@@ -50,6 +50,20 @@ check("un seul lien est proposé", pairing.links === 1, pairing);
 check("le QR code dessiné a tous ses modules", pairing.drawn === pairing.expected && pairing.drawn > 100, pairing);
 await hidePairing();
 
+section("Accueil");
+const settingsTab = () => evaluate(`document.querySelector('#settings [role="tab"][aria-selected="true"]').dataset.settingsTab`);
+const settingsOpen = () => evaluate(`document.getElementById("settings").open`);
+check("une installation vierge affiche le message d'accueil", await visible("#welcome"));
+await tap("#welcome-help");
+await sleep(300);
+check("« Voir les gestes » ouvre l'aide des réglages", await settingsOpen() && await settingsTab() === "help" && await visible(".gestures"));
+check("une seule rubrique est affichée à la fois", await count("#settings [data-settings-panel]:not([hidden])") === 1);
+await tap("#settings-close");
+check("le message d'accueil se referme", !(await visible("#welcome")));
+await page.reload();
+await hidePairing();
+check("et ne revient pas sur cet appareil", !(await visible("#welcome")));
+
 section("Console");
 check("8 entrées et 8 sorties", await count("#strips .channel") === 8 && await count("#buses .channel") === 8);
 check("les voies tiennent sans défilement", (await mixerLayout()).scrollable === 0, await mixerLayout());
@@ -141,6 +155,30 @@ const colored = await evaluate(`(() => {
   return { color: channel.dataset.color, fill: getComputedStyle(channel.querySelector(".fader-fill")).backgroundColor, pressed: document.querySelectorAll("#sheet-swatches .swatch")[1].getAttribute("aria-pressed") };
 })()`);
 check("la voie prend la couleur choisie", colored.color === "red" && colored.fill.includes("229, 72, 77") && colored.pressed === "true", colored);
+// Couleur libre : on rejoue ce que fait le sélecteur de l'appareil quand on y choisit une teinte.
+await evaluate(`(() => {
+  const picker = document.querySelector("#sheet-swatches input[type=color]");
+  picker.value = "#12ab9f";
+  picker.dispatchEvent(new Event("input", { bubbles: true }));
+})()`);
+await sleep(700);
+const custom = await evaluate(`(() => {
+  const channel = document.querySelector("#strips .channel");
+  const swatch = document.querySelector("#sheet-swatches .swatch-custom");
+  return {
+    color: channel.dataset.color,
+    fill: getComputedStyle(channel.querySelector(".fader-fill")).backgroundColor,
+    selected: swatch.dataset.selected,
+    swatch: getComputedStyle(swatch).backgroundColor,
+    presets: document.querySelectorAll('#sheet-swatches button[aria-pressed="true"]').length,
+  };
+})()`);
+check("une couleur libre s'applique à la voie",
+  custom.color === "custom" && custom.fill.includes("18, 171, 159") && custom.selected === "true" && custom.swatch === "rgb(18, 171, 159)" && custom.presets === 0, custom);
+await tap("#sheet-swatches .swatch", 1);
+await sleep(500);
+check("revenir à la palette efface la couleur libre",
+  await evaluate(`document.querySelector("#strips .channel").dataset.color + "|" + document.querySelector("#strips .channel").style.getPropertyValue("--channel-rgb") + "|" + document.querySelector("#sheet-swatches .swatch-custom").dataset.selected`) === "red||false");
 await tap("#sheet-close");
 
 section("Routage par liens");
@@ -155,7 +193,11 @@ const destination = await box("#patch-outputs .patch-pad", 7);   // B3
 await page.drag(source.x, source.y, destination.x, destination.y, 20);
 check("tirer d'une entrée vers une sortie crée le lien", await linkCount() === sends + 1, await linkCount());
 await page.drag(source.x, source.y, destination.x, destination.y, 20);
-check("retirer le même lien ne le double pas", await linkCount() === sends + 1, await linkCount());
+check("refaire le même glissé retire le lien", await linkCount() === sends, await linkCount());
+check("le retrait est annoncé", (await texts("#toast"))[0] === "Guitare → B3 : lien retiré", await texts("#toast"));
+// Dans l'autre sens, de la sortie vers l'entrée, le geste vaut pareil.
+await page.drag(destination.x, destination.y, source.x, source.y, 20);
+check("le glissé inverse recrée le lien", await linkCount() === sends + 1, await linkCount());
 await tap("#patch-inputs .patch-pad", 1);
 check("un appui sur une pastille met ses liens en avant",
   await count('#patch-lines .patch-link[data-dim="true"]') === sends + 1 - 2 && await count('#patch-lines .patch-link[data-dim="false"]') === 2);
@@ -197,12 +239,43 @@ check("l'ordre de Voicemeeter revient à la demande", (await texts("#strips .cha
 
 section("Réglages : voies affichées et scènes");
 await tap("#settings-open");
-check("la version est affichée", /^Version /.test((await texts("#update-status"))[0] ?? ""), await texts("#update-status"));
+check("les réglages s'ouvrent sur les voies, en cinq rubriques",
+  await settingsTab() === "channels" && (await texts("#settings [role='tab']")).join(" ") === "Voies Scènes Macros Aide Régie");
 for (const index of [2, 3, 10, 11, 12]) await tap("#settings-channels .visibility", index);
+const settingsHeight = async () => Math.round((await box("#settings")).height);
+const heightOnChannels = await settingsHeight();
+await tap("#settings [data-settings-tab='scenes']");
+check("la fenêtre garde sa taille d'une rubrique à l'autre", await settingsHeight() === heightOnChannels, { before: heightOnChannels, after: await settingsHeight() });
+check("sans scène, la rubrique le dit", await visible("#settings-scenes-empty"));
 await page.type("#scene-name", "Jeu");
 await tap("#scene-form button");
 await sleep(400);
-check("la scène est enregistrée", (await texts("#settings-scenes li span")).includes("Jeu"));
+check("la scène est enregistrée", (await texts("#settings-scenes li span")).includes("Jeu") && !(await visible("#settings-scenes-empty")));
+check("la confirmation s'affiche par-dessus la fenêtre",
+  (await texts("#toast"))[0] === "Scène « Jeu » enregistrée" && await visible("#toast") && await evaluate(`document.getElementById("toast").parentElement.id`) === "settings",
+  await texts("#toast"));
+await tap("#settings [data-settings-tab='app']");
+check("la version est affichée", /^Version /.test((await texts("#update-status"))[0] ?? ""), await texts("#update-status"));
+await tap("#settings-close");
+check("le message ne reste pas dans la fenêtre fermée", await evaluate(`document.getElementById("toast").parentElement === document.body`));
+await tap("#settings-open");
+check("les réglages rouvrent sur la dernière rubrique", await settingsTab() === "app");
+
+section("Clavier virtuel");
+// Chrome sans fenêtre n'a pas de clavier : on rejoue ce qu'il fait à la zone visible.
+const keyboard = height => evaluate(`(() => {
+  if (${height}) Object.defineProperty(visualViewport, "height", { value: ${height}, configurable: true });
+  else delete visualViewport.height;
+  visualViewport.dispatchEvent(new Event("resize"));
+  const sheet = document.getElementById("settings").getBoundingClientRect();
+  return { open: document.body.dataset.keyboard, bottom: Math.round(sheet.bottom), top: Math.round(sheet.top), scrollY: window.scrollY };
+})()`);
+await tap("#settings [data-settings-tab='scenes']");
+const raised = await keyboard(430);
+check("clavier ouvert, la fenêtre tient dans la zone restée visible", raised.open === "true" && raised.top >= 0 && raised.bottom <= 430, raised);
+const lowered = await keyboard(0);
+check("clavier fermé, elle reprend sa place", lowered.open === "false" && lowered.bottom > 430, lowered);
+check("la page elle-même ne peut pas défiler", await evaluate(`(window.scrollTo(0, 300), document.scrollingElement.scrollTop = 300, window.scrollY)`) === 0);
 await tap("#settings-close");
 check("les voies masquées disparaissent", await count("#strips .channel") === 6 && await count("#buses .channel") === 5);
 await tap("#strips .channel-head");
@@ -222,6 +295,7 @@ check("le second appui rappelle la scène", await pressed("#strips .mute", 1) ==
 section("Macros, défilement et poignée");
 await api("/api/visibility", { strips: [], buses: [] });
 await tap("#settings-open");
+await tap("#settings [data-settings-tab='macros']");
 await page.type("#macro-index", "3");
 await page.type("#macro-label", "Micro coupé");
 await evaluate(`document.getElementById("macro-kind").value = "toggle"`);
@@ -274,6 +348,7 @@ check("puis il se remet à jour tout seul", await evaluate(`document.body.datase
 
 section("Moteur audio");
 await tap("#settings-open");
+await tap("#settings [data-settings-tab='app']");
 await tap("#engine-restart");
 check("le redémarrage demande confirmation", (await texts("#engine-restart"))[0] === "Couper le son un instant ?");
 await tap("#engine-restart");
@@ -293,6 +368,16 @@ await tap("#tab-macros");
 check("l'onglet Macros remplace les entrées", await visible("#macros") && !(await visible("#strips")));
 await tap("#tab-buses");
 check("l'onglet Sorties affiche les 8 sorties", await visible("#buses") && await count("#buses .channel") === 8);
+await tap("#settings-open");
+await sleep(300);
+const phoneSettings = await evaluate(`(() => {
+  const sheet = document.getElementById("settings").getBoundingClientRect();
+  const tabs = [...document.querySelectorAll("#settings [role='tab']")].map(tab => tab.scrollWidth - tab.clientWidth);
+  return { top: Math.round(sheet.top), bottom: Math.round(sheet.bottom), width: Math.round(sheet.width), clipped: tabs.filter(extra => extra > 0).length };
+})()`);
+check("les réglages tiennent sur le téléphone, rubriques lisibles",
+  phoneSettings.top >= 0 && phoneSettings.bottom === 844 && phoneSettings.width === 390 && phoneSettings.clipped === 0, phoneSettings);
+await tap("#settings-close");
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

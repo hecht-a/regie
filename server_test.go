@@ -528,6 +528,10 @@ func TestOrderAndColorsAreAppliedPersistedAndValidated(t *testing.T) {
 		t.Errorf("couleurs inattendues : %q et %q", state.Strips[5].Color, state.Strips[0].Color)
 	}
 
+	// Couleur libre, hors palette.
+	post(t, server, "/api/color", `{"target":"strip","index":5,"color":"#12ab9f"}`)
+	waitForState(t, stream, func(state State) bool { return state.Strips[5].Color == "#12ab9f" })
+
 	post(t, server, "/api/color", `{"target":"strip","index":5,"color":""}`)
 	waitForState(t, stream, func(state State) bool { return state.Strips[5].Color == "" })
 
@@ -540,7 +544,10 @@ func TestOrderAndColorsAreAppliedPersistedAndValidated(t *testing.T) {
 		`{"target":"strip","order":[0,0]}`:               "/api/order", // doublon
 		`{"target":"strip","order":[8]}`:                 "/api/order", // hors limites
 		`{"target":"macro","order":[0]}`:                 "/api/order",
-		`{"target":"strip","index":0,"color":"#ff0000"}`: "/api/color", // hors palette
+		`{"target":"strip","index":0,"color":"mauve"}`:   "/api/color", // ni palette ni #rrggbb
+		`{"target":"strip","index":0,"color":"#FF0000"}`: "/api/color", // majuscules refusées
+		`{"target":"strip","index":0,"color":"#f00"}`:    "/api/color", // forme courte refusée
+		`{"target":"strip","index":0,"color":"#12345g"}`: "/api/color",
 		`{"target":"strip","index":9,"color":"red"}`:     "/api/color",
 		`{"target":"ailleurs","index":0,"color":"red"}`:  "/api/color",
 	}
