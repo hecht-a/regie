@@ -156,11 +156,7 @@ const colored = await evaluate(`(() => {
 })()`);
 check("la voie prend la couleur choisie", colored.color === "red" && colored.fill.includes("229, 72, 77") && colored.pressed === "true", colored);
 // Couleur libre : on rejoue ce que fait le sélecteur de l'appareil quand on y choisit une teinte.
-await evaluate(`(() => {
-  const picker = document.querySelector("#sheet-swatches input[type=color]");
-  picker.value = "#12ab9f";
-  picker.dispatchEvent(new Event("input", { bubbles: true }));
-})()`);
+await page.fill("#sheet-swatches input[type=color]", "#12ab9f");
 await sleep(700);
 const custom = await evaluate(`(() => {
   const channel = document.querySelector("#strips .channel");
@@ -182,14 +178,14 @@ check("revenir à la palette efface la couleur libre",
 await tap("#sheet-close");
 
 section("Routage par liens");
-const linkCount = () => count("#patch-lines .patch-link");
+const linkCount = () => count("#patch-board .patch-link");
 const sends = await count("#strips .channel-routes span:not(.is-none)");
 await tap("#patch-toggle");
 await sleep(400);
 check("la vue de routage remplace la console", await visible("#patch") && !(await visible("#mixer")));
 check("un lien par envoi", await linkCount() === sends, { links: await linkCount(), sends });
-const source = await box("#patch-inputs .patch-pad", 1);   // Guitare
-const destination = await box("#patch-outputs .patch-pad", 7);   // B3
+const source = await box('#patch-board .patch-pad[data-bank="strips"]', 1);   // Guitare
+const destination = await box('#patch-board .patch-pad[data-bank="buses"]', 7);   // B3
 await page.drag(source.x, source.y, destination.x, destination.y, 20);
 check("tirer d'une entrée vers une sortie crée le lien", await linkCount() === sends + 1, await linkCount());
 await page.drag(source.x, source.y, destination.x, destination.y, 20);
@@ -198,15 +194,15 @@ check("le retrait est annoncé", (await texts("#toast"))[0] === "Guitare → B3 
 // Dans l'autre sens, de la sortie vers l'entrée, le geste vaut pareil.
 await page.drag(destination.x, destination.y, source.x, source.y, 20);
 check("le glissé inverse recrée le lien", await linkCount() === sends + 1, await linkCount());
-await tap("#patch-inputs .patch-pad", 1);
+await tap('#patch-board .patch-pad[data-bank="strips"]', 1);
 check("un appui sur une pastille met ses liens en avant",
-  await count('#patch-lines .patch-link[data-dim="true"]') === sends + 1 - 2 && await count('#patch-lines .patch-link[data-dim="false"]') === 2);
-await tap("#patch-inputs .patch-pad", 1);
+  await count('#patch-board .patch-link[data-dim="true"]') === sends + 1 - 2 && await count('#patch-board .patch-link[data-dim="false"]') === 2);
+await tap('#patch-board .patch-pad[data-bank="strips"]', 1);
 // On touche le milieu du lien Guitare → B3 pour le retirer.
 const middle = await evaluate(`(() => {
   const board = document.getElementById("patch-board").getBoundingClientRect();
-  const target = document.querySelectorAll("#patch-outputs .patch-pad")[7].getBoundingClientRect();
-  const hit = [...document.querySelectorAll("#patch-lines .patch-link-hit")].find(path => {
+  const target = document.querySelectorAll('#patch-board .patch-pad[data-bank="buses"]')[7].getBoundingClientRect();
+  const hit = [...document.querySelectorAll("#patch-board .patch-link-hit")].find(path => {
     const end = path.getPointAtLength(path.getTotalLength());
     const start = path.getPointAtLength(0);
     return Math.abs(end.y + board.top - (target.top + target.height / 2)) < 2 && Math.abs(start.y + board.top - ${source.y}) < 2;
@@ -257,7 +253,7 @@ check("la confirmation s'affiche par-dessus la fenêtre",
 await tap("#settings [data-settings-tab='app']");
 check("la version est affichée", /^Version /.test((await texts("#update-status"))[0] ?? ""), await texts("#update-status"));
 await tap("#settings-close");
-check("le message ne reste pas dans la fenêtre fermée", await evaluate(`document.getElementById("toast").parentElement === document.body`));
+check("le message ne reste pas dans la fenêtre fermée", await evaluate(`document.getElementById("toast").closest("dialog") === null`));
 await tap("#settings-open");
 check("les réglages rouvrent sur la dernière rubrique", await settingsTab() === "app");
 
@@ -301,7 +297,7 @@ await tap("#macro-add");
 check("« Ajouter un bouton » ouvre l'éditeur à la place de la liste", await visible("#macro-form") && !(await visible("#macro-browser")));
 await page.type("#macro-index", "3");
 await page.type("#macro-label", "Micro coupé");
-await evaluate(`(() => { const kind = document.getElementById("macro-kind"); kind.value = "toggle"; kind.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+await page.fill("#macro-kind", "toggle");
 await tap("#macro-icons button");                 // 🎤
 await tap("#macro-swatches .swatch", 1);          // rouge
 await tap("#macro-wide");
@@ -385,7 +381,7 @@ await tap("#settings [data-settings-tab='macros']");
 await tap("#settings-macros [data-action='edit']", 1);
 check("« Modifier » ouvre l'éditeur prérempli",
   (await texts("#macro-editor-title"))[0] === "Modifier « Jingle »" && await evaluate(`document.getElementById("macro-index").value + "|" + document.getElementById("macro-label").value + "|" + document.getElementById("macro-submit").textContent`) === "7|Jingle|Enregistrer");
-await evaluate(`(() => { const label = document.getElementById("macro-label"); label.value = "Générique"; label.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+await page.fill("#macro-label", "Générique");
 await tap("#macro-submit");
 await sleep(500);
 check("le bouton modifié garde sa place et sa couleur",
@@ -393,7 +389,8 @@ check("le bouton modifié garde sa place et sa couleur",
   && await evaluate(`getComputedStyle(document.querySelectorAll("#macro-list .macro")[1]).backgroundColor`) === "rgb(29, 53, 87)", await texts("#macro-list .macro-label"));
 const firstGrip = await box("#settings-macros .grip", 0);
 const secondRow = await box("#settings-macros li", 1);
-await page.drag(firstGrip.x, firstGrip.y, firstGrip.x, secondRow.y + secondRow.height / 2 + 6, 16);
+// La ligne tirée prend la place de celle qu'elle recouvre le plus : on la dépose sur la deuxième.
+await page.drag(firstGrip.x, firstGrip.y, firstGrip.x, secondRow.y + 6, 16);
 await sleep(500);
 check("glisser une ligne par sa poignée change l'ordre des boutons",
   (await texts("#settings-macros li strong")).slice(0, 2).join("|") === "Générique|Micro coupé" && (await texts("#macro-list .macro-label")).slice(0, 2).join("|") === "Générique|Micro coupé",
@@ -406,7 +403,7 @@ await tap("#settings-close");
 section("Actions de Régie et détection du numéro");
 const tapMacro = async label => tap("#macro-list .macro", (await texts("#macro-list .macro-label")).indexOf(label));
 const macroPressed = async label => pressed("#macro-list .macro", (await texts("#macro-list .macro-label")).indexOf(label));
-const chooseAction = kind => evaluate(`(() => { const action = document.getElementById("macro-action"); action.value = "${kind}"; action.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+const chooseAction = kind => page.fill("#macro-action", kind);
 await tap("#settings-open");
 await tap("#settings [data-settings-tab='macros']");
 await tap("#macro-add");
@@ -657,7 +654,7 @@ const chosenApp = await evaluate(`(() => {
     decodeURIComponent(preview.querySelector("img.app-icon")?.getAttribute("src") ?? "")].join("|");
 })()`);
 check("l'application choisie met son icône sur l'aperçu, sans toucher au libellé saisi", chosenApp === "Échecs|Parties|/api/apps/icon?id=demo:Jeux/Echecs.url", chosenApp);
-await evaluate(`(() => { const search = document.getElementById("macro-app-search"); search.value = "spot"; search.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+await page.fill("#macro-app-search", "spot");
 check("elle reste en tête de liste quand la recherche change", (await texts("#macro-apps .app-choice")).join("|") === "Échecs|Spotify", await texts("#macro-apps .app-choice"));
 await tap("#macro-submit");
 await sleep(400);

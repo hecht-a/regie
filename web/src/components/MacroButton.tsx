@@ -1,0 +1,98 @@
+import { memo, useEffect, useState, type ButtonHTMLAttributes } from "react";
+import { useInk } from "../hooks/useInk";
+import { useSecondTap } from "../hooks/useSecondTap";
+import { colorProps } from "../lib/color";
+import { appIconUrl, holdMacro, pulseMacro, releaseMacro, switchMacro } from "../macros";
+import type { Macro, MacroShape } from "../types";
+
+const MACRO_FLASH_MS = 250;   // retour visuel d'un bouton à impulsion
+const MACRO_LONG_WORD = 11;   // au-delà, un mot ne tient plus dans une case étroite de la colonne
+
+// Icône d'une application du PC. Application retirée du PC : pas d'icône, le libellé suffit.
+export function AppIcon({ id }: { id: string }) {
+  const [missing, setMissing] = useState(false);
+  if (missing) return null;
+  return <img className="app-icon" alt="" loading="lazy" draggable={false} src={appIconUrl(id)} onError={() => setMissing(true)} />;
+}
+
+// Un bouton qui ouvre une application porte l'icône de celle-ci, sauf émoji choisi.
+export function MacroIcon({ macro }: { macro: MacroShape }) {
+  if (macro.kind === "app" && macro.app && !macro.icon) return <AppIcon key={macro.app} id={macro.app} />;
+  return macro.icon ?? "";
+}
+
+interface FaceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  macro: MacroShape;
+  label?: string;   // texte affiché à la place du libellé (demande de confirmation)
+}
+
+// L'apparence d'un bouton macro : icône, libellé, couleur et encre assortie.
+export function MacroFace({ macro, label, ...attributes }: FaceProps) {
+  const ref = useInk<HTMLButtonElement>(macro.color);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className="toggle macro"
+      data-mode={macro.mode}
+      data-wide={Boolean(macro.wide)}
+      // Un mot trop long pour une case étroite s'écrit plus petit plutôt que d'être coupé.
+      data-long={macro.label.split(/\s+/).some(word => word.length > MACRO_LONG_WORD)}
+      {...colorProps(macro.color)}
+      {...attributes}
+    >
+      <span className="macro-icon"><MacroIcon macro={macro} /></span>
+      <span className="macro-label">{label ?? macro.label}</span>
+    </button>
+  );
+}
+
+export const MacroButton = memo(function MacroButton({ macro }: { macro: Macro }) {
+  const [armed, confirm] = useSecondTap();
+  const [flash, setFlash] = useState(false);
+  const [held, setHeld] = useState(false);
+  // Un bouton qui quitte l'écran ne reste pas enfoncé.
+  useEffect(() => () => releaseMacro(macro.id), [macro.id]);
+
+  if (macro.mode === "hold") {
+    const release = () => releaseMacro(macro.id);
+    return (
+      <MacroFace
+        macro={macro}
+        data-held={held}
+        aria-pressed={macro.on}
+        onPointerDown={event => {
+          if (event.button !== 0) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setHeld(true);
+          holdMacro(macro.id, () => setHeld(false));
+        }}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onLostPointerCapture={release}
+        onContextMenu={event => event.preventDefault()}   // l'appui long ne doit pas ouvrir de menu
+      />
+    );
+  }
+
+  const trigger = () => {
+    if (macro.confirm && !confirm()) return;
+    if (macro.mode === "toggle") {
+      switchMacro(macro);
+      return;
+    }
+    setFlash(true);
+    setTimeout(() => setFlash(false), MACRO_FLASH_MS);
+    pulseMacro(macro.id);
+  };
+  return (
+    <MacroFace
+      macro={macro}
+      label={armed ? "Confirmer ?" : undefined}
+      data-armed={armed}
+      data-flash={flash}
+      aria-pressed={macro.mode === "toggle" ? macro.on : undefined}
+      onClick={trigger}
+    />
+  );
+});

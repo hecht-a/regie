@@ -1,0 +1,30 @@
+// Réglages retenus par appareil. Le stockage peut être indisponible (navigation privée) :
+// la valeur n'est alors simplement pas retenue d'une ouverture à l'autre.
+
+export const STORAGE_KEYS = {
+  locked: "regie-locked",
+  macrosWidth: "regie-macros-width",
+  welcomeDismissed: "regie-welcome-dismissed",
+  padView: "regie-pad-view",
+} as const;
+
+type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
+
+export function readStored(key: StorageKey): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function store(key: StorageKey, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Stockage indisponible : la valeur ne survivra pas au rechargement.
+  }
+}
+
+export const readFlag = (key: StorageKey) => readStored(key) === "1";
+export const storeFlag = (key: StorageKey, value: boolean) => store(key, value ? "1" : "0");

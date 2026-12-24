@@ -98,7 +98,7 @@ func TestAppButtonOpensAnApplicationOfThePC(t *testing.T) {
 	hub.launcher = launcher
 	ctx, cancel := context.WithCancel(context.Background())
 	go hub.Run(ctx)
-	server := httptest.NewServer((&Server{hub: hub, token: testToken, port: "8787", assets: os.DirFS("web")}).Handler())
+	server := httptest.NewServer((&Server{hub: hub, token: testToken, port: "8787", assets: os.DirFS("web/dist")}).Handler())
 	t.Cleanup(func() {
 		server.Close()
 		cancel()

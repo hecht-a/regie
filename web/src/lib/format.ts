@@ -1,0 +1,34 @@
+import type { Channel } from "../types";
+
+export const GAIN_MIN = -60;
+export const GAIN_MAX = 12;
+export const GAIN_RANGE = GAIN_MAX - GAIN_MIN;
+
+export const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+export const roundGain = (gain: number) => Math.round(clamp(gain, GAIN_MIN, GAIN_MAX) * 10) / 10;
+// Position d'un niveau sur la course d'un fader, de 0 (en bas) à 1 (en haut).
+export const toFraction = (decibels: number) => (clamp(decibels, GAIN_MIN, GAIN_MAX) - GAIN_MIN) / GAIN_RANGE;
+export const displayName = (channel: Channel) => channel.label || channel.name;
+// Nom d'origine de la voie, affiché en petit quand elle porte un libellé.
+export const originalName = (channel: Channel) => (channel.label ? channel.name : "");
+
+export function formatNumber(gain: number) {
+  const text = Math.abs(gain).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const sign = gain > 0 ? "+" : gain < 0 ? "−" : "";
+  return `${sign}${text}`;
+}
+
+export const formatGain = (gain: number) => `${formatNumber(gain)} dB`;
+
+// Sans accents ni majuscules, pour que « echecs » trouve « Échecs ».
+export const searchKey = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+// Déplace un élément d'une liste, sans toucher à la liste d'origine.
+export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
+  const moved = [...list];
+  moved.splice(to, 0, ...moved.splice(from, 1));
+  return moved;
+}
+
+// Assemble des noms de classes, en ignorant ceux dont la condition est fausse.
+export const classes = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(" ");

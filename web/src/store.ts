@@ -1,0 +1,62 @@
+import { useSyncExternalStore } from "react";
+import { readFlag, STORAGE_KEYS } from "./lib/storage";
+import type { Bank, Channel, MixerState } from "./types";
+
+// État de l'interface, partagé par tous les composants. Il se modifie par setState,
+// toujours en remplaçant les objets (jamais en les modifiant sur place) : un composant
+// ne se redessine que si la partie qu'il lit a changé.
+
+export type Screen = "console" | "patch" | "pad";
+export type ShownTab = Bank | "macros";
+export type SettingsTab = "channels" | "scenes" | "macros" | "help" | "app";
+
+export interface AppState {
+  server: MixerState | null;          // dernier état reçu de Voicemeeter
+  view: Record<Bank, Channel[]>;      // ce qui est affiché : un réglage s'y voit avant la réponse du serveur
+  status: { state: "pending" | "online" | "offline"; text: string };
+  notice: string;                     // bandeau des états durables (Voicemeeter arrêté, PC injoignable)
+  toast: { text: string; kind: "info" | "error" } | null;
+  stale: boolean;                     // l'affichage n'est plus à jour : les réglages sont bloqués
+  locked: boolean;
+  screen: Screen;                     // console, routage par liens ou pavé de boutons macro
+  tab: ShownTab;                      // sur téléphone, la banque affichée
+  reordering: boolean;
+  sheet: { bank: Bank; index: number } | null;   // voie dont le panneau est ouvert
+  settings: { open: boolean; tab: SettingsTab };
+}
+
+let state: AppState = {
+  server: null,
+  view: { strips: [], buses: [] },
+  status: { state: "pending", text: "Connexion…" },
+  notice: "",
+  toast: null,
+  stale: false,
+  locked: readFlag(STORAGE_KEYS.locked),
+  // Le pavé est retenu d'une ouverture à l'autre, pour une tablette qui ne sert qu'à cela.
+  screen: readFlag(STORAGE_KEYS.padView) ? "pad" : "console",
+  tab: "strips",
+  reordering: false,
+  sheet: null,
+  settings: { open: false, tab: "channels" },
+};
+
+const listeners = new Set<() => void>();
+
+export const getState = () => state;
+
+export function setState(change: Partial<AppState> | ((current: AppState) => Partial<AppState>)) {
+  state = { ...state, ...(typeof change === "function" ? change(state) : change) };
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+// Lit une partie de l'état. Le sélecteur doit rendre une valeur de l'état telle quelle
+// (pas un objet construit à chaque appel), pour que la comparaison d'identité suffise.
+export function useStore<T>(selector: (current: AppState) => T): T {
+  return useSyncExternalStore(subscribe, () => selector(state));
+}

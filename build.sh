@@ -1,5 +1,6 @@
 #!/bin/sh
-# Construit dist/regie.exe (Windows 64 bits) et son empreinte SHA-256.
+# Construit l'interface web (web/dist), puis dist/regie.exe (Windows 64 bits) qui
+# l'embarque, et son empreinte SHA-256.
 #
 #   ./build.sh [version] [dépôt GitHub]
 #
@@ -10,6 +11,10 @@ set -eu
 cd "$(dirname "$0")"
 version="${1:-dev}"
 repository="${2:-}"
+
+# L'interface d'abord : l'exécutable embarque web/dist.
+[ -d web/node_modules ] || npm --prefix web ci
+npm --prefix web run build
 
 mkdir -p dist
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \

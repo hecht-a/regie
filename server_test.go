@@ -34,7 +34,7 @@ func startServerWithStore(t *testing.T, store ConfigStore) *httptest.Server {
 		t.Fatal(err)
 	}
 	go hub.Run(ctx)
-	assets, err := fs.Sub(embedded, "web")
+	assets, err := fs.Sub(embedded, "web/dist")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +335,7 @@ func TestRestartEngineSendsTheCommandToVoicemeeter(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go hub.Run(ctx)
-	assets, _ := fs.Sub(embedded, "web")
+	assets, _ := fs.Sub(embedded, "web/dist")
 	server := httptest.NewServer((&Server{hub: hub, token: testToken, port: "8787", assets: assets}).Handler())
 	t.Cleanup(func() {
 		server.Close()
@@ -378,7 +378,7 @@ func startMacroServer(t *testing.T, store ConfigStore) (*demoRemote, *httptest.S
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go hub.Run(ctx)
-	assets, _ := fs.Sub(embedded, "web")
+	assets, _ := fs.Sub(embedded, "web/dist")
 	server := httptest.NewServer((&Server{hub: hub, token: testToken, port: "8787", assets: assets}).Handler())
 	stopped := false
 	// stop arrête le hub : lire ensuite le simulateur ne fait plus concurrence à sa goroutine.

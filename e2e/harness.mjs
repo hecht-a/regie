@@ -116,6 +116,14 @@ export async function openPage(debugUrl = "http://127.0.0.1:9333") {
     theme: value => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] }),
     navigate: async url => { await send("Page.navigate", { url }); await ready(); },
     reload: async () => { await send("Page.reload"); await sleep(500); await ready(); },
+    // Pose la valeur d'un champ comme le ferait une saisie. React suit la valeur de ses champs :
+    // il faut passer par le mutateur natif, puis émettre les événements qu'il écoute.
+    fill: (selector, value) => evaluate(`(() => {
+      const field = document.querySelector(${quote(selector)});
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value").set.call(field, ${quote(value)});
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`),
     type: async (selector, text) => { await tap(selector); await send("Input.insertText", { text }); await sleep(120); },
     screenshot: async path => writeFileSync(path, Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")),
     close: () => send("Browser.close"),

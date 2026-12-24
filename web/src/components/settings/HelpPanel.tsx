@@ -1,0 +1,25 @@
+// Rubrique « Aide » : les gestes de l'interface.
+export function HelpPanel() {
+  return (
+    <dl className="gestures">
+      <dt>Régler une voie</dt>
+      <dd>Glisse le fader. Poser le doigt ne change rien : seul le déplacement compte.</dd>
+      <dt>Revenir à 0 dB</dt>
+      <dd>Double appui sur le fader. En glissant, il se cale aussi tout seul sur 0 dB quand il passe tout près.</dd>
+      <dt>Réglage fin</dt>
+      <dd>Pendant le réglage, écarte le doigt sur le côté : le fader va cinq fois moins vite.</dd>
+      <dt>Couleur, solo et sorties d'une voie</dt>
+      <dd>Touche son nom pour ouvrir son panneau.</dd>
+      <dt>Routage</dt>
+      <dd>Le bouton aux deux points reliés ouvre la vue des liens. Tire d'une entrée vers une sortie pour créer un lien. Pour le retirer, refais le même glissé ou touche le lien.</dd>
+      <dt>Scènes</dt>
+      <dd>Un premier appui arme la scène, un second dans les trois secondes la rappelle.</dd>
+      <dt>Verrouiller l'écran</dt>
+      <dd>Un appui sur le cadenas bloque les réglages. Maintiens-le une seconde pour déverrouiller.</dd>
+      <dt>Boutons macro</dt>
+      <dd>Un bouton maintenu reste actif tant que le doigt est posé. Le bouton aux quatre carrés, en haut, affiche les boutons en plein écran.</dd>
+      <dt>Changer l'ordre des voies</dt>
+      <dd>Rubrique Voies, « Réorganiser les voies », puis glisse chaque voie à sa place.</dd>
+    </dl>
+  );
+}

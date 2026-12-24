@@ -20,7 +20,9 @@ import (
 	"time"
 )
 
-//go:embed web
+// L'interface construite par Vite (voir web/) : `npm run build` la produit dans web/dist.
+//
+//go:embed web/dist
 var embedded embed.FS
 
 const (
@@ -106,7 +108,7 @@ func run() error {
 			return err
 		}
 	}
-	assets, err := fs.Sub(embedded, "web")
+	assets, err := fs.Sub(embedded, "web/dist")
 	if err != nil {
 		return err
 	}

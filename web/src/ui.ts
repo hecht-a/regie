@@ -1,0 +1,58 @@
+import { errorMessage } from "./api";
+import { STORAGE_KEYS, storeFlag } from "./lib/storage";
+import { getState, setState, type Screen, type SettingsTab, type ShownTab } from "./store";
+import type { Bank } from "./types";
+
+// Actions sur l'interface elle-même : messages, vues, fenêtres, verrou.
+
+const TOAST_MS = 2500;
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+// Message bref en bas de l'écran.
+export function showToast(text: string, kind: "info" | "error" = "info") {
+  clearTimeout(toastTimer);
+  setState({ toast: { text, kind } });
+  toastTimer = setTimeout(() => setState({ toast: null }), TOAST_MS);
+}
+
+// Une action refusée ou échouée se signale par un message bref ; le bandeau du haut est
+// réservé aux états durables.
+export const report = (error: unknown) => showToast(errorMessage(error), "error");
+export const notify = (text: string) => () => showToast(text);
+
+// Trois vues se partagent l'écran : la console, le routage par liens et le pavé de
+// boutons macro.
+export function setScreen(screen: Screen) {
+  storeFlag(STORAGE_KEYS.padView, screen === "pad");
+  setState(current => ({ screen, reordering: screen === "console" && current.reordering }));
+}
+
+export const selectTab = (tab: ShownTab) => setState({ tab });
+export const setReordering = (reordering: boolean) => setState({ reordering });
+
+export const openSheet = (bank: Bank, index: number) => setState({ sheet: { bank, index } });
+export const closeSheet = () => setState({ sheet: null });
+
+// Affiche une rubrique des réglages, et ouvre la fenêtre si elle ne l'est pas déjà.
+export function openSettings(tab?: SettingsTab) {
+  setState(current => ({ settings: { open: true, tab: tab ?? current.settings.tab } }));
+}
+
+export const closeSettings = () => setState(current => ({ settings: { ...current.settings, open: false } }));
+
+export function startReordering() {
+  closeSettings();
+  setScreen("console");
+  setReordering(true);
+}
+
+export function setLocked(locked: boolean) {
+  storeFlag(STORAGE_KEYS.locked, locked);
+  // Un écran verrouillé ne garde aucune fenêtre ouverte.
+  setState(current => (locked
+    ? { locked, sheet: null, settings: { ...current.settings, open: false } }
+    : { locked }));
+}
+
+// Les réglages sont bloqués quand l'affichage est périmé ou l'écran verrouillé.
+export const isBlocked = () => getState().stale || getState().locked;

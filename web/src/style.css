@@ -1,7 +1,7 @@
 /* Télécommande Voicemeeter.
    Par défaut : liste à faders horizontaux (téléphone tenu à la verticale).
    À partir de 720 px de large : console à faders verticaux (tablette).
-   Les faders lisent trois fractions de 0 à 1 posées par app.js :
+   Les faders lisent trois fractions de 0 à 1 posées par l'application :
    --position (gain), --level (niveau instantané) et --peak (crête tenue). */
 
 :root {
@@ -77,6 +77,9 @@ html, body {
 /* La page ne défile jamais : seules ses zones internes le font. Sans cela, l'ouverture du
    clavier sur tablette la fait remonter, et elle ne redescend pas à la fermeture. */
 html { overflow: hidden; }
+
+/* React rend la page dans #root, qui ne doit pas compter dans la mise en page. */
+#root { display: contents; }
 
 body {
   position: fixed;
@@ -478,7 +481,7 @@ main {
 }
 .sheet::backdrop { background: rgb(0 0 0 / 0.55); }
 .sheet[open] {
-  /* --visible-top et --keyboard-inset sont posés par app.js : clavier ouvert, la fenêtre
+  /* --visible-top et --keyboard-inset sont posés par l'application : clavier ouvert, la fenêtre
      se cale dans ce qu'il reste d'écran au lieu de passer dessous. */
   top: var(--visible-top, 0px);
   bottom: var(--keyboard-inset, 0px);
@@ -571,7 +574,7 @@ main {
 }
 
 /* Un bouton coloré garde sa couleur dans tous ses états ; son texte passe au sombre ou
-   au blanc selon la teinte (data-ink, calculé par app.js). */
+   au blanc selon la teinte (data-ink, calculé par l'application). */
 .macro[data-color] { background: var(--channel); color: var(--ink, #fff); }
 .macro[data-ink="dark"] { --ink: #10141a; }
 .macro[data-ink="light"] { --ink: #fff; }
@@ -1220,25 +1223,34 @@ body[data-view="patch"] .tabs { display: none; }
 .patch { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; }
 .patch-hint { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
 
-.patch-board {
-  position: relative;
-  display: grid;
-  /* Sur un écran étroit, la place va d'abord aux liens : les pastilles restent compactes. */
-  grid-template-columns: minmax(104px, 1fr) minmax(60px, 2fr) minmax(104px, 1fr);
-  align-items: start;
-  padding-bottom: 8px;
+.patch-captions { display: flex; justify-content: space-between; }
+.patch-captions .group-caption { height: auto; margin: 0 0 6px; line-height: 1.3; }
+.patch-captions .group-caption:first-child { margin-left: 2px; }
+
+/* La baie est posée par React Flow : les pastilles y sont placées par leurs coordonnées.
+   Il rogne son cadre par un style en ligne : sans cette exception, le contour des
+   pastilles du bord serait coupé. */
+.patch-board.react-flow { overflow: visible !important; background: none; }
+.patch-node { position: relative; height: 100%; }
+/* La poignée de lien recouvre toute la pastille. */
+.patch-handle.react-flow__handle {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  transform: none;
+  touch-action: none;
+  cursor: crosshair;
 }
-.patch-column { width: min(100%, 260px); }
-.patch-column:last-of-type { grid-column: 3; justify-self: end; }
-.patch-column .group-caption { height: auto; margin: 0 0 6px 2px; line-height: 1.3; }
-.patch-column:last-of-type .group-caption { text-align: right; }
-.patch-column ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 
 .patch-pad {
   display: grid;
   align-content: center;
   gap: 1px;
   width: 100%;
+  height: 100%;
   min-height: 52px;
   padding: 6px 12px;
   border: 0;
@@ -1249,7 +1261,7 @@ body[data-view="patch"] .tabs { display: none; }
   touch-action: none;
   cursor: crosshair;
 }
-.patch-column:last-of-type .patch-pad {
+.patch-pad[data-bank="buses"] {
   border-right: 5px solid var(--channel, var(--tick-strong));
   border-left: 0;
   text-align: right;
@@ -1263,7 +1275,6 @@ body[data-view="patch"] .tabs { display: none; }
 .patch-pad[data-target="remove"] { outline-color: var(--mute); }
 .patch-draft[data-action="remove"] { stroke: var(--mute); }
 
-.patch-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .patch-link-line { fill: none; stroke: var(--channel, var(--accent)); stroke-linecap: round; stroke-width: 3; }
 .patch-link[data-muted="true"] .patch-link-line { stroke: var(--tick-strong); stroke-dasharray: 6 6; }
 .patch-link[data-dim="true"] { opacity: 0.18; }
