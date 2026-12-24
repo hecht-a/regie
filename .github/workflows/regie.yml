@@ -1,8 +1,9 @@
 name: Régie
 
-# À chaque poussée : tests, puis construction de regie.exe (téléchargeable dans les
-# artefacts de l'exécution). À chaque étiquette vX.Y.Z : publication d'une version,
-# que les exécutables déjà installés proposent ensuite comme mise à jour.
+# À chaque poussée : construction de l'interface web, tests, puis construction de
+# regie.exe (téléchargeable dans les artefacts de l'exécution). À chaque étiquette
+# vX.Y.Z : publication d'une version, que les exécutables déjà installés proposent
+# ensuite comme mise à jour.
 
 on:
   push:
@@ -24,6 +25,18 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false # aucune dépendance externe : rien à mettre en cache
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # L'exécutable embarque web/dist : sans lui, ni l'analyse ni les tests Go ne compilent.
+      - name: Interface web (types et construction)
+        run: |
+          npm --prefix web ci
+          npm --prefix web run build
 
       - name: Mise en forme
         run: test -z "$(gofmt -l .)"
@@ -72,6 +85,12 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
 
       # Le programme de mise à jour ne reconnaît que les numéros vX.Y.Z.
       - name: Contrôle de l'étiquette
