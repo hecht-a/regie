@@ -8,6 +8,7 @@ import (
 	"log"
 	"runtime"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -27,6 +28,8 @@ const (
 	// Un bouton maintenu est relâché si l'interface ne renouvelle pas sa demande dans ce
 	// délai (tablette en veille, Wi-Fi coupé). L'interface renouvelle trois fois plus vite.
 	macroHoldTimeout = 1500 * time.Millisecond
+	// Temps laissé pour actionner, dans MacroButtons, le bouton dont on cherche le numéro.
+	macroLearnTimeout = 10 * time.Second
 )
 
 type subscriber chan []byte
@@ -59,6 +62,7 @@ type Hub struct {
 	macroOn       map[int]bool      // état lu dans MacroButtons, par numéro de bouton
 	macroReleases map[int]time.Time // boutons tenus enfoncés par le serveur, avec l'échéance de relâchement
 	macroFailed   bool              // l'erreur de lecture a déjà été journalisée
+	learning      *macroLearning    // détection en cours d'un bouton actionné dans MacroButtons
 }
 
 func NewHub(remote Remote, store ConfigStore) (*Hub, error) {
@@ -236,7 +240,7 @@ func (h *Hub) SaveMacro(ctx context.Context, macro Macro) error {
 			return invalid(fmt.Errorf("bouton macro inconnu : %d", macro.ID))
 		default:
 			// Le bouton change peut-être de numéro : l'ancien ne doit pas rester enfoncé.
-			h.releaseMacro(updated.Macros[position].Index)
+			h.releaseDeclared(updated.Macros[position])
 			updated.Macros[position] = macro
 		}
 		return h.saveConfig(updated)
@@ -250,7 +254,7 @@ func (h *Hub) DeleteMacro(ctx context.Context, id int) error {
 		if position < 0 {
 			return invalid(fmt.Errorf("bouton macro inconnu : %d", id))
 		}
-		h.releaseMacro(h.config.Macros[position].Index)
+		h.releaseDeclared(h.config.Macros[position])
 		updated := h.config
 		updated.Macros = slices.Delete(slices.Clone(h.config.Macros), position, position+1)
 		return h.saveConfig(updated)
@@ -295,6 +299,18 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 			return ErrNoServer
 		}
 		macro := h.config.Macros[position]
+		switch macro.Kind {
+		case macroKindScene:
+			scene := h.config.sceneIndex(macro.Scene)
+			if scene < 0 {
+				return invalid(fmt.Errorf("la scène %q n'existe plus", macro.Scene))
+			}
+			return h.run(h.config.Scenes[scene].script(h.layout))
+		case macroKindMute:
+			return h.runOnChannels(macro.Channels, "mute", float64(bit(on)))
+		case macroKindGain:
+			return h.runOnChannels(macro.Channels, "gain", macro.Gain)
+		}
 		switch macro.Mode {
 		case macroToggle:
 			return h.run(macroScript(macro.Index, on))
@@ -322,6 +338,87 @@ func (h *Hub) TestMacro(ctx context.Context, button int) error {
 		}
 		return h.pressMacro(button, macroPulseTime)
 	})
+}
+
+// runOnChannels applique un même réglage à plusieurs voies. Celles que l'édition de
+// Voicemeeter en cours ne possède pas sont ignorées.
+func (h *Hub) runOnChannels(channels []ChannelRef, param string, value float64) error {
+	var script strings.Builder
+	for _, channel := range channels {
+		command := Command{Target: channel.Target, Index: channel.Index, Param: param, Value: value}
+		if instruction, err := command.script(h.layout); err == nil {
+			script.WriteString(instruction)
+		}
+	}
+	if script.Len() == 0 {
+		return invalid(errors.New("aucune de ces voies n'existe dans cette édition de Voicemeeter"))
+	}
+	return h.run(script.String())
+}
+
+// releaseDeclared relâche le bouton de MacroButtons que pilote un bouton déclaré.
+func (h *Hub) releaseDeclared(macro Macro) {
+	if macro.Kind == macroKindButton {
+		h.releaseMacro(macro.Index)
+	}
+}
+
+// macroLearning suit la recherche du numéro d'un bouton : on retient l'état de tous
+// les boutons de MacroButtons, puis on guette le premier qui en change.
+type macroLearning struct {
+	baseline [maxMacroIndex + 1]bool
+	deadline time.Time
+	found    chan int // reçoit le numéro détecté, ou -1 si rien n'a bougé à temps
+}
+
+// LearnMacro attend qu'un bouton soit actionné dans MacroButtons et rend son numéro,
+// ou -1 si rien n'a bougé avant macroLearnTimeout.
+func (h *Hub) LearnMacro(ctx context.Context) (int, error) {
+	session := &macroLearning{found: make(chan int, 1)}
+	err := h.do(ctx, func() error {
+		if !h.connected {
+			return ErrNoServer
+		}
+		h.stopLearning(-1) // une seule recherche à la fois : la plus récente l'emporte
+		if _, err := h.remote.MacroDirty(); err != nil {
+			return fmt.Errorf("MacroButtons ne répond pas : %w", err)
+		}
+		for button := range session.baseline {
+			session.baseline[button], _ = h.remote.MacroStatus(button)
+		}
+		session.deadline = time.Now().Add(macroLearnTimeout)
+		// La lecture ci-dessus a consommé le signal de changement : on relit tout au
+		// prochain tour pour ne pas rater l'état d'un bouton déclaré.
+		h.learning, h.refresh = session, true
+		return nil
+	})
+	if err != nil {
+		return -1, err
+	}
+	select {
+	case button := <-session.found:
+		return button, nil
+	case <-ctx.Done():
+		return -1, ctx.Err() // la recherche s'éteindra d'elle-même à son échéance
+	}
+}
+
+// stopLearning clôt la recherche en cours, s'il y en a une, avec ce résultat.
+func (h *Hub) stopLearning(button int) {
+	if h.learning != nil {
+		h.learning.found <- button
+		h.learning = nil
+	}
+}
+
+// learn cherche le premier bouton de MacroButtons dont l'état a changé.
+func (h *Hub) learn() {
+	for button, before := range h.learning.baseline {
+		if on, err := h.remote.MacroStatus(button); err == nil && on != before {
+			h.stopLearning(button)
+			return
+		}
+	}
 }
 
 // pressMacro enfonce un bouton (s'il ne l'est pas déjà de notre fait) et note quand le
@@ -363,7 +460,7 @@ func (h *Hub) releaseMacros(now time.Time) {
 // pollMacros relit l'état des boutons macro quand MacroButtons signale un changement.
 // Une erreur ici ne coupe pas la télécommande : MacroButtons peut ne pas être lancé.
 func (h *Hub) pollMacros() bool {
-	if len(h.config.Macros) == 0 {
+	if len(h.config.Macros) == 0 && h.learning == nil {
 		return false
 	}
 	dirty, err := h.remote.MacroDirty()
@@ -378,8 +475,14 @@ func (h *Hub) pollMacros() bool {
 	if !dirty && !h.refresh {
 		return false
 	}
+	if h.learning != nil {
+		h.learn()
+	}
 	changed := false
 	for _, macro := range h.config.Macros {
+		if macro.Kind != macroKindButton {
+			continue // l'état d'un bouton d'action se lit dans le mixeur, pas dans MacroButtons
+		}
 		on, err := h.remote.MacroStatus(macro.Index)
 		if err == nil && on != h.macroOn[macro.Index] {
 			h.macroOn[macro.Index] = on
@@ -485,6 +588,9 @@ func (h *Hub) failed(err error) error {
 
 func (h *Hub) tick(now time.Time) {
 	h.releaseMacros(now)
+	if h.learning != nil && now.After(h.learning.deadline) {
+		h.stopLearning(-1)
+	}
 	if len(h.subscribers) == 0 {
 		return // personne ne regarde : aucun appel, aucune charge processeur
 	}
@@ -559,6 +665,26 @@ func (h *Hub) publish() error {
 	return nil
 }
 
+// allMuted dit si toutes ces voies sont coupées (celles que l'édition en cours ne possède
+// pas ne comptent pas) : c'est l'état « allumé » d'un bouton de coupure.
+func allMuted(state State, channels []ChannelRef) bool {
+	found := false
+	for _, channel := range channels {
+		bank := state.Strips
+		if channel.Target == "bus" {
+			bank = state.Buses
+		}
+		if channel.Index >= len(bank) {
+			continue
+		}
+		if !bank[channel.Index].Mute {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
 // decorate ajoute à l'état de Voicemeeter ce qui vient de la configuration.
 func (h *Hub) decorate(state *State) {
 	state.Version = version
@@ -566,6 +692,12 @@ func (h *Hub) decorate(state *State) {
 	state.Macros = make([]MacroState, len(h.config.Macros))
 	for i, macro := range h.config.Macros {
 		state.Macros[i] = MacroState{Macro: macro, On: h.macroOn[macro.Index]}
+		switch macro.Kind {
+		case macroKindMute:
+			state.Macros[i].On = allMuted(*state, macro.Channels)
+		case macroKindScene, macroKindGain:
+			state.Macros[i].On = false
+		}
 	}
 	state.StripOrder = completeOrder(h.config.StripOrder, len(state.Strips))
 	state.BusOrder = completeOrder(h.config.BusOrder, len(state.Buses))

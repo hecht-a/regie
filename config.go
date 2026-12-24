@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,6 +23,44 @@ const (
 	maxMacroIndex   = 79 // MacroButtons numérote ses boutons de 0 à 79
 	maxMacroIconLen = 8  // un émoji peut compter plusieurs caractères assemblés
 )
+
+// Ce que fait un bouton : piloter MacroButtons, ou agir directement sur le mixeur. Les
+// actions forment une liste fermée : aucun script libre ne passe par ici.
+const (
+	macroKindButton = ""      // actionne un bouton de MacroButtons
+	macroKindScene  = "scene" // rappelle une scène
+	macroKindMute   = "mute"  // coupe ou rétablit plusieurs voies d'un coup
+	macroKindGain   = "gain"  // met plusieurs voies à un niveau donné
+)
+
+// ChannelRef désigne une voie visée par un bouton d'action.
+type ChannelRef struct {
+	Target string `json:"target"` // "strip" ou "bus"
+	Index  int    `json:"index"`
+}
+
+// normalizeChannels valide les voies visées par un bouton d'action.
+func normalizeChannels(channels []ChannelRef) ([]ChannelRef, error) {
+	if len(channels) == 0 {
+		return nil, errors.New("aucune voie choisie")
+	}
+	if len(channels) > 2*maxChannels {
+		return nil, errors.New("trop de voies")
+	}
+	seen := map[ChannelRef]bool{}
+	for _, channel := range channels {
+		switch {
+		case channel.Target != "strip" && channel.Target != "bus":
+			return nil, fmt.Errorf("cible inconnue : %q", channel.Target)
+		case channel.Index < 0 || channel.Index >= maxChannels:
+			return nil, fmt.Errorf("index de voie hors limites : %d", channel.Index)
+		case seen[channel]:
+			return nil, fmt.Errorf("voie citée deux fois : %s %d", channel.Target, channel.Index)
+		}
+		seen[channel] = true
+	}
+	return slices.Clone(channels), nil
+}
 
 // Façons d'actionner un bouton macro.
 const (
@@ -48,15 +87,21 @@ type Scene struct {
 // Macro désigne un bouton de l'application MacroButtons. L'API ne donne ni la liste ni
 // le nom des boutons : c'est l'utilisateur qui les déclare ici.
 type Macro struct {
-	ID      int    `json:"id"`    // identifiant stable, attribué par le serveur
-	Index   int    `json:"index"` // numéro du bouton dans MacroButtons
-	Label   string `json:"label"`
-	Mode    string `json:"mode"`
-	Color   string `json:"color,omitempty"`   // palette ou #rrggbb, comme pour une voie
-	Icon    string `json:"icon,omitempty"`    // un émoji, affiché au-dessus du libellé
-	Wide    bool   `json:"wide,omitempty"`    // double largeur
-	Group   string `json:"group,omitempty"`   // intertitre sous lequel ranger le bouton
-	Confirm bool   `json:"confirm,omitempty"` // demande un second appui avant d'agir
+	ID    int    `json:"id"`    // identifiant stable, attribué par le serveur
+	Index int    `json:"index"` // numéro du bouton dans MacroButtons
+	Label string `json:"label"`
+	Mode  string `json:"mode"`
+	// Kind dit ce que fait le bouton. Selon lui, seuls certains champs comptent : Index
+	// et Mode pour MacroButtons, Scene pour une scène, Channels (et Gain) pour les voies.
+	Kind     string       `json:"kind,omitempty"`
+	Scene    string       `json:"scene,omitempty"`
+	Channels []ChannelRef `json:"channels,omitempty"`
+	Gain     float64      `json:"gain,omitempty"`    // niveau visé, en dB
+	Color    string       `json:"color,omitempty"`   // palette ou #rrggbb, comme pour une voie
+	Icon     string       `json:"icon,omitempty"`    // un émoji, affiché au-dessus du libellé
+	Wide     bool         `json:"wide,omitempty"`    // double largeur
+	Group    string       `json:"group,omitempty"`   // intertitre sous lequel ranger le bouton
+	Confirm  bool         `json:"confirm,omitempty"` // demande un second appui avant d'agir
 	// Toggle est l'ancien format (deux positions ou impulsion), lu puis converti en Mode.
 	Toggle bool `json:"toggle,omitempty"`
 }
@@ -68,11 +113,8 @@ func normalizeMacro(macro Macro) (Macro, error) {
 		return macro, err
 	}
 	macro.Label = label
-	if macro.Index < 0 || macro.Index > maxMacroIndex {
-		return macro, fmt.Errorf("numéro de bouton hors limites : %d", macro.Index)
-	}
-	if !slices.Contains([]string{macroPulse, macroToggle, macroHold}, macro.Mode) {
-		return macro, fmt.Errorf("type de bouton inconnu : %q", macro.Mode)
+	if macro, err = normalizeMacroAction(macro); err != nil {
+		return macro, err
 	}
 	if macro.Color != "" && !validColor(macro.Color) {
 		return macro, fmt.Errorf("couleur inconnue : %q", macro.Color)
@@ -89,6 +131,45 @@ func normalizeMacro(macro Macro) (Macro, error) {
 	// Un bouton maintenu agit dès que le doigt se pose : rien à confirmer.
 	macro.Confirm = macro.Confirm && macro.Mode != macroHold
 	macro.Toggle = false
+	return macro, nil
+}
+
+// normalizeMacroAction valide ce que fait le bouton et efface les champs que son action
+// n'utilise pas. Une action de Régie impose son mode : la coupure de voies a deux
+// positions, les autres sont des impulsions.
+func normalizeMacroAction(macro Macro) (Macro, error) {
+	action := Macro{Kind: macro.Kind}
+	var err error
+	switch macro.Kind {
+	case macroKindButton:
+		if macro.Index < 0 || macro.Index > maxMacroIndex {
+			return macro, fmt.Errorf("numéro de bouton hors limites : %d", macro.Index)
+		}
+		if !slices.Contains([]string{macroPulse, macroToggle, macroHold}, macro.Mode) {
+			return macro, fmt.Errorf("type de bouton inconnu : %q", macro.Mode)
+		}
+		action.Index, action.Mode = macro.Index, macro.Mode
+	case macroKindScene:
+		if action.Scene, err = normalizeName(macro.Scene); err != nil {
+			return macro, fmt.Errorf("scène : %w", err)
+		}
+		action.Mode = macroPulse
+	case macroKindMute, macroKindGain:
+		if action.Channels, err = normalizeChannels(macro.Channels); err != nil {
+			return macro, err
+		}
+		action.Mode = macroToggle
+		if macro.Kind == macroKindGain {
+			if math.IsNaN(macro.Gain) || macro.Gain < GainMin || macro.Gain > GainMax {
+				return macro, fmt.Errorf("niveau hors limites : %v dB", macro.Gain)
+			}
+			action.Gain, action.Mode = math.Round(macro.Gain*10)/10, macroPulse
+		}
+	default:
+		return macro, fmt.Errorf("action inconnue : %q", macro.Kind)
+	}
+	macro.Kind, macro.Index, macro.Mode = action.Kind, action.Index, action.Mode
+	macro.Scene, macro.Channels, macro.Gain = action.Scene, action.Channels, action.Gain
 	return macro, nil
 }
 

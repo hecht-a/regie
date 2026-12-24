@@ -4,12 +4,14 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -410,7 +412,7 @@ func TestMacroButtonsAreDeclaredTriggeredAndRemoved(t *testing.T) {
 	}
 	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 2 })
 	want := Macro{ID: 1, Index: 3, Label: "Micro coupé", Mode: macroToggle, Color: "red", Icon: "🎤", Wide: true, Group: "Voix", Confirm: true}
-	if first := state.Macros[0]; first.Macro != want || first.On {
+	if first := state.Macros[0]; !reflect.DeepEqual(first.Macro, want) || first.On {
 		t.Errorf("premier bouton : %+v ; attendu %+v", first, want)
 	}
 	if second := state.Macros[1]; second.ID != 2 || second.Color != "#12ab9f" {
@@ -521,6 +523,104 @@ func TestHeldMacroIsReleasedOnRequestAndWhenTheTabletGoesSilent(t *testing.T) {
 	}
 }
 
+func TestActionButtonsRecallAScenesMuteChannelsAndSetLevels(t *testing.T) {
+	remote, server, stream, stop := startMacroServer(t, ConfigStore{})
+	post(t, server, "/api/set", `{"target":"strip","index":1,"param":"gain","value":-20}`)
+	waitForState(t, stream, func(state State) bool { return state.Strips[1].Gain == -20 })
+	post(t, server, "/api/scenes/save", `{"name":"Calme"}`)
+	waitForState(t, stream, func(state State) bool { return len(state.Scenes) == 1 })
+
+	for _, body := range []string{
+		`{"label":"Calme","kind":"scene","scene":" Calme ","index":50,"mode":"hold"}`,
+		`{"label":"Silence","kind":"mute","channels":[{"target":"strip","index":0},{"target":"bus","index":1}]}`,
+		`{"label":"Fond","kind":"gain","gain":-12.34,"channels":[{"target":"strip","index":1},{"target":"strip","index":2}]}`,
+	} {
+		if status := post(t, server, "/api/macros/save", body); status != http.StatusNoContent {
+			t.Fatalf("déclaration %s : statut %d", body, status)
+		}
+	}
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 3 })
+	// Une action de Régie impose son mode et ignore le numéro de MacroButtons.
+	if scene := state.Macros[0]; scene.Scene != "Calme" || scene.Mode != macroPulse || scene.Index != 0 {
+		t.Errorf("bouton de scène inattendu : %+v", scene)
+	}
+	if mute := state.Macros[1]; mute.Mode != macroToggle || len(mute.Channels) != 2 || mute.On {
+		t.Errorf("bouton de coupure inattendu : %+v", mute)
+	}
+	if gain := state.Macros[2]; gain.Mode != macroPulse || gain.Gain != -12.3 {
+		t.Errorf("bouton de niveau inattendu : %+v", gain)
+	}
+
+	// Coupure : les deux voies d'un coup, et le bouton suit l'état du mixeur.
+	post(t, server, "/api/macros/trigger", `{"id":2,"on":true}`)
+	state = waitForState(t, stream, func(state State) bool { return state.Macros[1].On })
+	if !state.Strips[0].Mute || !state.Buses[1].Mute || state.Strips[1].Mute {
+		t.Errorf("coupures inattendues : entrée 1 %v, sortie 2 %v, entrée 2 %v", state.Strips[0].Mute, state.Buses[1].Mute, state.Strips[1].Mute)
+	}
+	// Une seule voie rétablie à la main : le bouton n'est plus « allumé ».
+	post(t, server, "/api/set", `{"target":"bus","index":1,"param":"mute","value":0}`)
+	waitForState(t, stream, func(state State) bool { return !state.Macros[1].On && state.Strips[0].Mute })
+	post(t, server, "/api/macros/trigger", `{"id":2,"on":false}`)
+	waitForState(t, stream, func(state State) bool { return !state.Strips[0].Mute })
+
+	// Niveau : arrondi au dixième, appliqué aux deux voies.
+	post(t, server, "/api/macros/trigger", `{"id":3,"on":true}`)
+	waitForState(t, stream, func(state State) bool { return state.Strips[1].Gain == -12.3 && state.Strips[2].Gain == -12.3 })
+
+	// Scène : rappelle le niveau enregistré ; une scène disparue est signalée.
+	post(t, server, "/api/macros/trigger", `{"id":1,"on":true}`)
+	waitForState(t, stream, func(state State) bool { return state.Strips[1].Gain == -20 })
+	post(t, server, "/api/scenes/delete", `{"name":"Calme"}`)
+	waitForState(t, stream, func(state State) bool { return len(state.Scenes) == 0 })
+	if status := post(t, server, "/api/macros/trigger", `{"id":1,"on":true}`); status != http.StatusBadRequest {
+		t.Errorf("scène disparue : statut %d ; attendu 400", status)
+	}
+
+	for _, body := range []string{
+		`{"label":"x","kind":"script"}`,
+		`{"label":"x","kind":"scene","scene":""}`,
+		`{"label":"x","kind":"mute"}`,
+		`{"label":"x","kind":"mute","channels":[{"target":"macro","index":0}]}`,
+		`{"label":"x","kind":"mute","channels":[{"target":"strip","index":8}]}`,
+		`{"label":"x","kind":"mute","channels":[{"target":"strip","index":1},{"target":"strip","index":1}]}`,
+		`{"label":"x","kind":"gain","gain":13,"channels":[{"target":"strip","index":1}]}`,
+	} {
+		if status := post(t, server, "/api/macros/save", body); status != http.StatusBadRequest {
+			t.Errorf("%s : statut %d ; attendu 400", body, status)
+		}
+	}
+
+	stop()
+	if len(remote.macroLog) != 0 {
+		t.Errorf("une action de Régie ne doit rien demander à MacroButtons : %v", remote.macroLog)
+	}
+}
+
+func TestLearningFindsTheButtonPressedInMacroButtons(t *testing.T) {
+	_, server, _, _ := startMacroServer(t, ConfigStore{})
+	learned := make(chan string, 1)
+	go func() {
+		response := request(t, http.MethodPost, server.URL+"/api/macros/learn", "application/json", "{}", true)
+		defer response.Body.Close()
+		body, _ := io.ReadAll(response.Body)
+		learned <- strings.TrimSpace(string(body))
+	}()
+	// Le temps que la recherche démarre, puis un appui sur le bouton 23 : l'essai d'un
+	// numéro enfonce ce bouton comme le ferait un doigt dans MacroButtons.
+	time.Sleep(300 * time.Millisecond)
+	if status := post(t, server, "/api/macros/test", `{"index":23}`); status != http.StatusNoContent {
+		t.Fatalf("appui : statut %d", status)
+	}
+	select {
+	case answer := <-learned:
+		if answer != `{"index":23}` {
+			t.Errorf("réponse : %s ; attendu le bouton 23", answer)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("aucun bouton détecté")
+	}
+}
+
 func TestOlderMacroConfigurationIsMigrated(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	older := `{"macros":[{"index":3,"label":"Micro coupé","toggle":true},{"index":7,"label":"Jingle","toggle":false}]}`
@@ -529,7 +629,7 @@ func TestOlderMacroConfigurationIsMigrated(t *testing.T) {
 	}
 	loaded, err := ConfigStore{path: path}.Load()
 	want := []Macro{{ID: 1, Index: 3, Label: "Micro coupé", Mode: macroToggle}, {ID: 2, Index: 7, Label: "Jingle", Mode: macroPulse}}
-	if err != nil || !slices.Equal(loaded.Macros, want) {
+	if err != nil || !reflect.DeepEqual(loaded.Macros, want) {
 		t.Errorf("boutons chargés : %+v, %v ; attendu %+v", loaded.Macros, err, want)
 	}
 }

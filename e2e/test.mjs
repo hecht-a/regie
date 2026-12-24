@@ -403,6 +403,65 @@ await sleep(400);
 check("supprimer retire le bouton", (await texts("#macro-list .macro-label")).join("|") === "Générique|Micro coupé|Applaudissements|Rires", await texts("#macro-list .macro-label"));
 await tap("#settings-close");
 
+section("Actions de Régie et détection du numéro");
+const tapMacro = async label => tap("#macro-list .macro", (await texts("#macro-list .macro-label")).indexOf(label));
+const macroPressed = async label => pressed("#macro-list .macro", (await texts("#macro-list .macro-label")).indexOf(label));
+const chooseAction = kind => evaluate(`(() => { const action = document.getElementById("macro-action"); action.value = "${kind}"; action.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='macros']");
+await tap("#macro-add");
+await page.type("#macro-label", "Silence");
+await chooseAction("mute");
+const shownFields = () => evaluate(`[...document.querySelectorAll("#macro-form [data-action-fields]")].filter(f => !f.hidden).map(f => f.dataset.actionFields).join("|")`);
+check("l'éditeur ne montre que les champs de l'action choisie", await shownFields() === "mute gain", await shownFields());
+await tap("#macro-submit");
+await sleep(300);
+check("une action sur les voies exige au moins une voie", (await texts("#toast"))[0] === "Choisis au moins une voie" && await visible("#macro-form"), await texts("#toast"));
+await tap("#macro-channels .visibility", 0);
+await tap("#macro-channels .visibility", 1);
+await page.type("#macro-group", "Régie");
+await tap("#macro-submit");
+await sleep(400);
+check("le bouton d'action est décrit dans la liste", (await texts("#settings-macros li small")).at(-1) === "Coupe 2 voies · Régie", await texts("#settings-macros li small"));
+await api("/api/macros/save", { label: "Rappel Jeu", kind: "scene", scene: "Jeu", group: "Régie" });
+await api("/api/macros/save", { label: "Fond", kind: "gain", gain: -30, channels: [{ target: "strip", index: 5 }], group: "Régie" });
+await sleep(400);
+check("scène et niveau aussi", (await texts("#settings-macros li small")).slice(-2).join("|") === "Rappelle la scène « Jeu » · Régie|Met 1 voie à −30,0 dB · Régie", await texts("#settings-macros li small"));
+await tap("#settings-macros [data-action='edit']", 6);   // Fond, dernier déclaré
+check("l'éditeur rouvre une action avec ses réglages",
+  await shownFields() === "mute gain|gain" && await evaluate(`document.getElementById("macro-gain").value + "|" + document.querySelectorAll('#macro-channels .visibility[aria-pressed="true"]').length`) === "-30|1");
+await tap("#macro-cancel");
+await tap("#settings-close");
+
+const mutes = async () => [await pressed("#strips .mute", 0), await pressed("#strips .mute", 1), await pressed("#strips .mute", 2)].join("|");
+await tapMacro("Silence");
+await sleep(600);
+check("le bouton de coupure coupe ses voies d'un coup et s'allume", await mutes() === "true|true|false" && await macroPressed("Silence") === "true", await mutes());
+await tap("#strips .mute", 1);
+await sleep(600);
+check("il s'éteint dès qu'une de ses voies est rétablie à la main", await macroPressed("Silence") === "false" && await mutes() === "true|false|false", await mutes());
+await tap("#strips .mute", 0);
+await sleep(400);
+await tapMacro("Fond");
+await sleep(600);
+check("le bouton de niveau règle sa voie", (await gains())[5].includes("30,0"), await gains());
+await tapMacro("Rappel Jeu");
+await sleep(700);
+check("le bouton de scène la rappelle", !(await gains())[5].includes("30,0") && await mutes() === "false|false|false", await gains());
+
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='macros']");
+await tap("#macro-add");
+await tap("#macro-learn");
+check("« Détecter » attend un appui dans MacroButtons",
+  await evaluate(`document.getElementById("macro-learn").disabled + "|" + document.getElementById("macro-learn").textContent`) === "true|Appuie dans MacroButtons…");
+await api("/api/macros/test", { index: 12 });   // tient lieu d'appui dans MacroButtons
+await sleep(700);
+check("et remplit le numéro du bouton actionné",
+  await evaluate(`document.getElementById("macro-index").value + "|" + document.getElementById("macro-learn").disabled`) === "12|false" && (await texts("#toast"))[0] === "Bouton n° 12 détecté", await texts("#toast"));
+await tap("#macro-cancel");
+await tap("#settings-close");
+
 section("Pavé de boutons");
 const padLayout = () => evaluate(`(() => {
   const list = document.getElementById("macro-list");

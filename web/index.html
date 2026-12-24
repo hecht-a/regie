@@ -177,7 +177,7 @@
 
     <section data-settings-panel="macros" role="tabpanel" hidden>
       <div id="macro-browser">
-        <p class="settings-hint">Les boutons de l'application MacroButtons à piloter. Glisse la poignée d'une ligne pour changer l'ordre.</p>
+        <p class="settings-hint">Chaque bouton pilote un bouton de l'application MacroButtons, ou agit directement sur le mixeur. Glisse la poignée d'une ligne pour changer l'ordre.</p>
         <ul id="settings-macros" class="macro-rows"></ul>
         <p id="settings-macros-empty" class="settings-empty">Aucun bouton déclaré pour l'instant.</p>
         <button type="button" id="macro-add" class="sheet-action">Ajouter un bouton</button>
@@ -185,26 +185,58 @@
       <form id="macro-form" class="macro-editor" hidden>
         <h3 id="macro-editor-title">Nouveau bouton</h3>
         <div id="macro-preview" class="macro-list macro-preview" aria-hidden="true" inert></div>
-        <div class="field-row">
-          <label class="field">
-            <span>N° dans MacroButtons</span>
-            <input id="macro-index" type="number" min="0" max="79" step="1" inputmode="numeric" required>
-          </label>
-          <button type="button" id="macro-test">Tester</button>
-        </div>
-        <p class="settings-hint">Le numéro part de 0 : le premier bouton en haut à gauche, puis ligne par ligne. « Tester » envoie un appui bref à ce numéro.</p>
         <label class="field">
           <span>Libellé</span>
           <input id="macro-label" type="text" maxlength="24" autocomplete="off" required>
         </label>
         <label class="field">
-          <span>Type</span>
-          <select id="macro-kind">
-            <option value="pulse">Impulsion : un appui bref</option>
-            <option value="toggle">Deux positions : allumé ou éteint</option>
-            <option value="hold">Maintenu : actif tant que le doigt reste posé</option>
+          <span>Action</span>
+          <select id="macro-action">
+            <option value="">Actionner un bouton de MacroButtons</option>
+            <option value="scene">Rappeler une scène</option>
+            <option value="mute">Couper ou rétablir des voies</option>
+            <option value="gain">Mettre des voies à un niveau</option>
           </select>
         </label>
+        <fieldset data-action-fields="">
+          <div class="field-row">
+            <label class="field">
+              <span>N° dans MacroButtons</span>
+              <input id="macro-index" type="number" min="0" max="79" step="1" inputmode="numeric" required>
+            </label>
+            <button type="button" id="macro-learn">Détecter</button>
+            <button type="button" id="macro-test">Tester</button>
+          </div>
+          <p class="settings-hint">Le numéro part de 0 : le premier bouton en haut à gauche, puis ligne par ligne. « Détecter » le trouve pour toi : appuie ensuite sur le bouton dans MacroButtons, en le tenant un instant. « Tester » envoie un appui bref à ce numéro.</p>
+          <label class="field">
+            <span>Type</span>
+            <select id="macro-kind">
+              <option value="pulse">Impulsion : un appui bref</option>
+              <option value="toggle">Deux positions : allumé ou éteint</option>
+              <option value="hold">Maintenu : actif tant que le doigt reste posé</option>
+            </select>
+          </label>
+        </fieldset>
+        <fieldset data-action-fields="scene" hidden disabled>
+          <label class="field">
+            <span>Scène à rappeler</span>
+            <select id="macro-scene" required></select>
+          </label>
+          <p id="macro-scene-empty" class="settings-hint">Aucune scène n'est enregistrée : crées-en une dans la rubrique Scènes.</p>
+        </fieldset>
+        <fieldset data-action-fields="mute gain" hidden disabled>
+          <div class="field">
+            <span>Voies concernées</span>
+            <div id="macro-channels" class="settings-channels"></div>
+          </div>
+          <p class="settings-hint" data-action-hint="mute">Un appui coupe toutes ces voies, le suivant les rétablit. Le bouton s'allume quand elles sont toutes coupées.</p>
+        </fieldset>
+        <fieldset data-action-fields="gain" hidden disabled>
+          <label class="field">
+            <span>Niveau, en dB (de −60 à +12)</span>
+            <input id="macro-gain" type="number" min="-60" max="12" step="0.5" inputmode="decimal" value="0" required>
+          </label>
+        </fieldset>
         <label class="field">
           <span>Icône (facultative)</span>
           <input id="macro-icon" type="text" maxlength="8" autocomplete="off" placeholder="Un émoji">

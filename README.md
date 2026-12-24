@@ -43,8 +43,10 @@ runtime à installer.
 - **Boutons macro** : les boutons de l'application MacroButtons se pilotent depuis une
   colonne « Macros » (un onglet sur téléphone). Comme l'API ne donne ni leur liste ni
   leur nom, chaque bouton se déclare dans les réglages, rubrique Macros :
-  - son **numéro** dans MacroButtons (à partir de 0), que « Tester » permet de vérifier
-    en envoyant un appui bref ;
+  - son **numéro** dans MacroButtons (à partir de 0). « Détecter » le trouve : on appuie
+    ensuite sur le bouton voulu dans MacroButtons, en le tenant un instant, et Régie
+    remplit le numéro (dix secondes pour le faire). « Tester » envoie un appui bref au
+    numéro saisi ;
   - un **libellé**, une **icône** (un émoji) et une **couleur** (palette ou couleur
     libre) : le texte passe au sombre ou au blanc selon la teinte, pour rester lisible ;
   - son **type** : « Impulsion » l'enfonce puis le relâche, « Deux positions » suit
@@ -58,6 +60,12 @@ runtime à installer.
   tablette le demande ou qu'elle se tait pendant 1,5 s (veille, Wi-Fi coupé). Une
   coupure réseau ne laisse donc jamais un bouton enfoncé. MacroButtons doit être
   lancé sur le PC.
+- **Boutons d'action** : un bouton peut aussi agir directement sur le mixeur, sans
+  passer par MacroButtons. Trois actions, choisies dans l'éditeur : **rappeler une
+  scène**, **couper ou rétablir plusieurs voies** d'un coup (le bouton s'allume quand
+  elles sont toutes coupées, et s'éteint si l'une est rétablie à la main), **mettre
+  des voies à un niveau** donné. La liste est fermée : aucun script libre. Ces boutons
+  se colorent, se groupent et se rangent comme les autres.
 - **Pavé de boutons** (bouton aux quatre carrés, en haut à droite, sur tablette) : les
   boutons macro en plein écran, en grande grille. Ce choix est retenu par l'appareil,
   pour une tablette qui ne sert qu'à cela.
@@ -144,9 +152,9 @@ génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
 
 - L'API exige le code d'accès (cookie `HttpOnly`, `SameSite=Strict`) : un autre appareil
   du réseau ou un site web ouvert dans le navigateur ne peut pas piloter le mixeur.
-- Les commandes sont limitées à des listes fermées (gain, mute, solo, envois, scènes et
-  macros déclarées) ; le nom du paramètre Voicemeeter est construit par le serveur,
-  jamais repris de la requête.
+- Les commandes sont limitées à des listes fermées (gain, mute, solo, envois, scènes,
+  boutons de MacroButtons par leur numéro, actions des boutons de Régie) ; le nom du
+  paramètre Voicemeeter est construit par le serveur, jamais repris de la requête.
 - Le trafic est en HTTP, non chiffré : à utiliser sur le réseau local uniquement, ne pas
   exposer le port sur Internet.
 

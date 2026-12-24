@@ -56,6 +56,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/macros/trigger", s.protect(s.triggerMacro))
 	mux.HandleFunc("POST /api/macros/order", s.protect(s.orderMacros))
 	mux.HandleFunc("POST /api/macros/test", s.protect(s.testMacro))
+	mux.HandleFunc("POST /api/macros/learn", s.protect(s.learnMacro))
 	mux.HandleFunc("POST /api/scenes/save", s.protect(s.scene(s.hub.SaveScene)))
 	mux.HandleFunc("POST /api/scenes/apply", s.protect(s.scene(s.hub.ApplyScene)))
 	mux.HandleFunc("POST /api/scenes/delete", s.protect(s.scene(s.hub.DeleteScene)))
@@ -261,6 +262,22 @@ func (s *Server) orderMacros(w http.ResponseWriter, r *http.Request) {
 	if decode(w, r, &request) {
 		reply(w, s.hub.OrderMacros(r.Context(), request.Order))
 	}
+}
+
+// learnMacro répond quand un bouton a été actionné dans MacroButtons, ou au bout du délai
+// de recherche (index -1) : la demande reste donc ouverte quelques secondes.
+func (s *Server) learnMacro(w http.ResponseWriter, r *http.Request) {
+	var none struct{}
+	if !decode(w, r, &none) {
+		return
+	}
+	button, err := s.hub.LearnMacro(r.Context())
+	if err != nil {
+		reply(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]int{"index": button})
 }
 
 func (s *Server) testMacro(w http.ResponseWriter, r *http.Request) {

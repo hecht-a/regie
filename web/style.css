@@ -691,6 +691,10 @@ body[data-keyboard="true"] .settings-body { height: auto; }
 
 /* Éditeur de bouton macro. */
 .macro-editor { display: grid; gap: 12px; }
+.macro-editor fieldset { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.field-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+#macro-learn { min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-weight: 600; white-space: nowrap; }
+#macro-learn:disabled { color: var(--muted); }
 .macro-editor[hidden] { display: none; }
 .macro-editor h3, .macro-editor .settings-hint { margin: 0; }
 .macro-preview { grid-template-columns: repeat(2, minmax(0, 150px)); justify-content: center; padding: 12px; border-radius: 12px; background: var(--bg); }
@@ -709,7 +713,7 @@ body[data-keyboard="true"] .settings-body { height: auto; }
   user-select: text;
   -webkit-user-select: text;
 }
-.field-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.field-row { display: grid; align-items: end; gap: 8px; }
 .icon-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .icon-choices button { width: 40px; height: 40px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: var(--control); font-size: 20px; line-height: 1; }
 .icon-choices button[aria-pressed="true"] { border-color: var(--accent); background: var(--bg); }

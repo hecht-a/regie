@@ -1243,7 +1243,7 @@ function renderSettings() {
       item.dataset.id = macro.id;
       item.querySelector(".macro-chip").textContent = macro.icon ?? "";
       item.querySelector("strong").textContent = macro.label;
-      item.querySelector("small").textContent = [`N° ${macro.index}`, MACRO_MODES[macro.mode], macro.group].filter(Boolean).join(" · ");
+      item.querySelector("small").textContent = [describeMacro(macro), macro.group].filter(Boolean).join(" · ");
       item.querySelector('[data-action="edit"]').addEventListener("click", () => openMacroEditor(macro));
       item.querySelector('[data-action="delete"]').addEventListener("click", () => {
         post("/api/macros/delete", { id: macro.id }).then(notify(`Bouton « ${macro.label} » retiré`)).catch(report);
@@ -1276,15 +1276,45 @@ const macroEditor = {
   wide: document.getElementById("macro-wide"),
   confirm: document.getElementById("macro-confirm"),
   submit: document.getElementById("macro-submit"),
+  action: document.getElementById("macro-action"),
+  scene: document.getElementById("macro-scene"),
+  sceneEmpty: document.getElementById("macro-scene-empty"),
+  channelList: document.getElementById("macro-channels"),
+  gain: document.getElementById("macro-gain"),
   id: 0,       // 0 : création ; sinon l'identifiant du bouton modifié
   color: "",
+  channels: new Set(),   // voies visées par une action sur les voies, sous la forme « strip:3 »
 };
 
+// Ce que fait un bouton, en clair, pour la liste des réglages.
+function describeMacro(macro) {
+  const count = macro.channels?.length ?? 0;
+  const channels = `${count} voie${count > 1 ? "s" : ""}`;
+  switch (macro.kind ?? "") {
+    case "scene": return `Rappelle la scène « ${macro.scene} »`;
+    case "mute": return `Coupe ${channels}`;
+    case "gain": return `Met ${channels} à ${formatGain(macro.gain ?? 0)}`;
+    default: return `N° ${macro.index} · ${MACRO_MODES[macro.mode]}`;
+  }
+}
+
 function macroDraft() {
-  const mode = macroEditor.kind.value;
+  const kind = macroEditor.action.value;
+  // Une action de Régie impose son mode ; le serveur fait de même de son côté.
+  const mode = { "": macroEditor.kind.value, mute: "toggle" }[kind] ?? "pulse";
+  const action = { kind };
+  if (kind === "") action.index = Number(macroEditor.index.value);
+  if (kind === "scene") action.scene = macroEditor.scene.value;
+  if (kind === "mute" || kind === "gain") {
+    action.channels = [...macroEditor.channels].map(key => {
+      const [target, index] = key.split(":");
+      return { target, index: Number(index) };
+    });
+  }
+  if (kind === "gain") action.gain = Number(macroEditor.gain.value);
   return {
     id: macroEditor.id,
-    index: Number(macroEditor.index.value),
+    ...action,
     label: macroEditor.label.value.trim(),
     mode,
     color: macroEditor.color,
@@ -1295,7 +1325,19 @@ function macroDraft() {
   };
 }
 
+// N'affiche que les champs de l'action choisie. Un groupe masqué est aussi désactivé,
+// pour que ses champs obligatoires ne bloquent pas l'enregistrement.
+function renderMacroAction() {
+  const kind = macroEditor.action.value;
+  for (const fields of macroEditor.form.querySelectorAll("[data-action-fields]")) {
+    fields.hidden = fields.disabled = !fields.dataset.actionFields.split(" ").includes(kind);
+  }
+  for (const hint of macroEditor.form.querySelectorAll("[data-action-hint]")) hint.hidden = hint.dataset.actionHint !== kind;
+  macroEditor.sceneEmpty.hidden = macroEditor.scene.options.length > 0;
+}
+
 function renderMacroPreview() {
+  renderMacroAction();
   const draft = macroDraft();
   // Un bouton maintenu agit dès que le doigt se pose : il n'y a rien à confirmer.
   macroEditor.confirm.disabled = draft.mode === "hold";
@@ -1310,9 +1352,38 @@ function openMacroEditor(macro = null) {
   macroEditor.color = macro?.color ?? "";
   macroEditor.title.textContent = macro ? `Modifier « ${macro.label} »` : "Nouveau bouton";
   macroEditor.submit.textContent = macro ? "Enregistrer" : "Ajouter";
-  macroEditor.index.value = macro?.index ?? "";
+  const kind = macro?.kind ?? "";
+  macroEditor.action.value = kind;
+  macroEditor.index.value = kind === "" ? macro?.index ?? "" : "";
   macroEditor.label.value = macro?.label ?? "";
-  macroEditor.kind.value = macro?.mode ?? "pulse";
+  macroEditor.kind.value = kind === "" ? macro?.mode ?? "pulse" : "pulse";
+  // La scène d'un bouton reste proposée même si elle a été supprimée depuis.
+  const scenes = [...new Set([...server.scenes, ...(macro?.scene ? [macro.scene] : [])])];
+  macroEditor.scene.replaceChildren(...scenes.map(name => new Option(name)));
+  macroEditor.scene.value = macro?.scene ?? scenes[0] ?? "";
+  macroEditor.gain.value = macro?.gain ?? 0;
+  macroEditor.channels = new Set((macro?.channels ?? []).map(channel => `${channel.target}:${channel.index}`));
+  macroEditor.channelList.replaceChildren(...Object.entries(TARGETS).map(([bank, target]) => {
+    const group = document.createElement("div");
+    group.className = "settings-group";
+    const caption = document.createElement("span");
+    caption.className = "settings-group-caption";
+    caption.textContent = BANK_CAPTIONS[bank];
+    group.append(caption, ...view[bank].map((channel, index) => {
+      const key = `${target}:${index}`;
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "toggle visibility";
+      chip.textContent = displayName(channel);
+      chip.setAttribute("aria-pressed", macroEditor.channels.has(key));
+      chip.addEventListener("click", () => {
+        if (!macroEditor.channels.delete(key)) macroEditor.channels.add(key);
+        chip.setAttribute("aria-pressed", macroEditor.channels.has(key));
+      });
+      return chip;
+    }));
+    return group;
+  }));
   macroEditor.icon.value = macro?.icon ?? "";
   macroEditor.group.value = macro?.group ?? "";
   macroEditor.wide.checked = Boolean(macro?.wide);
@@ -1350,6 +1421,29 @@ function setupMacroEditor() {
   macroEditor.form.addEventListener("input", renderMacroPreview);
   document.getElementById("macro-add").addEventListener("click", () => openMacroEditor());
   document.getElementById("macro-cancel").addEventListener("click", closeMacroEditor);
+  const learn = document.getElementById("macro-learn");
+  learn.addEventListener("click", async () => {
+    // Le PC répond dès qu'un bouton bouge dans MacroButtons, ou au bout de dix secondes.
+    learn.disabled = true;
+    learn.textContent = "Appuie dans MacroButtons…";
+    try {
+      const response = await fetch("/api/macros/learn", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      if (!response.ok) throw new Error(await response.text());
+      const { index } = await response.json();
+      if (index < 0) {
+        showToast("Aucun appui détecté. MacroButtons est-il lancé ?", "error");
+      } else {
+        macroEditor.index.value = index;
+        renderMacroPreview();
+        showToast(`Bouton n° ${index} détecté`);
+      }
+    } catch (error) {
+      report(error);
+    } finally {
+      learn.disabled = false;
+      learn.textContent = "Détecter";
+    }
+  });
   document.getElementById("macro-test").addEventListener("click", () => {
     if (macroEditor.index.value === "" || !macroEditor.index.checkValidity()) {
       showToast("Indique d'abord un numéro de 0 à 79", "error");
@@ -1362,6 +1456,10 @@ function setupMacroEditor() {
     event.preventDefault();
     const draft = macroDraft();
     if (!draft.label) return;
+    if (draft.channels?.length === 0) {
+      showToast("Choisis au moins une voie", "error");
+      return;
+    }
     post("/api/macros/save", draft).then(() => {
       closeMacroEditor();
       showToast(`Bouton « ${draft.label} » ${draft.id ? "modifié" : "ajouté"}`);
