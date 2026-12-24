@@ -28,22 +28,38 @@ runtime à installer.
   pastille, qui ouvre le sélecteur de couleur de l'appareil. Dans les réglages, « Réorganiser les voies » ouvre un mode où l'on
   glisse les voies pour changer leur ordre, entrées et sorties séparément.
 - **Routage par liens** (bouton à deux points reliés, en haut à droite) : les entrées à
-  gauche, les sorties à droite, un lien par envoi. On tire d'une pastille à une autre
-  pour créer un lien. Refaire le même glissé le retire (le tracé passe alors au rouge),
-  tout comme toucher le lien. Un appui sur une pastille met ses liens en avant.
-- **Effets** (Voicemeeter Potato) : la réverbération, le délai et les deux effets
-  externes prennent place au milieu de la vue des liens. On relie une entrée matérielle
-  à un effet, puis l'effet à une sortie ; un appui sur l'effet ouvre ses niveaux d'envoi
-  et de retour, et son interrupteur. Les entrées virtuelles n'ont pas d'envoi vers les
-  effets dans Voicemeeter, et les effets externes demandent un pilote ASIO sur la sortie A1.
+  gauche, les sorties à droite, et toute la largeur entre les deux pour les liens, un
+  ruban de la couleur de son entrée par envoi. On tire d'une carte à une autre pour
+  créer un lien ; refaire le même glissé le retire (le tracé passe alors au rouge).
+  Toucher un lien, une entrée ou une sortie ouvre un panneau en bas de l'écran, et fait
+  ressortir les liens concernés.
+- **Effets** : des briques montrent ce qui est en place, sur la carte d'une entrée ou
+  d'une sortie, et au bout d'un lien. Le panneau d'un lien les range dans l'ordre du
+  signal, en disant ce que chaque réglage touche d'autre :
+  - *l'entrée* (ses effets valent pour tous ses liens) : porte de bruit, compresseur,
+    débruiteur, égaliseur 6 bandes, voix modifiée, limiteur, mono sur une entrée
+    matérielle ; égaliseur 3 bandes, karaoké, limiteur, mono sur une entrée virtuelle ;
+  - *le lien* : son niveau, seul réglage qui n'appartient qu'à lui (Potato), et les
+    effets partagés qui s'y entendent (réverbération, délai, FX 1 et FX 2), avec l'envoi
+    de l'entrée et le retour de la sortie ;
+  - *la sortie* (ses effets valent pour tout ce qui y arrive) : égaliseur, limiteur,
+    mono ou stéréo inversée, mode de sortie, retard.
+
+  Voicemeeter n'a pas d'effet propre à un seul lien : Régie le dit plutôt que de le
+  laisser croire. La liste suit l'édition de Voicemeeter (Potato a tout, Banana une
+  partie, la version standard quelques-uns) ; un réglage que Voicemeeter refuse de lire
+  est simplement laissé de côté. Les réglages fins (bandes de l'égaliseur, détail du
+  compresseur) restent dans Voicemeeter. Les entrées virtuelles n'ont pas d'envoi vers
+  les effets partagés, et les effets externes demandent un pilote ASIO sur la sortie A1.
 - **Réglages** (bouton en haut à droite), en cinq rubriques : Voies (affichage et
   ordre), Scènes, Macros, Aide (rappel des gestes) et Régie (version, mise à jour,
   redémarrage du moteur audio). La fenêtre reste au-dessus du clavier de la tablette.
 - **Messages** : chaque action des réglages est confirmée par un message bref, une
   erreur s'affiche en rouge. À la première ouverture, un message d'accueil renvoie vers
   l'aide ; il disparaît dès qu'une scène ou un bouton macro existe.
-- **Scènes** : un état complet du mixeur (gains, mutes, envois vers les sorties ; pas
-  le solo) enregistré sous un nom. Un premier appui sur la scène l'arme, un second la
+- **Scènes** : un état complet du mixeur (gains, mutes, envois vers les sorties et leur
+  niveau, effets des voies, envois et retours des effets partagés ; pas le solo)
+  enregistré sous un nom. Un premier appui sur la scène l'arme, un second la
   rappelle : un appui accidentel ne change donc rien.
 - **Boutons macro** : les boutons de l'application MacroButtons se pilotent depuis une
   colonne « Macros » (un onglet sur téléphone). Comme l'API ne donne ni leur liste ni
