@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -206,6 +207,23 @@ func TestUpdateEndpoints(t *testing.T) {
 	}
 	if response := request(t, http.MethodPost, server.URL+"/api/update/apply", "application/json", `{}`, false); response.StatusCode != http.StatusUnauthorized {
 		t.Errorf("installation sans cookie : statut %d", response.StatusCode)
+	}
+	// La consultation garde la réponse de GitHub ; « Vérifier » lui repose la question.
+	request(t, http.MethodGet, server.URL+"/api/update", "", "", true)
+	request(t, http.MethodGet, server.URL+"/api/update", "", "", true)
+	if len(github.requests) != 1 {
+		t.Errorf("consultations : %d appel(s) à GitHub ; attendu 1", len(github.requests))
+	}
+	checked := request(t, http.MethodPost, server.URL+"/api/update/check", "application/json", `{}`, true)
+	var status struct {
+		Available bool   `json:"available"`
+		Latest    string `json:"latest"`
+	}
+	if err := json.NewDecoder(checked.Body).Decode(&status); err != nil || !status.Available || status.Latest != "v1.2.0" {
+		t.Errorf("vérification forcée : %+v (%v)", status, err)
+	}
+	if len(github.requests) != 2 {
+		t.Errorf("vérification forcée : %d appel(s) à GitHub ; attendu 2", len(github.requests))
 	}
 	if status := post(t, server, "/api/update/apply", `{}`); status != http.StatusOK || *restarts != 1 {
 		t.Errorf("installation : statut %d, %d relance(s)", status, *restarts)

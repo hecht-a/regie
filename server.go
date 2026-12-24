@@ -50,6 +50,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/color", s.protect(s.color))
 	mux.HandleFunc("POST /api/engine/restart", s.protect(s.restartEngine))
 	mux.HandleFunc("GET /api/update", s.protect(s.updateStatus))
+	mux.HandleFunc("POST /api/update/check", s.protect(s.checkUpdate))
 	mux.HandleFunc("POST /api/update/apply", s.protect(s.applyUpdate))
 	mux.HandleFunc("POST /api/macros/save", s.protect(s.saveMacro))
 	mux.HandleFunc("POST /api/macros/delete", s.protect(s.deleteMacro))
@@ -171,7 +172,19 @@ func (s *Server) visibility(w http.ResponseWriter, r *http.Request) {
 // updateStatus dit s'il existe une version plus récente. Une vérification impossible
 // (pas d'accès à Internet) n'est pas une erreur de l'API : elle est décrite dans la réponse.
 func (s *Server) updateStatus(w http.ResponseWriter, r *http.Request) {
-	status, err := s.updater.Check(r.Context(), false)
+	s.writeUpdateStatus(w, r, false)
+}
+
+// checkUpdate repose la question à GitHub sans attendre la fin du délai de cache.
+func (s *Server) checkUpdate(w http.ResponseWriter, r *http.Request) {
+	var none struct{}
+	if decode(w, r, &none) {
+		s.writeUpdateStatus(w, r, true)
+	}
+}
+
+func (s *Server) writeUpdateStatus(w http.ResponseWriter, r *http.Request, force bool) {
+	status, err := s.updater.Check(r.Context(), force)
 	response := struct {
 		UpdateStatus
 		Error string `json:"error"`

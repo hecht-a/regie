@@ -533,7 +533,9 @@ main {
 
 /* ───────────── Boutons macro ───────────── */
 
-.macro-list { container: macros / inline-size; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* La marge intérieure laisse sa place au halo d'un bouton allumé, que la zone défilante
+   rognerait sinon ; la marge négative garde l'alignement avec le reste. */
+.macro-list { container: macros / inline-size; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: -4px; padding: 4px; }
 .macro-group {
   grid-column: 1 / -1;
   margin: 6px 0 0 2px;
@@ -600,8 +602,15 @@ main {
 
 /* ───────────── Réglages ───────────── */
 
-/* Cinq rubriques : la fenêtre garde sa taille de l'une à l'autre, seul le contenu défile. */
-.sheet.settings[open] { grid-template-rows: auto auto minmax(0, 1fr); }
+/* Cinq rubriques : la fenêtre garde sa taille de l'une à l'autre, seul le contenu défile.
+   Sa hauteur est fixée ici et le contenu prend toute la place restante : il va donc
+   toujours jusqu'au bas de la fenêtre, clavier ouvert ou non. */
+.sheet.settings[open] {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: min(var(--settings-height), calc(var(--visible-height, 100dvh) - var(--settings-margin)));
+  --settings-height: 680px;
+  --settings-margin: 40px;
+}
 .settings-tabs {
   display: grid;
   grid-auto-columns: 1fr;
@@ -623,8 +632,16 @@ main {
   font-weight: 600;
 }
 .settings-tabs button[aria-selected="true"] { background: var(--control); color: var(--text); }
-.settings-body { height: min(440px, 62dvh); min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
-body[data-keyboard="true"] .settings-body { height: auto; }
+/* La marge intérieure laisse leur place aux contours (pastille choisie, champ actif),
+   que la zone défilante rognerait sinon ; la marge négative garde l'alignement. */
+.settings-body {
+  min-height: 0;
+  margin: -6px;
+  padding: 6px 6px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
 [data-settings-panel] { animation: fade-in 140ms ease-out; }
 [data-settings-panel] h3:not(:first-child) { margin-top: 20px; }
 .settings-empty {
@@ -736,6 +753,33 @@ body[data-keyboard="true"] .settings-body { height: auto; }
   font-weight: 600;
 }
 .settings-hint { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#reorder-start { margin-top: 18px; }
+
+/* Écran d'attente à l'ouverture, jusqu'à la première réponse du PC. */
+.loading {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 14px;
+}
+.loading[hidden] { display: none; }
+.loading strong { color: var(--text); font-size: 30px; letter-spacing: 0.01em; }
+.loading-spinner {
+  width: 30px;
+  height: 30px;
+  border: 3px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: loading-spin 0.9s linear infinite;
+}
+@keyframes loading-spin { to { transform: rotate(360deg); } }
 .settings-scenes li:has(> button:only-of-type) { grid-template-columns: minmax(0, 1fr) auto; }
 .scene-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .scene-form input {
@@ -968,7 +1012,7 @@ body[data-keyboard="true"] .settings-body { height: auto; }
 
   .sheet { width: min(460px, 100vw - 32px); margin: auto; padding: 20px; border-radius: 20px; }
   .sheet[open] { max-height: calc(var(--visible-height, 100dvh) - 32px); }
-  #settings { width: min(620px, 100vw - 32px); }
+  #settings { width: min(620px, 100vw - 32px); --settings-height: 760px; --settings-margin: 32px; }
 
   main:not(.is-pad) .macro[data-long="true"]:not([data-wide="true"]) .macro-label { font-size: 11px; }
 

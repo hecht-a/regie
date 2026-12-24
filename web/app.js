@@ -1608,13 +1608,19 @@ function setupKeyboard() {
 const update = {
   status: document.getElementById("update-status"),
   apply: document.getElementById("update-apply"),
+  check: document.getElementById("update-check"),
 };
 
 // Interroge le PC, qui demande lui-même à GitHub s'il existe une version plus récente.
-async function refreshUpdate() {
+// Le PC garde la réponse quelques minutes ; `force` lui fait reposer la question.
+async function refreshUpdate(force = false) {
   update.apply.hidden = true;
+  update.check.disabled = true;
+  if (force) update.status.textContent = "Vérification en cours…";
   try {
-    const response = await fetch("/api/update");
+    const response = force
+      ? await fetch("/api/update/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      : await fetch("/api/update");
     if (!response.ok) throw new Error(await response.text());
     const state = await response.json();
     const current = `Version ${state.current}`;
@@ -1630,6 +1636,8 @@ async function refreshUpdate() {
     }
   } catch (error) {
     update.status.textContent = `Vérification impossible : ${error.message}`;
+  } finally {
+    update.check.disabled = false;
   }
 }
 
@@ -1653,6 +1661,7 @@ function setupSettings() {
     button.addEventListener("click", () => openSettings(button.dataset.settingsTab));
   }
   confirmOnSecondTap(update.apply, "Installer la mise à jour", "Redémarrer Régie ?", applyUpdate);
+  update.check.addEventListener("click", () => refreshUpdate(true));
   document.getElementById("reorder-start").addEventListener("click", () => {
     settings.element.close();
     setView("console");
@@ -1680,7 +1689,8 @@ function setupSettings() {
 
 // ───────────── Connexion au serveur ─────────────
 
-const connection = { source: null, lastEventAt: 0, lastConnectAt: 0, stale: false, voicemeeter: false };
+const connection = { source: null, lastEventAt: 0, lastConnectAt: 0, stale: false, voicemeeter: false, version: "" };
+const loadingElement = document.getElementById("loading");
 
 // Bloque les réglages quand l'affichage est périmé ou l'écran verrouillé.
 function updateInteractivity() {
@@ -1705,14 +1715,24 @@ function connect() {
   connection.source = source;
   source.addEventListener("state", event => {
     connection.lastEventAt = performance.now();
+    const state = JSON.parse(event.data);
+    // Régie vient d'être mis à jour sur le PC : la page, restée ouverte ou installée sur
+    // l'écran d'accueil, se recharge pour prendre les nouveaux fichiers.
+    if (connection.version && state.version !== connection.version) {
+      location.reload();
+      return;
+    }
+    connection.version = state.version;
+    loadingElement.hidden = true;
     setStale(false);
-    applyState(JSON.parse(event.data));
+    applyState(state);
   });
   source.addEventListener("levels", event => {
     connection.lastEventAt = performance.now();
     applyLevels(JSON.parse(event.data));
   });
   source.addEventListener("error", () => {
+    loadingElement.hidden = true;   // le message d'erreur doit se voir
     if (source.readyState === EventSource.CLOSED) {
       setStatus("offline", "Accès refusé");
       setNotice("Accès refusé : ouvre le lien complet affiché sur le PC (celui qui se termine par ?k=…).");

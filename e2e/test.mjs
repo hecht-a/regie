@@ -537,6 +537,94 @@ check("les réglages tiennent sur le téléphone, rubriques lisibles",
   phoneSettings.top >= 0 && phoneSettings.bottom === 844 && phoneSettings.width === 390 && phoneSettings.clipped === 0, phoneSettings);
 await tap("#settings-close");
 
+// ───────────── Retour sur tablette : ouverture, mise à jour, contours ─────────────
+section("Ouverture et mise à jour");
+await page.device(1080, 810);
+await page.reload();
+await hidePairing();
+check("l'écran de chargement s'efface une fois le PC joint", await count("#loading") === 1 && await evaluate(`document.getElementById("loading").hidden`) === true);
+// Une page restée ouverte pendant une mise à jour doit se recharger. On garde la main sur
+// le flux d'événements pour annoncer à la page une autre version que la sienne.
+await page.send("Page.enable");   // sans quoi le script ci-dessous n'est pas injecté
+const spy = await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+  const Native = window.EventSource;
+  window.EventSource = class extends Native {
+    constructor(...args) {
+      super(...args);
+      window.__source = this;
+      this.addEventListener("state", event => { window.__state = event.data; });
+    }
+  };
+})()` });
+await page.reload();
+await evaluate(`window.__marker = true`);
+await evaluate(`__source.dispatchEvent(new MessageEvent("state", { data: __state }))`);
+await sleep(600);
+check("le même numéro de version ne recharge rien", await evaluate(`window.__marker === true && typeof __source`) === "object");
+await evaluate(`__source.dispatchEvent(new MessageEvent("state", { data: JSON.stringify({ ...JSON.parse(__state), version: "v99.0.0" }) }))`);
+await sleep(1200);
+await page.ready();
+check("la page se recharge quand le PC annonce une autre version", await evaluate(`window.__marker === undefined && document.getElementById("loading").hidden`) === true);
+await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: spy.identifier });
+await hidePairing();
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='app']");
+await sleep(400);
+await evaluate(`document.getElementById("update-status").textContent = "…"`);
+await tap("#update-check");
+await sleep(600);
+check("« Vérifier les mises à jour » repose la question au PC",
+  /^Version /.test((await texts("#update-status"))[0] ?? "") && await evaluate(`document.getElementById("update-check").disabled`) === false, await texts("#update-status"));
+
+section("Réglages : hauteur et contours");
+await tap("#settings [data-settings-tab='channels']");
+const reorderGap = await evaluate(`Math.round(document.getElementById("reorder-start").getBoundingClientRect().top - document.getElementById("settings-channels").getBoundingClientRect().bottom)`);
+check("« Réorganiser les voies » est détaché des voies", reorderGap >= 12, reorderGap);
+// Mesure la zone défilante des réglages, amenée en bout de course.
+const settingsFit = selector => evaluate(`(() => {
+  const sheet = document.getElementById("settings"), body = sheet.querySelector(".settings-body");
+  body.scrollTop = 99999;
+  const bottom = element => Math.round(element.getBoundingClientRect().bottom);
+  return { sheet: bottom(sheet), body: bottom(body), last: bottom(document.querySelector(${JSON.stringify(selector)})) };
+})()`);
+await tap("#settings [data-settings-tab='help']");
+const helpFit = await settingsFit("#settings [data-settings-panel='help'] dd:last-of-type");
+check("l'aide occupe la fenêtre jusqu'en bas", helpFit.sheet - helpFit.body <= 24 && helpFit.last <= helpFit.body && helpFit.sheet <= 810, helpFit);
+await tap("#settings [data-settings-tab='macros']");
+await tap("#macro-add");
+const editorFit = await settingsFit("#macro-submit");
+check("l'éditeur de bouton défile jusqu'à « Ajouter »", editorFit.sheet - editorFit.body <= 24 && editorFit.last <= editorFit.body, editorFit);
+const swatchRing = await evaluate(`(() => {
+  const body = document.querySelector("#settings .settings-body").getBoundingClientRect();
+  const swatch = document.querySelector('#macro-swatches [aria-pressed="true"]').getBoundingClientRect();
+  return Math.round(swatch.left - 5 - body.left);
+})()`);
+check("le contour de la pastille choisie n'est pas rogné", swatchRing >= 0, swatchRing);
+await keyboard(430);
+const keyboardFit = await settingsFit("#macro-submit");
+check("clavier ouvert, l'éditeur défile encore jusqu'au bout", keyboardFit.sheet <= 430 && keyboardFit.last <= keyboardFit.body && keyboardFit.body <= keyboardFit.sheet, keyboardFit);
+await keyboard(0);
+await tap("#macro-cancel");
+await tap("#settings-close");
+await api("/api/macros/save", { index: 40, label: "Halo", mode: "toggle", color: "red" });
+await sleep(400);
+await tapMacro("Halo");
+await sleep(600);
+const clippedHalo = await evaluate(`(() => {
+  const button = [...document.querySelectorAll('#macro-list .macro[aria-pressed="true"]')].find(b => b.textContent.includes("Halo"));
+  if (!button) return "bouton non allumé";
+  const ring = button.getBoundingClientRect();
+  for (let parent = button.parentElement; parent; parent = parent.parentElement) {
+    const style = getComputedStyle(parent);
+    if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+    const box = parent.getBoundingClientRect();
+    const left = box.left + parent.clientLeft, top = box.top + parent.clientTop;
+    if (ring.left - 3 < left || ring.top - 3 < top || ring.right + 3 > left + parent.clientWidth) return "rogné par #" + parent.id;
+  }
+  return "";
+})()`);
+check("le halo d'un bouton allumé n'est pas rogné", clippedHalo === "", clippedHalo);
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

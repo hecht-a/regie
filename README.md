@@ -117,7 +117,12 @@ Si une ancienne version nommée `voicemeeter-remote-web.exe` était installée, 
 Les réglages affichent la version installée. Quand une version plus récente est publiée
 sur GitHub, un bouton « Installer la mise à jour » apparaît, depuis n'importe quel
 appareil relié : le PC télécharge le nouvel exécutable, vérifie son empreinte SHA-256,
-remplace l'ancien et relance Régie. La connexion se coupe quelques secondes puis revient.
+remplace l'ancien et relance Régie. La connexion se coupe quelques secondes puis revient,
+et la page se recharge d'elle-même sur chaque appareil, y compris quand elle est installée
+sur l'écran d'accueil.
+
+Le PC n'interroge GitHub qu'une fois toutes les dix minutes ; « Vérifier les mises à
+jour » lui repose la question tout de suite.
 
 - La source est figée dans l'exécutable à sa construction (le dépôt GitHub d'où il
   vient) : une interface peut seulement demander « installe la dernière version

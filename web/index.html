@@ -16,6 +16,11 @@
 <title>Régie</title>
 </head>
 <body>
+<div id="loading" class="loading" role="status">
+  <strong>Régie</strong>
+  <span class="loading-spinner" aria-hidden="true"></span>
+  <span>Connexion au PC…</span>
+</div>
 <header class="top">
   <h1 class="brand">Régie <span id="title" class="edition"></span></h1>
   <div id="scenes" class="scenes" role="group" aria-label="Scènes"></div>
@@ -286,7 +291,10 @@
     <section data-settings-panel="app" role="tabpanel" hidden>
       <h3>Version</h3>
       <p id="update-status" class="settings-hint" role="status">Vérification de la version…</p>
-      <button type="button" id="update-apply" class="sheet-action" hidden>Installer la mise à jour</button>
+      <div class="settings-actions">
+        <button type="button" id="update-check" class="sheet-action">Vérifier les mises à jour</button>
+        <button type="button" id="update-apply" class="sheet-action" hidden>Installer la mise à jour</button>
+      </div>
       <h3>Voicemeeter</h3>
       <p class="settings-hint">À utiliser quand un périphérique audio a décroché. Le son se coupe un instant.</p>
       <button type="button" id="engine-restart" class="sheet-action">Redémarrer le moteur audio</button>
