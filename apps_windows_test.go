@@ -7,7 +7,9 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -15,7 +17,7 @@ import (
 // Ces tests s'adressent au vrai Windows : ils ne tournent que sur un PC, pas dans la CI
 // (qui teste sous Linux). Pour les lancer depuis une autre machine :
 //
-//	GOOS=windows go test -c -o regie.test.exe . && regie.test.exe -test.run 'StartMenu|ShellOpen|Icon' -test.v
+//	GOOS=windows go test -c -o regie.test.exe . && regie.test.exe -test.run 'StartMenu|ShellOpen|Icon|Shortcut|OpenApplication' -test.v
 //
 // REGIE_ICON_DUMP=<dossier> y dépose les icônes extraites, pour les regarder.
 
@@ -128,5 +130,80 @@ func TestShellOpenRunsTheTargetLikeADoubleClick(t *testing.T) {
 func TestShellOpenReportsAMissingTarget(t *testing.T) {
 	if err := shellOpen(filepath.Join(t.TempDir(), "absent.lnk")); err == nil {
 		t.Error("ouvrir un fichier absent doit échouer, sans fenêtre d'erreur")
+	}
+}
+
+func TestShortcutTargetReadsTheProgramBehindAStartMenuShortcut(t *testing.T) {
+	programs := 0
+	for _, shortcut := range listShortcuts(newLauncher().(*startMenuLauncher).roots) {
+		if !strings.EqualFold(filepath.Ext(shortcut.path), ".lnk") {
+			continue
+		}
+		var program string
+		err := onShellThread(func() (err error) {
+			program, _, err = shortcutTarget(shortcut.path)
+			return err
+		})
+		if err != nil || !strings.EqualFold(filepath.Ext(program), ".exe") {
+			continue // un dossier, un lien web, une application du Store
+		}
+		if _, err := os.Stat(program); err == nil {
+			programs++
+		}
+	}
+	if programs == 0 {
+		t.Error("aucun raccourci du menu Démarrer ne mène à un programme présent sur le disque")
+	}
+	t.Logf("%d raccourcis mènent à un programme présent sur le disque", programs)
+}
+
+// Ce test ouvre la Table des caractères de Windows un instant : réduite dans la barre
+// des tâches, elle doit revenir à l'écran, devant les autres fenêtres.
+func TestAnOpenApplicationIsBroughtBackToTheScreen(t *testing.T) {
+	program := filepath.Join(os.Getenv("SystemRoot"), "System32", "charmap.exe")
+	if _, err := os.Stat(program); err != nil {
+		t.Skip("Table des caractères absente de ce PC")
+	}
+	if appWindow(program) != 0 {
+		t.Skip("la Table des caractères est déjà ouverte : le test ne touche pas à une fenêtre qu'il n'a pas ouverte")
+	}
+	previous, _, _ := getForegroundWindow.Call()
+	command := exec.Command(program)
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = command.Process.Kill()
+		if previous != 0 {
+			showAppWindow(previous) // la fenêtre où l'on travaillait reprend la main
+		}
+	})
+	var window uintptr
+	for range 50 {
+		if window = appWindow(program); window != 0 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if window == 0 {
+		t.Fatal("la fenêtre de l'application ouverte n'a pas été trouvée")
+	}
+	const minimize = 6
+	showWindow.Call(window, minimize)
+	if minimized, _, _ := isIconic.Call(window); minimized == 0 {
+		t.Fatal("la fenêtre aurait dû être réduite")
+	}
+	if previous != 0 {
+		showAppWindow(previous) // une autre fenêtre est devant, comme pendant un usage normal
+	}
+
+	showAppWindow(window)
+
+	time.Sleep(300 * time.Millisecond)
+	if minimized, _, _ := isIconic.Call(window); minimized != 0 {
+		t.Error("la fenêtre est restée réduite")
+	}
+	if front, _, _ := getForegroundWindow.Call(); front != window {
+		t.Error("la fenêtre n'est pas passée devant les autres")
 	}
 }

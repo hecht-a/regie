@@ -69,8 +69,11 @@ runtime à installer.
 - **Ouvrir une application du PC** : quatrième action possible. L'éditeur propose les
   raccourcis du menu Démarrer du PC (celui du compte et celui commun à tous), relus à
   chaque ouverture, avec une recherche. Le bouton porte l'icône de l'application, sauf
-  si un émoji est choisi. L'appui équivaut à un double-clic sur le raccourci : une
-  application déjà ouverte revient en général au premier plan. Pour une application
+  si un émoji est choisi. Si l'application est déjà ouverte, sa fenêtre revient à
+  l'écran, même réduite dans la barre des tâches, au lieu d'en lancer une seconde ;
+  sinon l'appui équivaut à un double-clic sur le raccourci. Un raccourci qui passe des
+  arguments à son programme (une application web d'un navigateur, par exemple) est
+  toujours lancé : Régie ne saurait pas reconnaître sa fenêtre. Pour une application
   absente de la liste (celles du Microsoft Store n'y figurent pas), il suffit de lui
   créer un raccourci dans le menu Démarrer. Les raccourcis de désinstallation sont
   écartés.

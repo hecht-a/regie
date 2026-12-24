@@ -1,0 +1,227 @@
+//go:build windows
+
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"unsafe"
+)
+
+// Une application déjà ouverte n'est pas lancée une seconde fois : sa fenêtre est
+// ramenée à l'écran, même réduite dans la barre des tâches.
+
+var (
+	coCreateInstance = ole32.NewProc("CoCreateInstance")
+
+	enumWindows              = user32.NewProc("EnumWindows")
+	isWindowVisible          = user32.NewProc("IsWindowVisible")
+	isIconic                 = user32.NewProc("IsIconic")
+	showWindow               = user32.NewProc("ShowWindow")
+	getWindow                = user32.NewProc("GetWindow")
+	getShellWindow           = user32.NewProc("GetShellWindow")
+	getForegroundWindow      = user32.NewProc("GetForegroundWindow")
+	getWindowLongPtr         = user32.NewProc("GetWindowLongPtrW")
+	getWindowTextLength      = user32.NewProc("GetWindowTextLengthW")
+	getWindowThreadProcessID = user32.NewProc("GetWindowThreadProcessId")
+	sendInput                = user32.NewProc("SendInput")
+
+	kernel32                  = syscall.NewLazyDLL("kernel32.dll")
+	openProcess               = kernel32.NewProc("OpenProcess")
+	queryFullProcessImageName = kernel32.NewProc("QueryFullProcessImageNameW")
+	closeHandle               = kernel32.NewProc("CloseHandle")
+)
+
+const (
+	maxPath = 260
+
+	// Rangs dans les tables de méthodes de IShellLinkW et de IPersistFile.
+	comQueryInterface     = 0
+	shellLinkGetPath      = 3
+	shellLinkGetArguments = 10
+	persistFileLoad       = 5
+)
+
+// Identifiants COM : la classe ShellLink {00021401-…}, et les interfaces IShellLinkW
+// {000214F9-…} et IPersistFile {0000010B-…}, toutes terminées par C000-000000000046.
+var (
+	clsidShellLink = [16]byte{0x01, 0x14, 0x02, 0x00, 0, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46}
+	iidShellLink   = [16]byte{0xF9, 0x14, 0x02, 0x00, 0, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46}
+	iidPersistFile = [16]byte{0x0B, 0x01, 0x00, 0x00, 0, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46}
+)
+
+// openShortcut ouvre l'application d'un raccourci. Si elle tourne déjà, sa fenêtre est
+// ramenée à l'écran au lieu d'en lancer une autre.
+func openShortcut(path string) error {
+	if window := runningWindow(path); window != 0 {
+		showAppWindow(window)
+		return nil
+	}
+	// Le programme lancé hérite du droit de passer devant : une application à instance
+	// unique peut ainsi réafficher sa propre fenêtre.
+	allowForeground()
+	return shellOpen(path)
+}
+
+// runningWindow rend la fenêtre de l'application visée par un raccourci, ou 0. Seul un
+// raccourci vers un programme sans argument est concerné : avec des arguments, le même
+// programme sert à plusieurs applications (un navigateur et ses applications web, par
+// exemple), et sa fenêtre ne serait pas forcément la bonne.
+func runningWindow(shortcutPath string) uintptr {
+	if !strings.EqualFold(filepath.Ext(shortcutPath), ".lnk") {
+		return 0
+	}
+	var program, arguments string
+	err := onShellThread(func() (err error) {
+		program, arguments, err = shortcutTarget(shortcutPath)
+		return err
+	})
+	if err != nil || strings.TrimSpace(arguments) != "" || !strings.EqualFold(filepath.Ext(program), ".exe") {
+		return 0
+	}
+	return appWindow(program)
+}
+
+// shortcutTarget lit le programme et les arguments d'un raccourci .lnk. À appeler sur
+// le fil de l'interface de Windows.
+func shortcutTarget(path string) (program, arguments string, err error) {
+	// Un objet COM commence par l'adresse de sa table de méthodes.
+	var link *struct {
+		methods *[shellLinkGetArguments + 1]uintptr
+	}
+	const inProcessServer = 0x1
+	if code, _, _ := coCreateInstance.Call(uintptr(unsafe.Pointer(&clsidShellLink)), 0, inProcessServer, uintptr(unsafe.Pointer(&iidShellLink)), uintptr(unsafe.Pointer(&link))); int32(code) < 0 || link == nil {
+		return "", "", fmt.Errorf("lecture des raccourcis indisponible (code %#x)", uint32(code))
+	}
+	self := uintptr(unsafe.Pointer(link))
+	defer syscall.SyscallN(link.methods[comRelease], self)
+
+	var file *struct {
+		methods *[persistFileLoad + 1]uintptr
+	}
+	if code, _, _ := syscall.SyscallN(link.methods[comQueryInterface], self, uintptr(unsafe.Pointer(&iidPersistFile)), uintptr(unsafe.Pointer(&file))); int32(code) < 0 || file == nil {
+		return "", "", fmt.Errorf("raccourci illisible (code %#x)", uint32(code))
+	}
+	fileSelf := uintptr(unsafe.Pointer(file))
+	defer syscall.SyscallN(file.methods[comRelease], fileSelf)
+
+	const readOnly = 0
+	if code, _, _ := syscall.SyscallN(file.methods[persistFileLoad], fileSelf, uintptr(unsafe.Pointer(wide(path))), readOnly); int32(code) < 0 {
+		return "", "", fmt.Errorf("raccourci illisible (code %#x)", uint32(code))
+	}
+	var target, parameters [maxPath]uint16
+	// Un code non nul signale un raccourci sans programme (un dossier, un lien web).
+	if code, _, _ := syscall.SyscallN(link.methods[shellLinkGetPath], self, uintptr(unsafe.Pointer(&target[0])), maxPath, 0, 0); code != 0 {
+		return "", "", fmt.Errorf("ce raccourci ne désigne pas un programme (code %#x)", uint32(code))
+	}
+	if code, _, _ := syscall.SyscallN(link.methods[shellLinkGetArguments], self, uintptr(unsafe.Pointer(&parameters[0])), maxPath); int32(code) < 0 {
+		return "", "", fmt.Errorf("arguments du raccourci illisibles (code %#x)", uint32(code))
+	}
+	return syscall.UTF16ToString(target[:]), syscall.UTF16ToString(parameters[:]), nil
+}
+
+// windowSearch porte la recherche en cours : Windows rappelle une fonction fixe pour
+// chaque fenêtre, et le nombre de ces fonctions est limité, d'où une seule pour toutes
+// les recherches.
+var windowSearch struct {
+	sync.Mutex
+	callback uintptr
+	accept   func(window uintptr) bool
+	found    uintptr
+}
+
+// appWindow rend la fenêtre d'un programme en cours d'exécution, ou 0. Windows énumère
+// les fenêtres de la plus récemment utilisée à la plus ancienne : la première qui
+// convient est donc la bonne.
+func appWindow(program string) uintptr {
+	windowSearch.Lock()
+	defer windowSearch.Unlock()
+	if windowSearch.callback == 0 {
+		windowSearch.callback = syscall.NewCallback(func(window, _ uintptr) uintptr {
+			if !windowSearch.accept(window) {
+				return 1 // fenêtre suivante
+			}
+			windowSearch.found = window
+			return 0
+		})
+	}
+	windowSearch.found = 0
+	windowSearch.accept = func(window uintptr) bool {
+		return isAppWindow(window) && strings.EqualFold(windowProgram(window), program)
+	}
+	enumWindows.Call(windowSearch.callback, 0)
+	return windowSearch.found
+}
+
+// isAppWindow reconnaît une fenêtre qu'on trouverait dans la barre des tâches : visible
+// (même réduite), titrée, sans fenêtre parente, et qui n'est ni une palette ni le bureau.
+func isAppWindow(window uintptr) bool {
+	const ownerWindow, toolWindow = 4, 0x80
+	extendedStyle := int32(-20)
+	if visible, _, _ := isWindowVisible.Call(window); visible == 0 {
+		return false
+	}
+	if owner, _, _ := getWindow.Call(window, ownerWindow); owner != 0 {
+		return false
+	}
+	if desktop, _, _ := getShellWindow.Call(); window == desktop {
+		return false
+	}
+	if style, _, _ := getWindowLongPtr.Call(window, uintptr(extendedStyle)); style&toolWindow != 0 {
+		return false
+	}
+	length, _, _ := getWindowTextLength.Call(window)
+	return length > 0
+}
+
+// windowProgram rend le chemin du programme auquel appartient une fenêtre, ou une chaîne
+// vide si Windows refuse de le dire (programme protégé).
+func windowProgram(window uintptr) string {
+	var processID uint32
+	getWindowThreadProcessID.Call(window, uintptr(unsafe.Pointer(&processID)))
+	const queryLimitedInformation = 0x1000
+	process, _, _ := openProcess.Call(queryLimitedInformation, 0, uintptr(processID))
+	if process == 0 {
+		return ""
+	}
+	defer closeHandle.Call(process)
+	var path [1024]uint16
+	size := uint32(len(path))
+	if ok, _, _ := queryFullProcessImageName.Call(process, 0, uintptr(unsafe.Pointer(&path[0])), uintptr(unsafe.Pointer(&size))); ok == 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(path[:size])
+}
+
+// showAppWindow ramène une fenêtre à l'écran : restaurée si elle était réduite, puis
+// placée devant les autres.
+func showAppWindow(window uintptr) {
+	const restore = 9
+	if minimized, _, _ := isIconic.Call(window); minimized != 0 {
+		showWindow.Call(window, restore)
+	}
+	allowForeground()
+	setForegroundWindow.Call(window)
+}
+
+// mouseInput reprend INPUT pour une entrée de souris.
+type mouseInput struct {
+	kind              uint32
+	_                 uint32
+	dx, dy            int32
+	data, flags, time uint32
+	_                 uint32
+	extra             uintptr
+}
+
+// allowForeground donne à Régie le droit de faire passer une fenêtre devant les autres.
+// Windows le réserve au programme qui vient de recevoir une action de l'utilisateur :
+// une entrée de souris vide (ni mouvement ni bouton) en tient lieu, sans rien changer à
+// l'écran.
+func allowForeground() {
+	var input mouseInput
+	sendInput.Call(1, uintptr(unsafe.Pointer(&input)), unsafe.Sizeof(input))
+}
