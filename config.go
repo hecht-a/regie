@@ -22,6 +22,11 @@ const (
 	maxMacros       = 48
 	maxMacroIndex   = 79 // MacroButtons numérote ses boutons de 0 à 79
 	maxMacroIconLen = 8  // un émoji peut compter plusieurs caractères assemblés
+
+	// Grille du pavé de boutons, où chaque bouton se place et se dimensionne librement.
+	// L'interface dessine la même : macroGridColumns y figure aussi.
+	macroGridColumns = 12
+	macroGridRows    = 96 // bien au-delà de 48 boutons : seulement une borne contre l'absurde
 )
 
 // Ce que fait un bouton : piloter MacroButtons, ou agir directement sur le mixeur. Les
@@ -110,8 +115,33 @@ type Macro struct {
 	Wide     bool         `json:"wide,omitempty"`    // double largeur
 	Group    string       `json:"group,omitempty"`   // intertitre sous lequel ranger le bouton
 	Confirm  bool         `json:"confirm,omitempty"` // demande un second appui avant d'agir
+	// Cell place le bouton sur la grille du pavé. Elle ne vient jamais de l'éditeur de
+	// bouton : seul le rangement du pavé la pose (voir Hub.ArrangeMacros).
+	Cell MacroCell `json:"cell,omitzero"`
 	// Toggle est l'ancien format (deux positions ou impulsion), lu puis converti en Mode.
 	Toggle bool `json:"toggle,omitempty"`
+}
+
+// MacroCell est la place d'un bouton sur la grille du pavé, en cases : colonne et rangée
+// de son coin haut gauche, largeur et hauteur. La valeur nulle veut dire « pas encore
+// rangé » : l'interface place alors le bouton à la suite des autres.
+type MacroCell struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	W int `json:"w"`
+	H int `json:"h"`
+}
+
+// fits dit si la case tient dans la grille du pavé.
+func (c MacroCell) fits() bool {
+	return c.X >= 0 && c.Y >= 0 && c.W >= 1 && c.H >= 1 &&
+		c.X+c.W <= macroGridColumns && c.Y+c.H <= macroGridRows
+}
+
+// MacroPlacement range un bouton, désigné par son identifiant, dans une case de la grille.
+type MacroPlacement struct {
+	ID int `json:"id"`
+	MacroCell
 }
 
 // normalizeMacro valide un bouton saisi par l'utilisateur et le met en forme.
@@ -139,6 +169,7 @@ func normalizeMacro(macro Macro) (Macro, error) {
 	// Un bouton maintenu agit dès que le doigt se pose : rien à confirmer.
 	macro.Confirm = macro.Confirm && macro.Mode != macroHold
 	macro.Toggle = false
+	macro.Cell = MacroCell{}
 	return macro, nil
 }
 

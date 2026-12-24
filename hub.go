@@ -243,6 +243,7 @@ func (h *Hub) SaveMacro(ctx context.Context, macro Macro) error {
 		default:
 			// Le bouton change peut-être de numéro : l'ancien ne doit pas rester enfoncé.
 			h.releaseDeclared(updated.Macros[position])
+			macro.Cell = updated.Macros[position].Cell // modifier un bouton ne le déplace pas
 			updated.Macros[position] = macro
 		}
 		return h.saveConfig(updated)
@@ -281,6 +282,30 @@ func (h *Hub) OrderMacros(ctx context.Context, order []int) error {
 		}
 		updated := h.config
 		updated.Macros = ordered
+		return h.saveConfig(updated)
+	})
+}
+
+// ArrangeMacros range les boutons sur la grille du pavé. La liste remplace tout le
+// rangement : un bouton qu'elle ne cite pas retourne au placement automatique, et une
+// liste vide remet donc tout le pavé en ordre automatique.
+func (h *Hub) ArrangeMacros(ctx context.Context, placements []MacroPlacement) error {
+	return h.do(ctx, func() error {
+		cells := map[int]MacroCell{}
+		for _, placement := range placements {
+			if _, repeated := cells[placement.ID]; repeated || h.config.macroPosition(placement.ID) < 0 {
+				return invalid(fmt.Errorf("bouton macro inconnu ou répété : %d", placement.ID))
+			}
+			if !placement.fits() {
+				return invalid(fmt.Errorf("case hors de la grille pour le bouton %d", placement.ID))
+			}
+			cells[placement.ID] = placement.MacroCell
+		}
+		updated := h.config
+		updated.Macros = slices.Clone(h.config.Macros)
+		for position, macro := range updated.Macros {
+			updated.Macros[position].Cell = cells[macro.ID]
+		}
 		return h.saveConfig(updated)
 	})
 }

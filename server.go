@@ -57,6 +57,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/macros/delete", s.protect(s.deleteMacro))
 	mux.HandleFunc("POST /api/macros/trigger", s.protect(s.triggerMacro))
 	mux.HandleFunc("POST /api/macros/order", s.protect(s.orderMacros))
+	mux.HandleFunc("POST /api/macros/layout", s.protect(s.arrangeMacros))
 	mux.HandleFunc("POST /api/macros/test", s.protect(s.testMacro))
 	mux.HandleFunc("POST /api/macros/learn", s.protect(s.learnMacro))
 	mux.HandleFunc("GET /api/apps", s.protect(s.apps))
@@ -277,6 +278,15 @@ func (s *Server) orderMacros(w http.ResponseWriter, r *http.Request) {
 	}
 	if decode(w, r, &request) {
 		reply(w, s.hub.OrderMacros(r.Context(), request.Order))
+	}
+}
+
+func (s *Server) arrangeMacros(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Cells []MacroPlacement `json:"cells"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.ArrangeMacros(r.Context(), request.Cells))
 	}
 }
 

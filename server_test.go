@@ -472,6 +472,13 @@ func TestMacroButtonsAreDeclaredTriggeredAndRemoved(t *testing.T) {
 		`{"order":[1,1]}`:   "/api/macros/order", // répété
 		`{"order":[1,9]}`:   "/api/macros/order", // inconnu
 		`{"order":[1,2,3]}`: "/api/macros/order",
+		`{"cells":[{"id":9,"x":0,"y":0,"w":2,"h":2}]}`:                                  "/api/macros/layout", // inconnu
+		`{"cells":[{"id":1,"x":0,"y":0,"w":2,"h":2},{"id":1,"x":4,"y":0,"w":2,"h":2}]}`: "/api/macros/layout", // répété
+		`{"cells":[{"id":1,"x":11,"y":0,"w":2,"h":2}]}`:                                 "/api/macros/layout", // déborde à droite
+		`{"cells":[{"id":1,"x":-1,"y":0,"w":2,"h":2}]}`:                                 "/api/macros/layout",
+		`{"cells":[{"id":1,"x":0,"y":0,"w":0,"h":2}]}`:                                  "/api/macros/layout", // sans largeur
+		`{"cells":[{"id":1,"x":0,"y":95,"w":2,"h":2}]}`:                                 "/api/macros/layout", // trop bas
+		`{"cells":[{"id":1}]}`:                                                          "/api/macros/layout", // sans case
 	}
 	for body, path := range refused {
 		if status := post(t, server, path, body); status != http.StatusBadRequest {
@@ -496,6 +503,60 @@ func TestMacroButtonsAreDeclaredTriggeredAndRemoved(t *testing.T) {
 	if !slices.Equal(remote.macroLog, wantLog) {
 		t.Errorf("commandes reçues par MacroButtons : %v ; attendu %v", remote.macroLog, wantLog)
 	}
+}
+
+func TestMacroButtonsAreArrangedOnTheGrid(t *testing.T) {
+	store := ConfigStore{path: filepath.Join(t.TempDir(), "config.json")}
+	_, server, stream, stop := startMacroServer(t, store)
+	defer stop()
+
+	// Une case glissée dans la déclaration d'un bouton est ignorée : seul le rangement la pose.
+	for _, body := range []string{
+		`{"index":3,"label":"Micro","mode":"toggle","cell":{"x":5,"y":5,"w":3,"h":3}}`,
+		`{"index":7,"label":"Jingle","mode":"pulse"}`,
+		`{"index":9,"label":"Pause","mode":"pulse"}`,
+	} {
+		if status := post(t, server, "/api/macros/save", body); status != http.StatusNoContent {
+			t.Fatalf("déclaration %s : statut %d", body, status)
+		}
+	}
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 3 })
+	for _, macro := range state.Macros {
+		if macro.Cell != (MacroCell{}) {
+			t.Errorf("bouton %d rangé sans qu'on l'ait demandé : %+v", macro.ID, macro.Cell)
+		}
+	}
+
+	arranged := `{"cells":[{"id":1,"x":0,"y":0,"w":4,"h":3},{"id":2,"x":10,"y":2,"w":2,"h":1}]}`
+	if status := post(t, server, "/api/macros/layout", arranged); status != http.StatusNoContent {
+		t.Fatalf("rangement : statut %d", status)
+	}
+	placed := func(state State) bool {
+		return state.Macros[0].Cell == MacroCell{X: 0, Y: 0, W: 4, H: 3} &&
+			state.Macros[1].Cell == MacroCell{X: 10, Y: 2, W: 2, H: 1} &&
+			state.Macros[2].Cell == MacroCell{}
+	}
+	waitForState(t, stream, placed)
+
+	// Modifier un bouton ne le déplace pas, changer l'ordre de la liste non plus.
+	post(t, server, "/api/macros/save", `{"id":1,"index":4,"label":"Micro coupé","mode":"toggle"}`)
+	post(t, server, "/api/macros/order", `{"order":[2,1,3]}`)
+	state = waitForState(t, stream, func(state State) bool { return state.Macros[0].ID == 2 && state.Macros[1].Label == "Micro coupé" })
+	if state.Macros[1].Cell != (MacroCell{X: 0, Y: 0, W: 4, H: 3}) || state.Macros[0].Cell != (MacroCell{X: 10, Y: 2, W: 2, H: 1}) {
+		t.Errorf("cases après modification et reclassement : %+v", state.Macros)
+	}
+	saved, err := store.Load()
+	if err != nil || saved.Macros[1].Cell != (MacroCell{X: 0, Y: 0, W: 4, H: 3}) {
+		t.Errorf("rangement enregistré : %+v, %v", saved.Macros, err)
+	}
+
+	// Une liste vide remet tout le pavé en placement automatique.
+	if status := post(t, server, "/api/macros/layout", `{"cells":[]}`); status != http.StatusNoContent {
+		t.Fatalf("retour au placement automatique : statut %d", status)
+	}
+	waitForState(t, stream, func(state State) bool {
+		return !slices.ContainsFunc(state.Macros, func(macro MacroState) bool { return macro.Cell != MacroCell{} })
+	})
 }
 
 func TestHeldMacroIsReleasedOnRequestAndWhenTheTabletGoesSilent(t *testing.T) {
