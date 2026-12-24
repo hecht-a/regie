@@ -482,6 +482,9 @@ main {
   color: var(--text);
 }
 .sheet::backdrop { background: rgb(0 0 0 / 0.55); }
+/* Une fenêtre et ses zones défilantes ne bougent qu'en hauteur. Sans cela, iOS laisse le
+   doigt tirer leur contenu de côté, puis le ramène tout seul en place. */
+.sheet, .settings-body, .app-choices, .macro-preview, .link-columns { overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; }
 .sheet[open] {
   /* --visible-top et --keyboard-inset sont posés par l'application : clavier ouvert, la fenêtre
      se cale dans ce qu'il reste d'écran au lieu de passer dessous. */

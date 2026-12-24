@@ -30,6 +30,17 @@ const mixerLayout = () => evaluate(`(() => {
     macroColumns: getComputedStyle(document.getElementById("macro-list")).gridTemplateColumns.split(" ").length,
   };
 })()`);
+// Dans la fenêtre ouverte, ce qui pourrait encore glisser de côté sous le doigt (iOS tire
+// puis ramène en place toute zone qui défile dans les deux sens).
+const slidesSideways = () => evaluate(`(() => {
+  const dialog = document.querySelector("dialog[open]");
+  if (!dialog) return ["aucune fenêtre ouverte"];
+  return [dialog, ...dialog.querySelectorAll("*")].filter(element => {
+    const style = getComputedStyle(element);
+    const scrolls = element === dialog || /auto|scroll/.test(style.overflowX + style.overflowY);
+    return scrolls && (style.overflowX !== "hidden" || style.touchAction !== "pan-y");
+  }).map(element => element.id || element.className);
+})()`);
 const hidePairing = () => evaluate(`document.getElementById("pairing").hidden = true`);
 
 // ───────────── Tablette en paysage ─────────────
@@ -108,6 +119,7 @@ check("l'alerte désactive le solo", !(await visible("#solo-alert")) && await pr
 section("Panneau d'une voie");
 await tap("#strips .channel-head");
 check("un appui sur le nom ouvre le panneau", await evaluate(`document.getElementById("sheet").open`));
+check("le panneau d'une voie ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
 await tap("#sheet-routes .route", 6);
 await tap(`#sheet [data-step="0.5"]`);
 await tap(`#sheet [data-step="0.5"]`);
@@ -355,6 +367,7 @@ await tap(busPad(0));
 check("toucher une sortie ouvre son panneau : ses effets et ses retours",
   await linkSheetOpen() && await linkTitle() === "A1 Casque" && await linkScopes() === "bus,shared" && await count(`${inShared} .link-effect`) === 4 && await count("#link-remove") === 0,
   { title: await linkTitle(), scopes: await linkScopes() });
+check("le panneau des liens ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
 check("ses liens ressortent", await count('#patch-board .patch-link[data-dim="false"]') === await count('#patch-board .patch-link[data-bus="0"]') && await count('#patch-board .patch-link[data-dim="true"]') > 0);
 await page.fill(`${inShared} .link-effect[data-effect="reverb"] input`, "0");
 await settle();
@@ -827,6 +840,7 @@ check("« Vérifier les mises à jour » repose la question au PC",
 
 section("Réglages : hauteur et contours");
 await tap("#settings [data-settings-tab='channels']");
+check("les réglages ne glissent pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
 const reorderGap = await evaluate(`Math.round(document.getElementById("reorder-start").getBoundingClientRect().top - document.getElementById("settings-channels").getBoundingClientRect().bottom)`);
 check("« Réorganiser les voies » est détaché des voies", reorderGap >= 12, reorderGap);
 // Mesure la zone défilante des réglages, amenée en bout de course.
@@ -898,6 +912,7 @@ await tap("#macro-submit");
 await sleep(300);
 check("un bouton d'application exige une application", (await texts("#toast"))[0] === "Choisis une application" && await visible("#macro-form"), await texts("#toast"));
 await page.type("#macro-app-search", "echec");
+check("la liste des applications ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
 check("la recherche ignore accents et majuscules", (await texts("#macro-apps .app-choice")).join("|") === "Échecs", await texts("#macro-apps .app-choice"));
 await tap("#macro-apps .app-choice");
 const chosenApp = await evaluate(`(() => {
