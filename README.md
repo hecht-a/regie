@@ -83,8 +83,12 @@ runtime à installer.
   créer un raccourci dans le menu Démarrer. Les raccourcis de désinstallation sont
   écartés.
 - **Pavé de boutons** (bouton aux quatre carrés, en haut à droite, sur tablette) : les
-  boutons macro en plein écran, en grande grille. Ce choix est retenu par l'appareil,
-  pour une tablette qui ne sert qu'à cela.
+  boutons macro en plein écran, sur une grille libre. Ce choix est retenu par l'appareil,
+  pour une tablette qui ne sert qu'à cela. « Organiser » permet de glisser chaque bouton
+  où l'on veut et de l'agrandir en tirant son coin ; un bouton ne se pose que sur une
+  place libre, sans bousculer les autres. Le rangement est enregistré sur le PC : il est
+  le même sur tous les appareils. « Rangement automatique » remet les boutons à la suite,
+  dans l'ordre de la liste. Les intertitres de groupe ne servent que dans la colonne.
 - **Poignée des macros** : entre les voies et les macros, une poignée se glisse pour
   répartir la largeur. Élargie, la colonne aligne plusieurs boutons par rangée.
 - **Alerte de solo** : dès qu'une entrée est en solo, même masquée, un bouton orange le
@@ -209,13 +213,14 @@ npm --prefix web run dev
 Ouvrir une première fois le lien de la démo (port 8787, avec son code d'accès) pour
 recevoir le cookie, puis l'adresse affichée par Vite, qui relaie `/api` vers Régie.
 
-Trois bibliothèques, et pas plus :
+Quatre bibliothèques, et pas plus :
 
 | Bibliothèque | Rôle |
 | --- | --- |
 | `react`, `react-dom` | Rendu de l'interface |
 | `@dnd-kit/react` | Réorganisation par glisser-déposer : voies, lignes des boutons macro |
 | `@xyflow/react` (React Flow) | Vue des liens entre entrées et sorties |
+| `react-grid-layout` | Grille libre du pavé de boutons : déplacement et agrandissement |
 
 Les faders et les VU-mètres restent écrits à la main : le glissé relatif, le réglage fin,
 l'aimant à 0 dB et l'affichage des niveaux 25 fois par seconde ne correspondent à aucun
