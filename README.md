@@ -31,6 +31,11 @@ runtime à installer.
   gauche, les sorties à droite, un lien par envoi. On tire d'une pastille à une autre
   pour créer un lien. Refaire le même glissé le retire (le tracé passe alors au rouge),
   tout comme toucher le lien. Un appui sur une pastille met ses liens en avant.
+- **Effets** (Voicemeeter Potato) : la réverbération, le délai et les deux effets
+  externes prennent place au milieu de la vue des liens. On relie une entrée matérielle
+  à un effet, puis l'effet à une sortie ; un appui sur l'effet ouvre ses niveaux d'envoi
+  et de retour, et son interrupteur. Les entrées virtuelles n'ont pas d'envoi vers les
+  effets dans Voicemeeter, et les effets externes demandent un pilote ASIO sur la sortie A1.
 - **Réglages** (bouton en haut à droite), en cinq rubriques : Voies (affichage et
   ordre), Scènes, Macros, Aide (rappel des gestes) et Régie (version, mise à jour,
   redémarrage du moteur audio). La fenêtre reste au-dessus du clavier de la tablette.
