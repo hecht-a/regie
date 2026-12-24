@@ -31,6 +31,9 @@ const (
 	macroKindScene  = "scene" // rappelle une scène
 	macroKindMute   = "mute"  // coupe ou rétablit plusieurs voies d'un coup
 	macroKindGain   = "gain"  // met plusieurs voies à un niveau donné
+	macroKindApp    = "app"   // ouvre une application du PC
+
+	maxAppIDLen = 260 // longueur maximale d'un chemin sous Windows
 )
 
 // ChannelRef désigne une voie visée par un bouton d'action.
@@ -97,6 +100,7 @@ type Macro struct {
 	Scene    string       `json:"scene,omitempty"`
 	Channels []ChannelRef `json:"channels,omitempty"`
 	Gain     float64      `json:"gain,omitempty"`    // niveau visé, en dB
+	App      string       `json:"app,omitempty"`     // identifiant d'un raccourci du menu Démarrer
 	Color    string       `json:"color,omitempty"`   // palette ou #rrggbb, comme pour une voie
 	Icon     string       `json:"icon,omitempty"`    // un émoji, affiché au-dessus du libellé
 	Wide     bool         `json:"wide,omitempty"`    // double largeur
@@ -165,11 +169,18 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 			}
 			action.Gain, action.Mode = math.Round(macro.Gain*10)/10, macroPulse
 		}
+	case macroKindApp:
+		// L'identifiant n'est qu'une clé : à l'ouverture, il doit correspondre à un
+		// raccourci que le PC trouve lui-même dans son menu Démarrer.
+		if macro.App == "" || len(macro.App) > maxAppIDLen || strings.ContainsFunc(macro.App, unicode.IsControl) {
+			return macro, errors.New("application à ouvrir manquante ou invalide")
+		}
+		action.App, action.Mode = macro.App, macroPulse
 	default:
 		return macro, fmt.Errorf("action inconnue : %q", macro.Kind)
 	}
 	macro.Kind, macro.Index, macro.Mode = action.Kind, action.Index, action.Mode
-	macro.Scene, macro.Channels, macro.Gain = action.Scene, action.Channels, action.Gain
+	macro.Scene, macro.Channels, macro.Gain, macro.App = action.Scene, action.Channels, action.Gain, action.App
 	return macro, nil
 }
 

@@ -1,17 +1,72 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 var demoMacroInstruction = regexp.MustCompile(`^Command\.Button\[(\d+)\]\.State=([01])$`)
 
 var demoInstruction = regexp.MustCompile(`^(Strip|Bus)\[(\d+)\]\.(Gain|Mute|Solo|[AB]\d)=(-?\d+(?:\.\d+)?)$`)
+
+// demoLauncher simule le menu Démarrer : il n'ouvre rien et retient ce qu'on lui demande.
+type demoLauncher struct {
+	mu       sync.Mutex
+	launched []string
+}
+
+var demoApps = []App{
+	{ID: "demo:Bloc-notes.lnk", Name: "Bloc-notes"},
+	{ID: "demo:Discord.lnk", Name: "Discord"},
+	{ID: "demo:Jeux/Echecs.url", Name: "Échecs"},
+	{ID: "demo:Navigateur.lnk", Name: "Navigateur"},
+	{ID: "demo:OBS Studio.lnk", Name: "OBS Studio"},
+	{ID: "demo:Spotify.lnk", Name: "Spotify"},
+}
+
+var demoIconColors = []color.NRGBA{{0x4c, 0x9a, 0xff, 0xff}, {0x58, 0x65, 0xf2, 0xff}, {0xe0, 0xb0, 0x20, 0xff}, {0xf2, 0x7a, 0x30, 0xff}, {0x30, 0x34, 0x3c, 0xff}, {0x1e, 0xd7, 0x60, 0xff}}
+
+func (d *demoLauncher) Apps() ([]App, error) { return demoApps, nil }
+
+func (d *demoLauncher) Launch(id string) error {
+	if !slices.ContainsFunc(demoApps, func(app App) bool { return app.ID == id }) {
+		return ErrUnknownApp
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.launched = append(d.launched, id)
+	return nil
+}
+
+// Icon dessine une pastille de couleur, différente pour chaque application.
+func (d *demoLauncher) Icon(id string) ([]byte, error) {
+	position := slices.IndexFunc(demoApps, func(app App) bool { return app.ID == id })
+	if position < 0 {
+		return nil, ErrUnknownApp
+	}
+	const size, radius = 96, 44
+	picture := image.NewNRGBA(image.Rect(0, 0, size, size))
+	for y := range size {
+		for x := range size {
+			if dx, dy := x-size/2, y-size/2; dx*dx+dy*dy <= radius*radius {
+				picture.SetNRGBA(x, y, demoIconColors[position%len(demoIconColors)])
+			}
+		}
+	}
+	var encoded bytes.Buffer
+	err := png.Encode(&encoded, picture)
+	return encoded.Bytes(), err
+}
 
 // demoRemote simule un Voicemeeter Potato : il sert au mode --demo et aux tests.
 type demoRemote struct {

@@ -36,7 +36,8 @@ const MACRO_HOLD_RENEW_MS = 500;  // un bouton maintenu se redemande au PC, qui 
 const MACRO_MODES = { pulse: "impulsion", toggle: "deux positions", hold: "maintenu" };
 const MACRO_ICONS = ["🎤", "🔇", "🔊", "🎧", "🎵", "▶️", "⏸️", "⏹️", "⏺️", "🎬", "📷", "💬", "🎮", "⭐", "🔔", "⚡"];
 const MACRO_LONG_WORD = 11;       // au-delà, un mot ne tient plus dans une case étroite de la colonne
-const INK_LUMINANCE = 0.179;      // au-dessus, une teinte est assez claire pour porter un texte sombre
+const INK_LUMINANCE = 0.179;
+const APP_CHOICES_SHOWN = 60;     // au-delà, la recherche affine la liste des applications      // au-dessus, une teinte est assez claire pour porter un texte sombre
 const PAD_STORAGE_KEY = "regie-pad-view";
 const KEYBOARD_MIN_HEIGHT_PX = 120;   // zone visible réduite d'au moins autant : le clavier est ouvert
 const FOCUS_SETTLE_MS = 100;
@@ -654,6 +655,28 @@ function paint(element, color) {
   element.dataset.ink = color ? inkFor(element) : "";
 }
 
+const appIconUrl = id => `/api/apps/icon?id=${encodeURIComponent(id)}`;
+// « user:Jeux/Echecs.lnk » → « Echecs » : le nom du raccourci, sans dossier ni extension.
+const appName = id => id.slice(id.indexOf(":") + 1).split("/").at(-1).replace(/\.[^.]+$/, "");
+
+function createAppIcon(id) {
+  const image = document.createElement("img");
+  image.className = "app-icon";
+  image.alt = "";
+  image.loading = "lazy";
+  image.draggable = false;
+  image.src = appIconUrl(id);
+  // Application retirée du PC : pas d'icône, le libellé suffit.
+  image.addEventListener("error", () => image.remove());
+  return image;
+}
+
+// Un bouton qui ouvre une application porte l'icône de celle-ci, sauf émoji choisi.
+function fillMacroIcon(element, macro) {
+  if (macro.kind === "app" && macro.app && !macro.icon) element.replaceChildren(createAppIcon(macro.app));
+  else element.textContent = macro.icon ?? "";
+}
+
 function createMacroButton(macro) {
   const button = document.createElement("button");
   button.type = "button";
@@ -664,7 +687,7 @@ function createMacroButton(macro) {
   button.dataset.long = macro.label.split(/\s+/).some(word => word.length > MACRO_LONG_WORD);
   const icon = document.createElement("span");
   icon.className = "macro-icon";
-  icon.textContent = macro.icon ?? "";
+  fillMacroIcon(icon, macro);
   const label = document.createElement("span");
   label.className = "macro-label";
   label.textContent = macro.label;
@@ -1241,7 +1264,7 @@ function renderSettings() {
     settings.macros.replaceChildren(...server.macros.map(macro => {
       const item = templates.macroRow.content.firstElementChild.cloneNode(true);
       item.dataset.id = macro.id;
-      item.querySelector(".macro-chip").textContent = macro.icon ?? "";
+      fillMacroIcon(item.querySelector(".macro-chip"), macro);
       item.querySelector("strong").textContent = macro.label;
       item.querySelector("small").textContent = [describeMacro(macro), macro.group].filter(Boolean).join(" · ");
       item.querySelector('[data-action="edit"]').addEventListener("click", () => openMacroEditor(macro));
@@ -1281,6 +1304,11 @@ const macroEditor = {
   sceneEmpty: document.getElementById("macro-scene-empty"),
   channelList: document.getElementById("macro-channels"),
   gain: document.getElementById("macro-gain"),
+  appSearch: document.getElementById("macro-app-search"),
+  appList: document.getElementById("macro-apps"),
+  appStatus: document.getElementById("macro-apps-status"),
+  app: "",     // identifiant de l'application à ouvrir
+  apps: null,  // applications du PC, demandées à la première ouverture de la liste
   id: 0,       // 0 : création ; sinon l'identifiant du bouton modifié
   color: "",
   channels: new Set(),   // voies visées par une action sur les voies, sous la forme « strip:3 »
@@ -1294,6 +1322,7 @@ function describeMacro(macro) {
     case "scene": return `Rappelle la scène « ${macro.scene} »`;
     case "mute": return `Coupe ${channels}`;
     case "gain": return `Met ${channels} à ${formatGain(macro.gain ?? 0)}`;
+    case "app": return `Ouvre ${appName(macro.app ?? "")}`;
     default: return `N° ${macro.index} · ${MACRO_MODES[macro.mode]}`;
   }
 }
@@ -1312,6 +1341,7 @@ function macroDraft() {
     });
   }
   if (kind === "gain") action.gain = Number(macroEditor.gain.value);
+  if (kind === "app") action.app = macroEditor.app;
   return {
     id: macroEditor.id,
     ...action,
@@ -1334,6 +1364,55 @@ function renderMacroAction() {
   }
   for (const hint of macroEditor.form.querySelectorAll("[data-action-hint]")) hint.hidden = hint.dataset.actionHint !== kind;
   macroEditor.sceneEmpty.hidden = macroEditor.scene.options.length > 0;
+  if (kind === "app" && !macroEditor.apps) loadApps();
+}
+
+// Sans accents ni majuscules, pour que « echecs » trouve « Échecs ».
+const searchKey = text => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+async function loadApps() {
+  macroEditor.apps = [];
+  macroEditor.appStatus.textContent = "Lecture du menu Démarrer du PC…";
+  try {
+    const response = await fetch("/api/apps");
+    if (!response.ok) throw new Error(await response.text());
+    macroEditor.apps = (await response.json()).apps;
+    renderApps();
+  } catch (error) {
+    macroEditor.apps = null;   // nouvel essai à la prochaine ouverture
+    macroEditor.appStatus.textContent = `Liste des applications indisponible : ${error.message}`;
+  }
+}
+
+function renderApps() {
+  const apps = macroEditor.apps ?? [];
+  const wanted = searchKey(macroEditor.appSearch.value.trim());
+  const matches = apps.filter(app => searchKey(app.name).includes(wanted));
+  // L'application choisie reste en tête, même quand la recherche ne la retient pas.
+  const chosen = apps.find(app => app.id === macroEditor.app);
+  const shown = [...(chosen ? [chosen] : []), ...matches.filter(app => app !== chosen)].slice(0, APP_CHOICES_SHOWN);
+  macroEditor.appList.replaceChildren(...shown.map(app => {
+    const choice = document.createElement("button");
+    choice.type = "button";
+    choice.className = "app-choice";
+    choice.setAttribute("role", "option");
+    choice.setAttribute("aria-selected", app.id === macroEditor.app);
+    const name = document.createElement("span");
+    name.textContent = app.name;
+    choice.append(createAppIcon(app.id), name);
+    choice.addEventListener("click", () => {
+      macroEditor.app = app.id;
+      if (!macroEditor.label.value.trim()) macroEditor.label.value = app.name.slice(0, macroEditor.label.maxLength);
+      renderApps();
+      renderMacroPreview();
+    });
+    return choice;
+  }));
+  const hidden = matches.length - shown.length;
+  if (macroEditor.app && !chosen) macroEditor.appStatus.textContent = `« ${appName(macroEditor.app)} » n'est plus dans le menu Démarrer du PC.`;
+  else if (apps.length === 0) macroEditor.appStatus.textContent = "Aucune application trouvée dans le menu Démarrer du PC.";
+  else if (matches.length === 0) macroEditor.appStatus.textContent = "Aucune application ne correspond.";
+  else macroEditor.appStatus.textContent = hidden > 0 ? `${hidden} autres applications : précise la recherche.` : "";
 }
 
 function renderMacroPreview() {
@@ -1362,6 +1441,10 @@ function openMacroEditor(macro = null) {
   macroEditor.scene.replaceChildren(...scenes.map(name => new Option(name)));
   macroEditor.scene.value = macro?.scene ?? scenes[0] ?? "";
   macroEditor.gain.value = macro?.gain ?? 0;
+  macroEditor.app = macro?.app ?? "";
+  macroEditor.apps = null;   // la liste est relue à chaque ouverture : le menu Démarrer a pu changer
+  macroEditor.appSearch.value = "";
+  macroEditor.appList.replaceChildren();
   macroEditor.channels = new Set((macro?.channels ?? []).map(channel => `${channel.target}:${channel.index}`));
   macroEditor.channelList.replaceChildren(...Object.entries(TARGETS).map(([bank, target]) => {
     const group = document.createElement("div");
@@ -1421,6 +1504,10 @@ function setupMacroEditor() {
   macroEditor.form.addEventListener("input", renderMacroPreview);
   document.getElementById("macro-add").addEventListener("click", () => openMacroEditor());
   document.getElementById("macro-cancel").addEventListener("click", closeMacroEditor);
+  macroEditor.appSearch.addEventListener("input", event => {
+    event.stopPropagation();   // la recherche ne change pas le bouton : l'aperçu reste tel quel
+    renderApps();
+  });
   const learn = document.getElementById("macro-learn");
   learn.addEventListener("click", async () => {
     // Le PC répond dès qu'un bouton bouge dans MacroButtons, ou au bout de dix secondes.
@@ -1458,6 +1545,10 @@ function setupMacroEditor() {
     if (!draft.label) return;
     if (draft.channels?.length === 0) {
       showToast("Choisis au moins une voie", "error");
+      return;
+    }
+    if (draft.kind === "app" && !draft.app) {
+      showToast("Choisis une application", "error");
       return;
     }
     post("/api/macros/save", draft).then(() => {

@@ -625,6 +625,56 @@ const clippedHalo = await evaluate(`(() => {
 })()`);
 check("le halo d'un bouton allumé n'est pas rogné", clippedHalo === "", clippedHalo);
 
+section("Boutons d'application");
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='macros']");
+await tap("#macro-add");
+await page.type("#macro-label", "Parties");
+await chooseAction("app");
+await sleep(700);
+await evaluate(`document.getElementById("macro-apps").scrollIntoView({ block: "center" })`);
+await sleep(500);
+check("l'éditeur propose les applications du menu Démarrer du PC",
+  (await texts("#macro-apps .app-choice")).join("|") === "Bloc-notes|Discord|Échecs|Navigateur|OBS Studio|Spotify", await texts("#macro-apps .app-choice"));
+check("chaque application a son icône", await evaluate(`[...document.querySelectorAll("#macro-apps img")].filter(image => image.complete && image.naturalWidth === 96).length`) === 6);
+await tap("#macro-submit");
+await sleep(300);
+check("un bouton d'application exige une application", (await texts("#toast"))[0] === "Choisis une application" && await visible("#macro-form"), await texts("#toast"));
+await page.type("#macro-app-search", "echec");
+check("la recherche ignore accents et majuscules", (await texts("#macro-apps .app-choice")).join("|") === "Échecs", await texts("#macro-apps .app-choice"));
+await tap("#macro-apps .app-choice");
+const chosenApp = await evaluate(`(() => {
+  const preview = document.querySelector("#macro-preview .macro");
+  return [document.querySelector("#macro-apps [aria-selected='true']")?.textContent.trim(), document.getElementById("macro-label").value,
+    decodeURIComponent(preview.querySelector("img.app-icon")?.getAttribute("src") ?? "")].join("|");
+})()`);
+check("l'application choisie met son icône sur l'aperçu, sans toucher au libellé saisi", chosenApp === "Échecs|Parties|/api/apps/icon?id=demo:Jeux/Echecs.url", chosenApp);
+await evaluate(`(() => { const search = document.getElementById("macro-app-search"); search.value = "spot"; search.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+check("elle reste en tête de liste quand la recherche change", (await texts("#macro-apps .app-choice")).join("|") === "Échecs|Spotify", await texts("#macro-apps .app-choice"));
+await tap("#macro-submit");
+await sleep(400);
+check("le bouton est décrit dans la liste des réglages", (await texts("#settings-macros li small")).at(-1) === "Ouvre Echecs", await texts("#settings-macros li small"));
+check("avec l'icône de l'application", await evaluate(`Boolean(document.querySelector("#settings-macros li:last-child .macro-chip img.app-icon"))`));
+await tap("#settings-close");
+await sleep(400);
+const appButton = `[...document.querySelectorAll("#macro-list .macro")].find(button => button.textContent.includes("Parties"))`;
+check("le bouton porte l'icône de l'application", await evaluate(`(() => { const image = ${appButton}.querySelector("img.app-icon"); return Boolean(image) && image.complete && image.naturalWidth === 96; })()`));
+await evaluate(`document.getElementById("toast").hidden = true`);
+await tapMacro("Parties");
+await sleep(500);
+check("l'appui ouvre l'application sans erreur", !(await visible("#toast")), await texts("#toast"));
+await api("/api/macros/save", { label: "Disparue", kind: "app", app: "demo:Ancienne.lnk" });
+await api("/api/macros/save", { label: "Manette", kind: "app", app: "demo:Discord.lnk", icon: "🎮" });
+await sleep(700);
+const otherIcons = await evaluate(`["Disparue", "Manette"].map(label => {
+  const button = [...document.querySelectorAll("#macro-list .macro")].find(candidate => candidate.textContent.includes(label));
+  return button.querySelectorAll("img").length + ":" + button.querySelector(".macro-icon").textContent;
+}).join("|")`);
+check("application disparue : pas d'image cassée ; émoji choisi : il remplace l'icône", otherIcons === "0:|0:🎮", otherIcons);
+await tapMacro("Disparue");
+await sleep(500);
+check("ouvrir une application disparue est signalé", /introuvable/.test((await texts("#toast"))[0] ?? ""), await texts("#toast"));
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

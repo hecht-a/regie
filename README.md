@@ -66,6 +66,14 @@ runtime à installer.
   elles sont toutes coupées, et s'éteint si l'une est rétablie à la main), **mettre
   des voies à un niveau** donné. La liste est fermée : aucun script libre. Ces boutons
   se colorent, se groupent et se rangent comme les autres.
+- **Ouvrir une application du PC** : quatrième action possible. L'éditeur propose les
+  raccourcis du menu Démarrer du PC (celui du compte et celui commun à tous), relus à
+  chaque ouverture, avec une recherche. Le bouton porte l'icône de l'application, sauf
+  si un émoji est choisi. L'appui équivaut à un double-clic sur le raccourci : une
+  application déjà ouverte revient en général au premier plan. Pour une application
+  absente de la liste (celles du Microsoft Store n'y figurent pas), il suffit de lui
+  créer un raccourci dans le menu Démarrer. Les raccourcis de désinstallation sont
+  écartés.
 - **Pavé de boutons** (bouton aux quatre carrés, en haut à droite, sur tablette) : les
   boutons macro en plein écran, en grande grille. Ce choix est retenu par l'appareil,
   pour une tablette qui ne sert qu'à cela.
@@ -160,6 +168,9 @@ génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
 - Les commandes sont limitées à des listes fermées (gain, mute, solo, envois, scènes,
   boutons de MacroButtons par leur numéro, actions des boutons de Régie) ; le nom du
   paramètre Voicemeeter est construit par le serveur, jamais repris de la requête.
+- Un bouton n'ouvre qu'un raccourci que le PC trouve lui-même dans son menu Démarrer,
+  sans argument : l'interface ne transmet ni chemin ni commande. Avec le code d'accès on
+  peut donc ouvrir une application déjà installée, rien d'autre.
 - Le trafic est en HTTP, non chiffré : à utiliser sur le réseau local uniquement, ne pas
   exposer le port sur Internet.
 
@@ -179,6 +190,20 @@ version, pousser une étiquette :
 git tag v1.2.3
 git push origin v1.2.3
 ```
+
+### Tests propres à Windows
+
+L'ouverture d'un raccourci et l'extraction des icônes s'adressent au vrai Windows : leurs
+tests (`apps_windows_test.go`) ne tournent pas dans la CI, qui teste sous Linux. Pour les
+lancer sur un PC, y compris depuis WSL :
+
+```
+GOOS=windows go test -c -o regie.test.exe .
+./regie.test.exe -test.run 'StartMenu|ShellOpen|IconHelpers' -test.v
+```
+
+Ils lisent le menu Démarrer du PC, extraient les quarante premières icônes et ouvrent un
+fichier de commandes témoin (une fenêtre peut clignoter un instant).
 
 ### Tests de bout en bout
 
@@ -205,6 +230,7 @@ toujours du même état.
 | `config.go` | Voies masquées, scènes et boutons macro, enregistrés dans `config.json` |
 | `server.go` | Routes HTTP et contrôle d'accès |
 | `update.go` | Vérification et installation des mises à jour depuis GitHub |
+| `apps.go`, `apps_windows.go` | Applications du menu Démarrer : liste, ouverture, icône |
 | `qr.go` | Générateur de QR code, vérifié contre une implémentation de référence (`testdata/`) |
 | `remote_windows.go` | Appels à la DLL Voicemeeter |
 | `platform_windows.go` | Lancement automatique, navigateur, boîtes de dialogue, relance |

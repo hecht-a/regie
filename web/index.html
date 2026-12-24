@@ -201,8 +201,18 @@
             <option value="scene">Rappeler une scène</option>
             <option value="mute">Couper ou rétablir des voies</option>
             <option value="gain">Mettre des voies à un niveau</option>
+            <option value="app">Ouvrir une application du PC</option>
           </select>
         </label>
+        <fieldset data-action-fields="app" hidden disabled>
+          <label class="field">
+            <span>Application à ouvrir</span>
+            <input id="macro-app-search" type="search" placeholder="Chercher dans le menu Démarrer" autocomplete="off" enterkeyhint="search">
+          </label>
+          <div id="macro-apps" class="app-choices" role="listbox" aria-label="Applications du menu Démarrer"></div>
+          <p id="macro-apps-status" class="settings-hint" role="status"></p>
+          <p class="settings-hint">La liste est celle du menu Démarrer du PC. Pour une application absente, crée-lui un raccourci dans le menu Démarrer. Son icône s'affiche sur le bouton, sauf si tu choisis un émoji plus bas.</p>
+        </fieldset>
         <fieldset data-action-fields="">
           <div class="field-row">
             <label class="field">

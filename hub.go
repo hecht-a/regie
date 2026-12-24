@@ -63,6 +63,7 @@ type Hub struct {
 	macroReleases map[int]time.Time // boutons tenus enfoncés par le serveur, avec l'échéance de relâchement
 	macroFailed   bool              // l'erreur de lecture a déjà été journalisée
 	learning      *macroLearning    // détection en cours d'un bouton actionné dans MacroButtons
+	launcher      Launcher          // ouvre les applications du PC ; fixé avant Run
 }
 
 func NewHub(remote Remote, store ConfigStore) (*Hub, error) {
@@ -80,6 +81,7 @@ func NewHub(remote Remote, store ConfigStore) (*Hub, error) {
 		done:        make(chan struct{}),
 		subscribers: map[subscriber]struct{}{},
 
+		launcher:      noLauncher{},
 		macroOn:       map[int]bool{},
 		macroReleases: map[int]time.Time{},
 	}, nil
@@ -290,7 +292,8 @@ func (h *Hub) OrderMacros(ctx context.Context, order []int) error {
 //     le demande ou qu'elle se tait pendant macroHoldTimeout ;
 //   - deux positions : prend l'état demandé.
 func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
-	return h.do(ctx, func() error {
+	var app string // application à ouvrir une fois sorti de la boucle du mixeur
+	err := h.do(ctx, func() error {
 		position := h.config.macroPosition(id)
 		if position < 0 {
 			return invalid(fmt.Errorf("bouton macro inconnu : %d", id))
@@ -310,6 +313,9 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 			return h.runOnChannels(macro.Channels, "mute", float64(bit(on)))
 		case macroKindGain:
 			return h.runOnChannels(macro.Channels, "gain", macro.Gain)
+		case macroKindApp:
+			app = macro.App
+			return nil
 		}
 		switch macro.Mode {
 		case macroToggle:
@@ -324,6 +330,14 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 			return h.pressMacro(macro.Index, macroPulseTime)
 		}
 	})
+	if err != nil || app == "" {
+		return err
+	}
+	// Windows peut mettre un moment à lancer une application : le mixeur n'attend pas.
+	if err := h.launcher.Launch(app); err != nil {
+		return invalid(err)
+	}
+	return nil
 }
 
 // TestMacro envoie une impulsion à un bouton de MacroButtons, déclaré ou non : de quoi
@@ -695,7 +709,7 @@ func (h *Hub) decorate(state *State) {
 		switch macro.Kind {
 		case macroKindMute:
 			state.Macros[i].On = allMuted(*state, macro.Channels)
-		case macroKindScene, macroKindGain:
+		case macroKindScene, macroKindGain, macroKindApp:
 			state.Macros[i].On = false
 		}
 	}

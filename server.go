@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -58,6 +59,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/macros/order", s.protect(s.orderMacros))
 	mux.HandleFunc("POST /api/macros/test", s.protect(s.testMacro))
 	mux.HandleFunc("POST /api/macros/learn", s.protect(s.learnMacro))
+	mux.HandleFunc("GET /api/apps", s.protect(s.apps))
+	mux.HandleFunc("GET /api/apps/icon", s.protect(s.appIcon))
 	mux.HandleFunc("POST /api/scenes/save", s.protect(s.scene(s.hub.SaveScene)))
 	mux.HandleFunc("POST /api/scenes/apply", s.protect(s.scene(s.hub.ApplyScene)))
 	mux.HandleFunc("POST /api/scenes/delete", s.protect(s.scene(s.hub.DeleteScene)))
@@ -275,6 +278,30 @@ func (s *Server) orderMacros(w http.ResponseWriter, r *http.Request) {
 	if decode(w, r, &request) {
 		reply(w, s.hub.OrderMacros(r.Context(), request.Order))
 	}
+}
+
+// apps donne les applications du PC qu'un bouton peut ouvrir.
+func (s *Server) apps(w http.ResponseWriter, r *http.Request) {
+	apps, err := s.hub.launcher.Apps()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string][]App{"apps": slices.Concat([]App{}, apps)})
+}
+
+// appIcon sert l'icône d'une application, que la tablette garde une heure.
+func (s *Server) appIcon(w http.ResponseWriter, r *http.Request) {
+	icon, err := s.hub.launcher.Icon(r.URL.Query().Get("id"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	_, _ = w.Write(icon)
 }
 
 // learnMacro répond quand un bouton a été actionné dans MacroButtons, ou au bout du délai
