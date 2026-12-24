@@ -72,15 +72,19 @@ const (
 	macroHold   = "hold"   // enfoncé tant que le doigt reste posé
 )
 
-// SceneChannel est le réglage d'une voie mémorisé dans une scène.
+// SceneChannel est le réglage d'une voie mémorisé dans une scène. Sends et Returns
+// manquent dans les scènes d'avant les effets : les rappeler laisse alors les effets
+// comme ils sont.
 type SceneChannel struct {
-	Gain   float64 `json:"gain"`
-	Mute   bool    `json:"mute"`
-	Routes []bool  `json:"routes,omitempty"`
+	Gain    float64   `json:"gain"`
+	Mute    bool      `json:"mute"`
+	Routes  []bool    `json:"routes,omitempty"`
+	Sends   []float64 `json:"sends,omitempty"`
+	Returns []float64 `json:"returns,omitempty"`
 }
 
 // Scene est un état complet du mixeur, rappelable d'un appui. Le solo, réglage
-// passager, n'en fait pas partie.
+// passager, n'en fait pas partie, pas plus que l'interrupteur général d'un effet.
 type Scene struct {
 	Name   string         `json:"name"`
 	Strips []SceneChannel `json:"strips"`
@@ -380,10 +384,10 @@ func (c Config) sceneNames() []string {
 func sceneFromState(name string, state State) Scene {
 	scene := Scene{Name: name}
 	for _, strip := range state.Strips {
-		scene.Strips = append(scene.Strips, SceneChannel{Gain: strip.Gain, Mute: strip.Mute, Routes: slices.Clone(strip.Routes)})
+		scene.Strips = append(scene.Strips, SceneChannel{Gain: strip.Gain, Mute: strip.Mute, Routes: slices.Clone(strip.Routes), Sends: slices.Clone(strip.Sends)})
 	}
 	for _, bus := range state.Buses {
-		scene.Buses = append(scene.Buses, SceneChannel{Gain: bus.Gain, Mute: bus.Mute})
+		scene.Buses = append(scene.Buses, SceneChannel{Gain: bus.Gain, Mute: bus.Mute, Returns: slices.Clone(bus.Returns)})
 	}
 	return scene
 }
@@ -396,14 +400,24 @@ func (s Scene) script(layout Layout) string {
 		gain := min(GainMax, max(GainMin, channel.Gain))
 		fmt.Fprintf(&script, "%s[%d].Gain=%.1f;%s[%d].Mute=%d;", prefix, index, gain, prefix, index, bit(channel.Mute))
 	}
+	// Les niveaux d'effet suivent l'ordre des effets de l'édition en cours.
+	writeEffects := func(prefix string, index int, levels []float64, param func(EffectSpec) string) {
+		for j, level := range levels[:min(len(levels), len(layout.Effects))] {
+			fmt.Fprintf(&script, "%s[%d].%s=%.1f;", prefix, index, param(layout.Effects[j]), min(EffectLevelMax, max(0, level)))
+		}
+	}
 	for i, strip := range s.Strips[:min(len(s.Strips), len(layout.stripNames()))] {
 		write("Strip", i, strip)
 		for j, enabled := range strip.Routes[:min(len(strip.Routes), len(layout.Routes))] {
 			fmt.Fprintf(&script, "Strip[%d].%s=%d;", i, layout.Routes[j], bit(enabled))
 		}
+		if layout.sendsFrom(i) {
+			writeEffects("Strip", i, strip.Sends, sendParam)
+		}
 	}
 	for i, bus := range s.Buses[:min(len(s.Buses), len(layout.busNames()))] {
 		write("Bus", i, bus)
+		writeEffects("Bus", i, bus.Returns, returnParam)
 	}
 	return script.String()
 }

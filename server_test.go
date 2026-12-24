@@ -274,6 +274,8 @@ func TestScenesAreSavedRecalledAndDeleted(t *testing.T) {
 		`{"target":"strip","index":0,"param":"route","route":"A1","value":0}`,
 		`{"target":"strip","index":0,"param":"solo","value":1}`,
 		`{"target":"bus","index":1,"param":"gain","value":5}`,
+		`{"target":"strip","index":1,"param":"send","effect":"reverb","value":0}`,
+		`{"target":"bus","index":0,"param":"return","effect":"reverb","value":9}`,
 	}
 	for _, change := range changes {
 		if status := post(t, server, "/api/set", change); status != http.StatusNoContent {
@@ -288,6 +290,9 @@ func TestScenesAreSavedRecalledAndDeleted(t *testing.T) {
 	strip := restored.Strips[0]
 	if strip.Gain != initial.Strips[0].Gain || strip.Mute || !slices.Equal(strip.Routes, initial.Strips[0].Routes) {
 		t.Errorf("strip non restauré : %+v", strip)
+	}
+	if !slices.Equal(restored.Strips[1].Sends, initial.Strips[1].Sends) || !slices.Equal(restored.Buses[0].Returns, initial.Buses[0].Returns) {
+		t.Errorf("effets non restaurés : %v %v", restored.Strips[1].Sends, restored.Buses[0].Returns)
 	}
 	if !strip.Solo {
 		t.Error("le solo ne fait pas partie d'une scène : il ne doit pas être modifié")

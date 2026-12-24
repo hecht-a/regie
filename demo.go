@@ -17,7 +17,9 @@ import (
 
 var demoMacroInstruction = regexp.MustCompile(`^Command\.Button\[(\d+)\]\.State=([01])$`)
 
-var demoInstruction = regexp.MustCompile(`^(Strip|Bus)\[(\d+)\]\.(Gain|Mute|Solo|[AB]\d)=(-?\d+(?:\.\d+)?)$`)
+// Une instruction de réglage : le nom du paramètre, puis sa valeur. Seuls les paramètres
+// que la démo possède sont acceptés (voir Run).
+var demoInstruction = regexp.MustCompile(`^((?:Strip|Bus)\[\d+\]\.\w+|Fx\.\w+\.On)=(-?\d+(?:\.\d+)?)$`)
 
 // demoLauncher simule le menu Démarrer : il n'ouvre rien et retient ce qu'on lui demande.
 type demoLauncher struct {
@@ -94,6 +96,11 @@ func newDemoRemote() *demoRemote {
 			demo.values[prefix+"."+route] = 0
 		}
 		demo.values[prefix+".A1"] = 1 // tout part vers le casque
+		if layout.sendsFrom(i) {
+			for _, effect := range layout.Effects {
+				demo.values[prefix+"."+effect.Send] = 0
+			}
+		}
 	}
 	demo.values["Strip[4].Mute"] = 1
 	demo.values["Strip[0].B1"], demo.values["Strip[5].A2"], demo.values["Strip[7].B2"] = 1, 1, 1
@@ -101,7 +108,14 @@ func newDemoRemote() *demoRemote {
 		prefix := fmt.Sprintf("Bus[%d]", i)
 		demo.values[prefix+".Gain"], demo.values[prefix+".Mute"] = 0, 0
 		demo.labels[prefix+".Label"] = ""
+		for _, effect := range layout.Effects {
+			demo.values[prefix+"."+effect.Return] = 0
+		}
 	}
+	// Un peu de réverbération sur le micro et la guitare, reprise au casque et dans le stream.
+	demo.values["Fx.Reverb.On"], demo.values["Fx.Delay.On"] = 1, 0
+	demo.values["Strip[0].Reverb"], demo.values["Strip[1].Reverb"], demo.values["Strip[1].Delay"] = 4, 6, 3
+	demo.values["Bus[0].ReturnReverb"], demo.values["Bus[5].ReturnReverb"], demo.values["Bus[0].ReturnDelay"] = 5, 3.5, 4
 	demo.labels["Bus[0].Label"], demo.labels["Bus[1].Label"], demo.labels["Bus[5].Label"] = "Casque", "Enceintes", "Stream"
 	demo.values["Bus[1].Gain"] = -20
 	return demo
@@ -181,11 +195,11 @@ func (d *demoRemote) Run(script string) error {
 		if match == nil {
 			return fmt.Errorf("instruction refusée : %q", instruction)
 		}
-		param := fmt.Sprintf("%s[%s].%s", match[1], match[2], match[3])
+		param := match[1]
 		if _, known := d.values[param]; !known {
 			return fmt.Errorf("paramètre inconnu : %s", param)
 		}
-		value, err := strconv.ParseFloat(match[4], 32)
+		value, err := strconv.ParseFloat(match[2], 32)
 		if err != nil {
 			return err
 		}

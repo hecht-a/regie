@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -21,6 +22,12 @@ func TestCommandScript(t *testing.T) {
 		{"solo", Command{Target: "strip", Index: 2, Param: "solo", Value: 1}, "Strip[2].Solo=1;"},
 		{"envoi vers un bus", Command{Target: "strip", Index: 5, Param: "route", Route: "B2", Value: 1}, "Strip[5].B2=1;"},
 		{"retrait d'un bus", Command{Target: "strip", Index: 0, Param: "route", Route: "A1", Value: 0}, "Strip[0].A1=0;"},
+		{"envoi vers la réverbération", Command{Target: "strip", Index: 4, Param: "send", Effect: "reverb", Value: 4.26}, "Strip[4].Reverb=4.3;"},
+		{"envoi borné en haut", Command{Target: "strip", Index: 0, Param: "send", Effect: "fx2", Value: 40}, "Strip[0].Fx2=10.0;"},
+		{"envoi borné en bas", Command{Target: "strip", Index: 0, Param: "send", Effect: "delay", Value: -3}, "Strip[0].Delay=0.0;"},
+		{"retour sur une sortie virtuelle", Command{Target: "bus", Index: 7, Param: "return", Effect: "fx1", Value: 5}, "Bus[7].ReturnFx1=5.0;"},
+		{"effet interne allumé", Command{Target: "effect", Param: "on", Effect: "delay", Value: 1}, "Fx.Delay.On=1;"},
+		{"effet interne éteint", Command{Target: "effect", Param: "on", Effect: "reverb", Value: 0}, "Fx.Reverb.On=0;"},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -46,6 +53,17 @@ func TestCommandScriptRejectsInvalidCommands(t *testing.T) {
 		"routage d'un bus":        {Target: "bus", Param: "route", Route: "A1", Value: 1},
 		"bus de routage forgé":    {Target: "strip", Param: "route", Route: "Gain=12;Strip[1].Mute", Value: 1},
 		"bus d'une autre édition": {Target: "strip", Param: "route", Route: "A9", Value: 1},
+		"effet inconnu":           {Target: "strip", Param: "send", Effect: "chorus", Value: 5},
+		"effet forgé":             {Target: "strip", Param: "send", Effect: "Gain=12;Strip[1].Mute", Value: 5},
+		"envoi sans effet":        {Target: "strip", Param: "send", Value: 5},
+		"envoi d'une virtuelle":   {Target: "strip", Index: 5, Param: "send", Effect: "reverb", Value: 5},
+		"envoi d'une sortie":      {Target: "bus", Param: "send", Effect: "reverb", Value: 5},
+		"retour sur une entrée":   {Target: "strip", Param: "return", Effect: "reverb", Value: 5},
+		"retour trop loin":        {Target: "bus", Index: 8, Param: "return", Effect: "reverb", Value: 5},
+		"retour négatif":          {Target: "bus", Index: -1, Param: "return", Effect: "reverb", Value: 5},
+		"interrupteur d'un FX":    {Target: "effect", Param: "on", Effect: "fx1", Value: 1},
+		"gain d'un effet":         {Target: "effect", Param: "gain", Effect: "reverb", Value: 1},
+		"niveau non défini":       {Target: "strip", Param: "send", Effect: "reverb", Value: math.NaN()},
 	}
 	for name, command := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -85,6 +103,92 @@ func TestReadStateDescribesEveryChannel(t *testing.T) {
 	}
 	if state.Buses[0].Routes != nil {
 		t.Errorf("un bus n'a pas de routage : %v", state.Buses[0].Routes)
+	}
+}
+
+func TestEffectsExistOnlyInPotato(t *testing.T) {
+	for _, kind := range []Kind{KindStandard, KindBanana} {
+		command := Command{Target: "strip", Param: "send", Effect: "reverb", Value: 5}
+		if script, err := command.script(layouts[kind]); err == nil {
+			t.Errorf("%s : envoi accepté à tort : %q", layouts[kind].Name, script)
+		}
+	}
+}
+
+func TestReadStateDescribesEffects(t *testing.T) {
+	state, err := readState(newDemoRemote(), layouts[KindPotato])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Effect{{Key: "reverb", On: true, Switchable: true}, {Key: "delay", Switchable: true}, {Key: "fx1"}, {Key: "fx2"}}
+	if !slices.Equal(state.Effects, want) {
+		t.Errorf("effets inattendus : %+v", state.Effects)
+	}
+	// Guitare : 6 vers la réverbération, 3 vers le délai, dans l'ordre des effets.
+	if !slices.Equal(state.Strips[1].Sends, []float64{6, 3, 0, 0}) {
+		t.Errorf("envois de la guitare : %v", state.Strips[1].Sends)
+	}
+	if state.Strips[5].Sends != nil {
+		t.Errorf("une entrée virtuelle n'a pas d'envoi : %v", state.Strips[5].Sends)
+	}
+	if !slices.Equal(state.Buses[5].Returns, []float64{3.5, 0, 0, 0}) || state.Buses[0].Sends != nil {
+		t.Errorf("retours du stream : %v ; envois d'une sortie : %v", state.Buses[5].Returns, state.Buses[0].Sends)
+	}
+}
+
+func TestReadStateWithoutEffects(t *testing.T) {
+	state, err := readState(newDemoRemote(), layouts[KindBanana])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Effects == nil || len(state.Effects) != 0 || state.Strips[0].Sends != nil || state.Buses[0].Returns != nil {
+		t.Errorf("Banana n'a pas d'effet : %v %v %v", state.Effects, state.Strips[0].Sends, state.Buses[0].Returns)
+	}
+}
+
+// Un Voicemeeter qui ne connaît pas un paramètre d'effet garde le reste de la console.
+func TestUnreadableEffectsAreLeftAside(t *testing.T) {
+	remote := newDemoRemote()
+	delete(remote.values, "Bus[0].ReturnFx1")
+	delete(remote.values, "Fx.Delay.On")
+	layout, dropped := layouts[KindPotato].readable(remote)
+	if !slices.Equal(dropped, []string{"delay", "fx1"}) {
+		t.Fatalf("effets écartés : %v", dropped)
+	}
+	state, err := readState(remote, layout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Effects) != 2 || state.Effects[1].Key != "fx2" || len(state.Strips[0].Sends) != 2 {
+		t.Errorf("effets restants : %+v ; envois : %v", state.Effects, state.Strips[0].Sends)
+	}
+	if len(layouts[KindPotato].Effects) != 4 {
+		t.Errorf("la description de Potato ne doit pas être modifiée : %v", layouts[KindPotato].Effects)
+	}
+}
+
+func TestSceneKeepsEffectLevels(t *testing.T) {
+	layout := layouts[KindPotato]
+	state, err := readState(newDemoRemote(), layout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := sceneFromState("Concert", state).script(layout)
+	for _, instruction := range []string{"Strip[1].Reverb=6.0;", "Strip[1].Delay=3.0;", "Strip[4].Fx2=0.0;", "Bus[5].ReturnReverb=3.5;", "Bus[7].ReturnFx2=0.0;"} {
+		if !strings.Contains(script, instruction) {
+			t.Errorf("la scène oublie %q", instruction)
+		}
+	}
+	if strings.Contains(script, "Strip[5].Reverb") || strings.Contains(script, "Fx.Reverb.On") {
+		t.Errorf("la scène règle ce qu'elle ne doit pas : %s", script)
+	}
+	// Une scène d'avant les effets, ou rappelée sur une édition sans effet, n'y touche pas.
+	old := Scene{Name: "Avant", Strips: []SceneChannel{{Gain: -3}}, Buses: []SceneChannel{{Gain: 0}}}
+	if script := old.script(layout); strings.Contains(script, "Reverb") {
+		t.Errorf("une ancienne scène ne règle pas les effets : %s", script)
+	}
+	if script := sceneFromState("Concert", state).script(layouts[KindBanana]); strings.Contains(script, "Reverb") {
+		t.Errorf("Banana n'a pas d'effet à régler : %s", script)
 	}
 }
 
