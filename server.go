@@ -46,6 +46,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/info", s.protect(s.info))
 	mux.HandleFunc("POST /api/set", s.protect(s.set))
 	mux.HandleFunc("POST /api/visibility", s.protect(s.visibility))
+	mux.HandleFunc("POST /api/order", s.protect(s.order))
+	mux.HandleFunc("POST /api/color", s.protect(s.color))
 	mux.HandleFunc("POST /api/engine/restart", s.protect(s.restartEngine))
 	mux.HandleFunc("GET /api/update", s.protect(s.updateStatus))
 	mux.HandleFunc("POST /api/update/apply", s.protect(s.applyUpdate))
@@ -200,6 +202,27 @@ func (s *Server) restartEngine(w http.ResponseWriter, r *http.Request) {
 	var none struct{}
 	if decode(w, r, &none) {
 		reply(w, s.hub.RestartEngine(r.Context()))
+	}
+}
+
+func (s *Server) order(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Target string `json:"target"`
+		Order  []int  `json:"order"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.SetOrder(r.Context(), request.Target, request.Order))
+	}
+}
+
+func (s *Server) color(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Target string `json:"target"`
+		Index  int    `json:"index"`
+		Color  string `json:"color"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.SetColor(r.Context(), request.Target, request.Index, request.Color))
 	}
 }
 

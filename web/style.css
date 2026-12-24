@@ -90,12 +90,12 @@ button { color: inherit; font: inherit; }
 
 .top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
   grid-template-areas:
-    "title status lock settings"
-    "tabs tabs tabs tabs"
-    "scenes scenes scenes scenes"
-    "alert alert alert alert";
+    "title status patch lock settings"
+    "tabs tabs tabs tabs tabs"
+    "scenes scenes scenes scenes scenes"
+    "alert alert alert alert alert";
   align-items: center;
   gap: 10px 12px;
   padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 14px) 10px calc(env(safe-area-inset-left) + 14px);
@@ -105,6 +105,9 @@ h1 { grid-area: title; margin: 0; overflow: hidden; font-size: 18px; font-weight
 
 #settings-open { grid-area: settings; }
 #lock { grid-area: lock; }
+#patch-toggle { grid-area: patch; }
+#patch-toggle[aria-pressed="true"] { background: var(--accent); color: #fff; }
+#patch-toggle[aria-pressed="true"] svg { fill: var(--accent); }
 
 .icon-button {
   position: relative;
@@ -271,7 +274,7 @@ main {
   text-transform: uppercase;
 }
 
-.channels { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.channels { position: relative; display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 
 .channel {
   display: grid;
@@ -281,7 +284,8 @@ main {
     "fader solo mute";
   align-items: center;
   gap: 4px 8px;
-  padding: 8px 10px 10px;
+  padding: 8px 10px 10px 6px;
+  border-left: 4px solid var(--channel, transparent);   /* liseré à la couleur de la voie */
   border-radius: var(--radius);
   background: var(--strip);
 }
@@ -565,7 +569,7 @@ main {
     --meter-zone: 14px;   /* largeur réservée au VU-mètre, à gauche du fader */
   }
 
-  .top { grid-template-columns: auto minmax(0, 1fr) auto auto auto auto; grid-template-areas: "title scenes alert status lock settings"; padding-bottom: 8px; }
+  .top { grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto; grid-template-areas: "title scenes alert status patch lock settings"; padding-bottom: 8px; }
   .solo-alert { min-height: 36px; }
   .status { width: auto; overflow: visible; }
   .scenes { padding-left: 12px; }
@@ -648,7 +652,10 @@ main {
     grid-template-areas: "head" "fader" "gain" "solo" "mute";
     align-items: stretch;
     gap: var(--row-gap);
-    padding: var(--strip-pad) 4px;
+    /* Le liseré de couleur passe en haut ; il est pris sur la marge pour ne pas décaler les faders. */
+    padding: calc(var(--strip-pad) - 4px) 4px var(--strip-pad);
+    border-top: 4px solid var(--channel, transparent);
+    border-left: 0;
     border-radius: 12px;
   }
 
@@ -768,3 +775,171 @@ main {
 @media (prefers-reduced-motion: reduce) {
   .fader-meter-level, .fader-meter-peak { transition: none; }
 }
+
+/* ───────────── Couleurs des voies ───────────── */
+
+[data-color="red"] { --channel-rgb: 229 72 77; }
+[data-color="orange"] { --channel-rgb: 245 133 36; }
+[data-color="yellow"] { --channel-rgb: 222 178 30; }
+[data-color="green"] { --channel-rgb: 54 179 104; }
+[data-color="teal"] { --channel-rgb: 32 178 170; }
+[data-color="blue"] { --channel-rgb: 76 154 255; }
+[data-color="purple"] { --channel-rgb: 151 117 250; }
+[data-color="pink"] { --channel-rgb: 236 104 170; }
+[data-color] { --channel: rgb(var(--channel-rgb)); }
+
+[data-color] .fader-fill { background: rgb(var(--channel-rgb) / 0.62); }
+
+.swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.swatch {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  /* « aucune couleur » : pastille barrée */
+  background: linear-gradient(135deg, transparent 46%, var(--muted) 46% 54%, transparent 54%), var(--control);
+}
+.swatch[data-color] { border-color: transparent; background: var(--channel); }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--text); }
+
+/* ───────────── Valeur en grand pendant un réglage ───────────── */
+
+.channel[data-dragging="true"] .channel-gain { font-size: 20px; }
+.channel[data-dragging="true"][data-fine="true"] .channel-gain::before {
+  content: "fin ";
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+@media (min-width: 720px) {
+  /* En console, la main cache le bas de la tranche : la valeur prend la place du nom. */
+  .channel-head { position: relative; }
+  .channel[data-dragging="true"] .channel-head > * { visibility: hidden; }
+  .channel[data-dragging="true"] .channel-head::after {
+    content: attr(data-gain);
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--accent);
+    font-size: 19px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 750;
+    white-space: nowrap;
+  }
+  .channel[data-dragging="true"][data-fine="true"] .channel-head::before {
+    content: "fin";
+    position: absolute;
+    inset: auto 0 2px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-align: center;
+    text-transform: uppercase;
+  }
+  .channel[data-dragging="true"] .channel-gain { font-size: 13px; }
+  .channel[data-dragging="true"][data-fine="true"] .channel-gain::before { content: none; }
+}
+
+/* ───────────── Réorganisation des voies ───────────── */
+
+body[data-reorder="true"] .channel {
+  outline: 1px dashed var(--tick-strong);
+  outline-offset: -1px;
+  touch-action: none;
+  cursor: grab;
+}
+body[data-reorder="true"] .channel > * { opacity: 0.8; pointer-events: none; }
+.channel[data-moving="true"] {
+  z-index: 3;
+  outline-color: var(--accent);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.5);
+  cursor: grabbing;
+}
+
+.reorder-bar {
+  position: fixed;
+  z-index: 4;
+  bottom: calc(env(safe-area-inset-bottom) + 16px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 14px;
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.reorder-bar button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* ───────────── Routage par liens ───────────── */
+
+main.is-patch > :not(#patch) { display: none !important; }
+body[data-view="patch"] .tabs { display: none; }
+
+.patch { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; }
+.patch-hint { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+
+.patch-board {
+  position: relative;
+  display: grid;
+  /* Sur un écran étroit, la place va d'abord aux liens : les pastilles restent compactes. */
+  grid-template-columns: minmax(104px, 1fr) minmax(60px, 2fr) minmax(104px, 1fr);
+  align-items: start;
+  padding-bottom: 8px;
+}
+.patch-column { width: min(100%, 260px); }
+.patch-column:last-of-type { grid-column: 3; justify-self: end; }
+.patch-column .group-caption { height: auto; margin: 0 0 6px 2px; line-height: 1.3; }
+.patch-column:last-of-type .group-caption { text-align: right; }
+.patch-column ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.patch-pad {
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 12px;
+  border: 0;
+  border-left: 5px solid var(--channel, var(--tick-strong));
+  border-radius: 12px;
+  background: var(--strip);
+  text-align: left;
+  touch-action: none;
+  cursor: crosshair;
+}
+.patch-column:last-of-type .patch-pad {
+  border-right: 5px solid var(--channel, var(--tick-strong));
+  border-left: 0;
+  text-align: right;
+}
+.patch-pad-title { overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.patch-pad small { color: var(--muted); font-size: 11.5px; }
+.patch-pad small:empty { display: none; }
+.patch-pad[data-muted="true"] .patch-pad-title { color: var(--muted); }
+.patch-pad[data-focus="true"], .patch-pad[data-source="true"] { outline: 2px solid var(--accent); }
+.patch-pad[data-target="true"] { outline: 3px solid var(--accent); background: var(--control); }
+
+.patch-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.patch-link-line { fill: none; stroke: var(--channel, var(--accent)); stroke-linecap: round; stroke-width: 3; }
+.patch-link[data-muted="true"] .patch-link-line { stroke: var(--tick-strong); stroke-dasharray: 6 6; }
+.patch-link[data-dim="true"] { opacity: 0.18; }
+/* Tracé invisible et large : la zone où un doigt attrape le lien. */
+.patch-link-hit { fill: none; stroke: transparent; stroke-width: 22; pointer-events: stroke; cursor: pointer; }
+.patch-draft { fill: none; stroke: var(--accent); stroke-dasharray: 4 6; stroke-linecap: round; stroke-width: 3; }

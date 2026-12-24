@@ -44,12 +44,71 @@ type Macro struct {
 	Toggle bool   `json:"toggle"` // true : bouton à deux positions ; false : impulsion
 }
 
+// channelColors est la palette proposée pour repérer une voie.
+var channelColors = []string{"red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"}
+
 // Config regroupe les réglages propres à la télécommande, partagés par tous les appareils.
 type Config struct {
-	HiddenStrips []int   `json:"hiddenStrips"`
-	HiddenBuses  []int   `json:"hiddenBuses"`
-	Scenes       []Scene `json:"scenes"`
-	Macros       []Macro `json:"macros"`
+	HiddenStrips []int          `json:"hiddenStrips"`
+	HiddenBuses  []int          `json:"hiddenBuses"`
+	StripOrder   []int          `json:"stripOrder"` // ordre d'affichage ; vide : ordre de Voicemeeter
+	BusOrder     []int          `json:"busOrder"`
+	StripColors  map[int]string `json:"stripColors"`
+	BusColors    map[int]string `json:"busColors"`
+	Scenes       []Scene        `json:"scenes"`
+	Macros       []Macro        `json:"macros"`
+}
+
+// normalizeOrder valide un ordre d'affichage : des index de voies, sans doublon.
+func normalizeOrder(order []int) ([]int, error) {
+	seen := map[int]bool{}
+	for _, index := range order {
+		if index < 0 || index >= maxChannels {
+			return nil, fmt.Errorf("index de voie hors limites : %d", index)
+		}
+		if seen[index] {
+			return nil, fmt.Errorf("voie citée deux fois : %d", index)
+		}
+		seen[index] = true
+	}
+	return slices.Clone(order), nil
+}
+
+// completeOrder donne l'ordre d'affichage de `count` voies : celles de l'ordre enregistré
+// d'abord, puis les voies qu'il ne cite pas (nouvelle édition de Voicemeeter, par exemple).
+func completeOrder(order []int, count int) []int {
+	complete := make([]int, 0, count)
+	for _, index := range order {
+		if index < count && !slices.Contains(complete, index) {
+			complete = append(complete, index)
+		}
+	}
+	for index := range count {
+		if !slices.Contains(complete, index) {
+			complete = append(complete, index)
+		}
+	}
+	return complete
+}
+
+// withColor renvoie les couleurs avec celle d'une voie changée ("" : aucune couleur).
+func withColor(colors map[int]string, index int, color string) (map[int]string, error) {
+	if index < 0 || index >= maxChannels {
+		return nil, fmt.Errorf("index de voie hors limites : %d", index)
+	}
+	if color != "" && !slices.Contains(channelColors, color) {
+		return nil, fmt.Errorf("couleur inconnue : %q", color)
+	}
+	updated := map[int]string{}
+	for key, value := range colors {
+		updated[key] = value
+	}
+	if color == "" {
+		delete(updated, index)
+	} else {
+		updated[index] = color
+	}
+	return updated, nil
 }
 
 // ConfigStore enregistre la configuration dans un fichier. Sans chemin (mode démo,

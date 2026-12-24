@@ -102,6 +102,99 @@ check("le réglage fin ajoute un demi-dB par appui", (await texts("#sheet-gain")
 await tap("#sheet-close");
 check("l'envoi vers B2 apparaît sous le nom de la voie", (await texts("#strips .channel-routes"))[0] === "A1B1B2", await texts("#strips .channel-routes"));
 
+section("Confort des faders");
+const toNumber = text => Number(text.replace("−", "-").replace("+", "").replace(",", "."));
+const comfort = await box("#strips .fader", 3);           // IN 4, à 0 dB
+await page.drag(comfort.x, comfort.y, comfort.x, comfort.y - 9, 9);     // 3 px utiles : +0,6 dB brut
+check("près de 0 dB, l'aimant retient le fader", (await gains())[3] === "0,0", await gains());
+await page.drag(comfort.x, comfort.y, comfort.x, comfort.y - 16, 16);   // 10 px utiles : +1,9 dB
+const afterMagnet = toNumber((await gains())[3]);
+check("au-delà, le fader repart", afterMagnet > 1.2 && afterMagnet < 2.6, afterMagnet);
+
+// Réglage fin : le doigt monte franchement de 30 px (le navigateur reconnaît alors un
+// réglage, pas un défilement), s'écarte de 90 px sur le côté, puis monte encore de 50 px.
+const fineStart = await box("#strips .fader", 3);
+await page.touch("touchStart", fineStart.x, fineStart.y);
+for (let d = 2; d <= 30; d += 2) { await page.touch("touchMove", fineStart.x, fineStart.y - d); await sleep(8); }
+for (let d = 10; d <= 90; d += 10) { await page.touch("touchMove", fineStart.x + d, fineStart.y - 30); await sleep(8); }
+await sleep(150);
+const beforeFine = toNumber((await gains())[3]);
+for (let d = 2; d <= 50; d += 2) { await page.touch("touchMove", fineStart.x + 90, fineStart.y - 30 - d); await sleep(8); }
+const during = await evaluate(`(() => {
+  const channel = document.querySelectorAll("#strips .channel")[3];
+  return { fine: channel.dataset.fine, shown: getComputedStyle(channel.querySelector(".channel-head"), "::after").content, gain: channel.querySelector(".channel-head").dataset.gain };
+})()`);
+await page.touch("touchEnd");
+await sleep(400);
+const fineDelta = toNumber((await gains())[3]) - beforeFine;
+const coarseDelta = 50 / (fineStart.height - CAP) * GAIN_RANGE;
+check("doigt écarté, le fader va cinq fois moins vite", Math.abs(fineDelta - coarseDelta / 5) < 0.4, { fineDelta, coarseDelta });
+check("le mode fin est signalé pendant le geste", during.fine === "true", during);
+check("la valeur s'affiche en grand à la place du nom", during.shown === `"${during.gain}"`, during);
+
+section("Couleurs");
+await tap("#strips .channel-head");
+await tap("#sheet-swatches .swatch", 1);                  // rouge
+await sleep(400);
+const colored = await evaluate(`(() => {
+  const channel = document.querySelector("#strips .channel");
+  return { color: channel.dataset.color, fill: getComputedStyle(channel.querySelector(".fader-fill")).backgroundColor, pressed: document.querySelectorAll("#sheet-swatches .swatch")[1].getAttribute("aria-pressed") };
+})()`);
+check("la voie prend la couleur choisie", colored.color === "red" && colored.fill.includes("229, 72, 77") && colored.pressed === "true", colored);
+await tap("#sheet-close");
+
+section("Routage par liens");
+const linkCount = () => count("#patch-lines .patch-link");
+const sends = await count("#strips .channel-routes span:not(.is-none)");
+await tap("#patch-toggle");
+await sleep(400);
+check("la vue de routage remplace la console", await visible("#patch") && !(await visible("#mixer")));
+check("un lien par envoi", await linkCount() === sends, { links: await linkCount(), sends });
+const source = await box("#patch-inputs .patch-pad", 1);   // Guitare
+const destination = await box("#patch-outputs .patch-pad", 7);   // B3
+await page.drag(source.x, source.y, destination.x, destination.y, 20);
+check("tirer d'une entrée vers une sortie crée le lien", await linkCount() === sends + 1, await linkCount());
+await page.drag(source.x, source.y, destination.x, destination.y, 20);
+check("retirer le même lien ne le double pas", await linkCount() === sends + 1, await linkCount());
+await tap("#patch-inputs .patch-pad", 1);
+check("un appui sur une pastille met ses liens en avant",
+  await count('#patch-lines .patch-link[data-dim="true"]') === sends + 1 - 2 && await count('#patch-lines .patch-link[data-dim="false"]') === 2);
+await tap("#patch-inputs .patch-pad", 1);
+// On touche le milieu du lien Guitare → B3 pour le retirer.
+const middle = await evaluate(`(() => {
+  const board = document.getElementById("patch-board").getBoundingClientRect();
+  const target = document.querySelectorAll("#patch-outputs .patch-pad")[7].getBoundingClientRect();
+  const hit = [...document.querySelectorAll("#patch-lines .patch-link-hit")].find(path => {
+    const end = path.getPointAtLength(path.getTotalLength());
+    const start = path.getPointAtLength(0);
+    return Math.abs(end.y + board.top - (target.top + target.height / 2)) < 2 && Math.abs(start.y + board.top - ${source.y}) < 2;
+  });
+  const point = hit.getPointAtLength(hit.getTotalLength() / 2);
+  return { x: point.x + board.left, y: point.y + board.top };
+})()`);
+await page.touch("touchStart", middle.x, middle.y);
+await page.touch("touchEnd");
+await sleep(500);
+check("toucher un lien le retire", await linkCount() === sends, await linkCount());
+await tap("#patch-toggle");
+check("on revient à la console", await visible("#mixer") && !(await visible("#patch")));
+
+section("Réorganisation des voies");
+await tap("#settings-open");
+await tap("#reorder-start");
+check("le mode réorganisation s'ouvre", await visible("#reorder-bar") && !(await evaluate(`document.getElementById("settings").open`)));
+const moved = await box("#strips .channel", 0);
+await page.drag(moved.x, moved.y, moved.x + moved.width * 2.4, moved.y, 24);
+const reordered = (await texts("#strips .channel-title")).slice(0, 3);
+check("glisser une voie la déplace", reordered.join(" ") === "Guitare IN 3 Micro", reordered);
+await tap("#reorder-done");
+await page.reload();
+await hidePairing();
+check("l'ordre est retenu", (await texts("#strips .channel-title")).slice(0, 3).join(" ") === "Guitare IN 3 Micro");
+await api("/api/order", { target: "strip", order: [] });
+await sleep(500);
+check("l'ordre de Voicemeeter revient à la demande", (await texts("#strips .channel-title"))[0] === "Micro");
+
 section("Réglages : voies affichées et scènes");
 await tap("#settings-open");
 check("la version est affichée", /^Version /.test((await texts("#update-status"))[0] ?? ""), await texts("#update-status"));

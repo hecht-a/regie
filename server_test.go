@@ -503,3 +503,67 @@ func TestPairingUsesTheLocalNameUnlessIPLinksAreRequested(t *testing.T) {
 		}
 	}
 }
+
+func TestOrderAndColorsAreAppliedPersistedAndValidated(t *testing.T) {
+	store := ConfigStore{path: filepath.Join(t.TempDir(), "config.json")}
+	server := startServerWithStore(t, store)
+	stream := openStream(t, server)
+	initial := waitForState(t, stream, func(State) bool { return true })
+	if !slices.Equal(initial.StripOrder, []int{0, 1, 2, 3, 4, 5, 6, 7}) || initial.Strips[0].Color != "" {
+		t.Fatalf("état initial : ordre %v, couleur %q", initial.StripOrder, initial.Strips[0].Color)
+	}
+
+	// Un ordre partiel suffit : les voies non citées suivent, dans l'ordre de Voicemeeter.
+	if status := post(t, server, "/api/order", `{"target":"strip","order":[5,0]}`); status != http.StatusNoContent {
+		t.Fatalf("ordre : statut %d", status)
+	}
+	post(t, server, "/api/order", `{"target":"bus","order":[7,6,5,4,3,2,1,0]}`)
+	post(t, server, "/api/color", `{"target":"strip","index":5,"color":"teal"}`)
+	post(t, server, "/api/color", `{"target":"bus","index":0,"color":"red"}`)
+	state := waitForState(t, stream, func(state State) bool { return state.Buses[0].Color == "red" })
+	if !slices.Equal(state.StripOrder, []int{5, 0, 1, 2, 3, 4, 6, 7}) || !slices.Equal(state.BusOrder, []int{7, 6, 5, 4, 3, 2, 1, 0}) {
+		t.Errorf("ordres inattendus : %v et %v", state.StripOrder, state.BusOrder)
+	}
+	if state.Strips[5].Color != "teal" || state.Strips[0].Color != "" {
+		t.Errorf("couleurs inattendues : %q et %q", state.Strips[5].Color, state.Strips[0].Color)
+	}
+
+	post(t, server, "/api/color", `{"target":"strip","index":5,"color":""}`)
+	waitForState(t, stream, func(state State) bool { return state.Strips[5].Color == "" })
+
+	saved, err := store.Load()
+	if err != nil || !slices.Equal(saved.StripOrder, []int{5, 0}) || saved.BusColors[0] != "red" || len(saved.StripColors) != 0 {
+		t.Errorf("configuration enregistrée : %+v, %v", saved, err)
+	}
+
+	refused := map[string]string{
+		`{"target":"strip","order":[0,0]}`:               "/api/order", // doublon
+		`{"target":"strip","order":[8]}`:                 "/api/order", // hors limites
+		`{"target":"macro","order":[0]}`:                 "/api/order",
+		`{"target":"strip","index":0,"color":"#ff0000"}`: "/api/color", // hors palette
+		`{"target":"strip","index":9,"color":"red"}`:     "/api/color",
+		`{"target":"ailleurs","index":0,"color":"red"}`:  "/api/color",
+	}
+	for body, path := range refused {
+		if status := post(t, server, path, body); status != http.StatusBadRequest {
+			t.Errorf("%s %s : statut %d ; attendu 400", path, body, status)
+		}
+	}
+}
+
+func TestCompleteOrderIgnoresUnknownChannels(t *testing.T) {
+	cases := []struct {
+		order []int
+		count int
+		want  []int
+	}{
+		{nil, 3, []int{0, 1, 2}},
+		{[]int{2, 0}, 3, []int{2, 0, 1}},
+		{[]int{7, 1, 5}, 3, []int{1, 0, 2}}, // ordre enregistré avec une édition plus grande
+	}
+	for _, test := range cases {
+		if got := completeOrder(test.order, test.count); !slices.Equal(got, test.want) {
+			t.Errorf("completeOrder(%v, %d) = %v ; attendu %v", test.order, test.count, got, test.want)
+		}
+	}
+}

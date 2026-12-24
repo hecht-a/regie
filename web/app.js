@@ -12,6 +12,15 @@ const SEND_INTERVAL_MS = 50;      // au plus 20 envois de gain par seconde et pa
 const LOCK_MS = 300;              // après un réglage, la voie ignore le serveur ce temps-là
 const ENGAGE_DISTANCE_PX = 6;     // évite de bouger un fader en faisant défiler la page
 const DOUBLE_TAP_MS = 350;        // double appui sur un fader : retour à 0 dB
+const SNAP_DB = 0.7;              // aimant : à moins de 0,7 dB de zéro, le fader se cale sur 0 dB
+const FINE_OFFSET_PX = 70;        // doigt écarté d'autant sur le côté : réglage fin
+const FINE_FACTOR = 0.2;          // le fader va alors cinq fois moins vite
+const REORDER_EDGE_PX = 48;       // près d'un bord, la zone des voies défile pendant un déplacement
+const REORDER_SCROLL_PX = 14;
+const PATCH_DRAG_PX = 6;          // en dessous, un appui sur une pastille n'est pas un glissé
+const BANK_CAPTIONS = { strips: "Entrées", buses: "Sorties" };
+const COLORS = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
+const COLOR_NAMES = { red: "Rouge", orange: "Orange", yellow: "Jaune", green: "Vert", teal: "Turquoise", blue: "Bleu", purple: "Violet", pink: "Rose" };
 const ARMED_MS = 3000;            // délai pour confirmer une action à deux appuis
 const STALE_AFTER_MS = 2000;      // sans nouvelle du serveur, l'affichage est tenu pour périmé
 const WATCHDOG_MS = 1000;
@@ -221,7 +230,11 @@ function attachFader(row, bank, index) {
 
   fader.addEventListener("pointerdown", event => {
     if (event.button !== 0) return;
-    drag = { x: event.clientX, y: event.clientY, gain: view[bank][index].gain, engaged: false, vertical: consoleLayout.matches };
+    // x, y : dernier point traité ; originX, originY : axe du fader, pour mesurer l'écart du doigt.
+    drag = {
+      x: event.clientX, y: event.clientY, originX: event.clientX, originY: event.clientY,
+      raw: view[bank][index].gain, engaged: false, vertical: consoleLayout.matches,
+    };
     fader.setPointerCapture(event.pointerId);
   });
 
@@ -238,14 +251,22 @@ function attachFader(row, bank, index) {
       fader.dataset.dragging = root.dataset.dragging = "true";
       return;
     }
-    setGain(bank, index, drag.gain + along / drag.travel * GAIN_RANGE);
+    // Doigt écarté sur le côté : réglage fin, sans aimant. Sinon le fader se cale sur
+    // 0 dB quand il passe tout près.
+    const across = Math.abs(drag.vertical ? event.clientX - drag.originX : event.clientY - drag.originY);
+    const fine = across > FINE_OFFSET_PX;
+    drag.raw = clamp(drag.raw + along / drag.travel * GAIN_RANGE * (fine ? FINE_FACTOR : 1), GAIN_MIN, GAIN_MAX);
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    root.dataset.fine = fine;
+    setGain(bank, index, !fine && Math.abs(drag.raw) < SNAP_DB ? 0 : drag.raw);
   });
 
   const endDrag = event => {
     if (!drag) return;
     const { engaged } = drag;
     drag = null;
-    fader.dataset.dragging = root.dataset.dragging = "false";
+    fader.dataset.dragging = root.dataset.dragging = root.dataset.fine = "false";
     if (engaged) {
       flushGain(bank, index);
       release(bank, index);
@@ -293,6 +314,7 @@ function createRow(bank, index) {
   } else {
     row.solo.addEventListener("click", () => toggle(bank, index, "solo"));
   }
+  root.dataset.index = index;
   row.fader.setAttribute("aria-orientation", consoleLayout.matches ? "vertical" : "horizontal");
   row.head.addEventListener("click", () => openSheet(bank, index));
   row.mute.addEventListener("click", () => toggle(bank, index, "mute"));
@@ -333,6 +355,8 @@ function renderChannel(bank, index) {
   row.fader.setAttribute("aria-valuetext", formatGain(channel.gain));
   row.fader.style.setProperty("--position", toFraction(channel.gain));
   row.gain.textContent = formatNumber(channel.gain);
+  row.head.dataset.gain = formatNumber(channel.gain);   // affiché en grand pendant un glissé
+  setColor(row.root, channel.color);
   row.root.dataset.muted = channel.mute;
   row.mute.setAttribute("aria-pressed", channel.mute);
   row.mute.setAttribute("aria-label", `Couper ${name}`);
@@ -342,6 +366,13 @@ function renderChannel(bank, index) {
     renderRoutes(row, channel);
   }
   if (sheet.bank === bank && sheet.index === index) renderSheet();
+  schedulePatch();
+}
+
+// Pose (ou retire) la couleur d'une voie sur un élément : les styles lisent data-color.
+function setColor(element, color) {
+  if (color) element.dataset.color = color;
+  else delete element.dataset.color;
 }
 
 // ───────────── Alerte de solo ─────────────
@@ -384,30 +415,24 @@ function showLevel(row, tenths) {
 
 // ───────────── Banques de voies ─────────────
 
+// Les voies visibles d'une banque, dans l'ordre d'affichage choisi.
+const orderOf = bank => (bank === "strips" ? server.stripOrder : server.busOrder);
+const visibleOrder = bank => orderOf(bank).filter(index => !server[bank][index].hidden);
+
 function buildBank(bank, channels) {
   rows[bank] = channels.map((channel, index) => channel.hidden ? null : createRow(bank, index));
-  const sections = [];
-  let current = null;
-  channels.forEach((channel, index) => {
-    if (channel.hidden) return;
-    if (!current || current.group !== channel.group) {
-      const element = templates.group.content.firstElementChild.cloneNode(true);
-      element.querySelector(".group-caption").textContent = GROUP_CAPTIONS[channel.group] ?? "";
-      current = { group: channel.group, element, list: element.querySelector(".channels"), count: 0 };
-      sections.push(current);
-    }
-    current.list.append(rows[bank][index].root);
-    current.count += 1;
-  });
-  for (const section of sections) section.element.style.setProperty("--count", section.count);
-  banks[bank].replaceChildren(...sections.map(section => section.element));
-  banks[bank].style.setProperty("--count", rows[bank].filter(Boolean).length);
-  banks[bank].classList.toggle("is-empty", sections.length === 0);
+  const shown = visibleOrder(bank);
+  const section = templates.group.content.firstElementChild.cloneNode(true);
+  section.querySelector(".group-caption").textContent = BANK_CAPTIONS[bank];
+  section.querySelector(".channels").append(...shown.map(index => rows[bank][index].root));
+  banks[bank].replaceChildren(section);
+  banks[bank].style.setProperty("--count", shown.length);
+  banks[bank].classList.toggle("is-empty", shown.length === 0);
   if (sheet.bank === bank && !rows[bank][sheet.index]) sheet.element.close();
 }
 
 function applyBank(bank, channels) {
-  const layout = channels.map(channel => channel.group + (channel.hidden ? "!" : "")).join(",");
+  const layout = `${orderOf(bank).join(",")}|${channels.map(channel => channel.hidden ? "0" : "1").join("")}`;
   if (layout !== layouts[bank]) {
     layouts[bank] = layout;
     view[bank] = clone(channels);
@@ -435,6 +460,7 @@ function applyState(state) {
   renderScenes(state.scenes);
   renderMacros(state.macros);
   renderSoloAlert();
+  schedulePatch();
   if (settings.element.open) renderSettings();
 }
 
@@ -454,6 +480,7 @@ const sheet = {
   solo: document.getElementById("sheet-solo"),
   routing: document.getElementById("sheet-routing"),
   routes: document.getElementById("sheet-routes"),
+  swatches: document.getElementById("sheet-swatches"),
   bank: null,
   index: null,
 };
@@ -465,6 +492,7 @@ function renderSheet() {
   sheet.title.textContent = displayName(channel);
   sheet.name.textContent = channel.label ? channel.name : "";
   sheet.gain.textContent = formatGain(channel.gain);
+  for (const swatch of sheet.swatches.children) swatch.setAttribute("aria-pressed", (swatch.dataset.color ?? "") === (channel.color ?? ""));
   sheet.mute.setAttribute("aria-pressed", channel.mute);
   sheet.solo.hidden = !isStrip;
   sheet.routing.hidden = !isStrip;
@@ -507,6 +535,20 @@ function setupSheet() {
   document.getElementById("sheet-zero").addEventListener("click", () => nudgeGain(sheet.bank, sheet.index, 0));
   sheet.mute.addEventListener("click", () => toggle(sheet.bank, sheet.index, "mute"));
   sheet.solo.addEventListener("click", () => toggle(sheet.bank, sheet.index, "solo"));
+
+  // Pastilles de couleur : « aucune », puis la palette. La couleur est partagée par tous
+  // les appareils, donc elle s'affiche au retour du serveur.
+  sheet.swatches.replaceChildren(...["", ...COLORS].map(color => {
+    const swatch = document.createElement("button");
+    swatch.type = "button";
+    swatch.className = "swatch";
+    swatch.setAttribute("aria-label", color ? COLOR_NAMES[color] : "Aucune couleur");
+    setColor(swatch, color);
+    swatch.addEventListener("click", () => {
+      post("/api/color", { target: TARGETS[sheet.bank], index: sheet.index, color }).catch(report);
+    });
+    return swatch;
+  }));
 }
 
 // ───────────── Boutons macro ─────────────
@@ -619,6 +661,250 @@ function setupSplitter() {
   });
   // Une fenêtre plus étroite peut imposer de réduire la colonne.
   window.addEventListener("resize", () => { width = setMacrosWidth(width); });
+}
+
+// ───────────── Réorganisation des voies ─────────────
+
+const reorderBar = document.getElementById("reorder-bar");
+const mixerElement = document.getElementById("mixer");
+let reordering = false;
+
+function setReordering(active) {
+  reordering = active;
+  document.body.dataset.reorder = active;
+  reorderBar.hidden = !active;
+}
+
+// En vue console, approcher un bord fait défiler la zone des voies.
+function scrollNearEdges(pointerX) {
+  const area = mixerElement.getBoundingClientRect();
+  if (pointerX < area.left + REORDER_EDGE_PX) mixerElement.scrollLeft -= REORDER_SCROLL_PX;
+  else if (pointerX > area.right - REORDER_EDGE_PX) mixerElement.scrollLeft += REORDER_SCROLL_PX;
+}
+
+// En mode réorganisation, glisser une voie la déplace parmi ses voisines (à l'horizontale
+// en vue console, à la verticale en vue liste) ; l'ordre obtenu est enregistré au lâcher.
+function setupReorder() {
+  document.getElementById("reorder-done").addEventListener("click", () => setReordering(false));
+  for (const [bank, element] of Object.entries(banks)) {
+    let drag = null;
+    const startOf = (item, horizontal) => (horizontal ? item.offsetLeft : item.offsetTop);
+    const sizeOf = (item, horizontal) => (horizontal ? item.offsetWidth : item.offsetHeight);
+    const pointerIn = (list, event, horizontal) => {
+      const origin = list.getBoundingClientRect();
+      return horizontal ? event.clientX - origin.left : event.clientY - origin.top;
+    };
+
+    element.addEventListener("pointerdown", event => {
+      const channel = event.target.closest(".channel");
+      if (!reordering || !channel || event.button !== 0) return;
+      const horizontal = consoleLayout.matches;
+      const list = channel.parentElement;
+      drag = { channel, list, horizontal, grab: pointerIn(list, event, horizontal) - startOf(channel, horizontal) };
+      channel.setPointerCapture(event.pointerId);
+      channel.dataset.moving = "true";
+    });
+
+    element.addEventListener("pointermove", event => {
+      if (!drag) return;
+      const { channel, list, horizontal } = drag;
+      if (horizontal) scrollNearEdges(event.clientX);
+      const start = pointerIn(list, event, horizontal) - drag.grab;
+      const center = start + sizeOf(channel, horizontal) / 2;
+      // La voie prend place devant la première voisine dont elle n'a pas dépassé le milieu.
+      const next = [...list.children].find(other =>
+        other !== channel && center < startOf(other, horizontal) + sizeOf(other, horizontal) / 2) ?? null;
+      if (channel.nextElementSibling !== next) list.insertBefore(channel, next);
+      const offset = start - startOf(channel, horizontal);
+      channel.style.transform = horizontal ? `translateX(${offset}px)` : `translateY(${offset}px)`;
+    });
+
+    const drop = () => {
+      if (!drag) return;
+      const { channel, list } = drag;
+      drag = null;
+      channel.style.transform = "";
+      channel.dataset.moving = "false";
+      const shown = [...list.children].map(item => Number(item.dataset.index));
+      const hidden = orderOf(bank).filter(index => !shown.includes(index));
+      post("/api/order", { target: TARGETS[bank], order: [...shown, ...hidden] }).catch(report);
+    };
+    element.addEventListener("pointerup", drop);
+    element.addEventListener("pointercancel", drop);
+  }
+}
+
+// ───────────── Routage par liens ─────────────
+// Une vue « baie de brassage » : entrées à gauche, sorties à droite, un lien par envoi.
+// On tire un lien d'une pastille à une autre pour le créer, on touche un lien pour le retirer.
+
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+const patch = {
+  toggle: document.getElementById("patch-toggle"),
+  element: document.getElementById("patch"),
+  board: document.getElementById("patch-board"),
+  lists: { strips: document.getElementById("patch-inputs"), buses: document.getElementById("patch-outputs") },
+  lines: document.getElementById("patch-lines"),
+  draft: document.createElementNS(SVG_NAMESPACE, "path"),
+  focus: null,        // pastille mise en avant : { bank, index }
+  dragging: false,
+  scheduled: false,
+};
+patch.draft.setAttribute("class", "patch-draft");
+
+// Redessine la vue au prochain rafraîchissement d'écran, une seule fois même si plusieurs
+// voies changent d'un coup.
+function schedulePatch() {
+  if (patch.element.hidden || patch.scheduled) return;
+  patch.scheduled = true;
+  requestAnimationFrame(() => {
+    patch.scheduled = false;
+    renderPatch();
+  });
+}
+
+function createPad(bank, index) {
+  const channel = view[bank][index];
+  const pad = document.createElement("button");
+  pad.type = "button";
+  pad.className = "patch-pad";
+  pad.dataset.bank = bank;
+  pad.dataset.index = index;
+  pad.dataset.muted = channel.mute;
+  pad.dataset.focus = patch.focus?.bank === bank && patch.focus.index === index;
+  setColor(pad, channel.color);
+  const title = document.createElement("span");
+  title.className = "patch-pad-title";
+  title.textContent = displayName(channel);
+  const detail = document.createElement("small");
+  // Un envoi vers une sortie masquée n'a pas de lien à l'écran : on le signale ici.
+  const unseen = bank === "strips" ? server.routes.filter((_, route) => channel.routes[route] && view.buses[route]?.hidden) : [];
+  detail.textContent = [channel.label ? channel.name : "", unseen.length ? `+ ${unseen.join(", ")}` : ""].filter(Boolean).join(" · ");
+  pad.append(title, detail);
+  return pad;
+}
+
+// Point d'accroche d'un lien sur une pastille, dans le repère du tableau.
+function padAnchor(pad) {
+  const box = pad.getBoundingClientRect();
+  const board = patch.board.getBoundingClientRect();
+  const x = pad.dataset.bank === "strips" ? box.right : box.left;
+  return { x: x - board.left, y: box.top + box.height / 2 - board.top };
+}
+
+function linkCurve(from, to) {
+  const bend = Math.max(30, (to.x - from.x) * 0.45);
+  return `M${from.x} ${from.y}C${from.x + bend} ${from.y},${to.x - bend} ${to.y},${to.x} ${to.y}`;
+}
+
+function drawLinks() {
+  const pads = { strips: new Map(), buses: new Map() };
+  for (const pad of patch.board.querySelectorAll(".patch-pad")) pads[pad.dataset.bank].set(Number(pad.dataset.index), pad);
+  const links = [];
+  for (const [stripIndex, input] of pads.strips) {
+    const strip = view.strips[stripIndex];
+    strip.routes.forEach((enabled, busIndex) => {
+      const output = pads.buses.get(busIndex);
+      if (!enabled || !output) return;
+      const curve = linkCurve(padAnchor(input), padAnchor(output));
+      const link = document.createElementNS(SVG_NAMESPACE, "g");
+      link.setAttribute("class", "patch-link");
+      link.dataset.muted = strip.mute;
+      link.dataset.dim = Boolean(patch.focus) && (patch.focus.bank === "strips" ? patch.focus.index !== stripIndex : patch.focus.index !== busIndex);
+      setColor(link, strip.color);
+      const line = document.createElementNS(SVG_NAMESPACE, "path");
+      line.setAttribute("class", "patch-link-line");
+      line.setAttribute("d", curve);
+      // Un tracé invisible plus large, pour qu'un doigt attrape le lien.
+      const hit = document.createElementNS(SVG_NAMESPACE, "path");
+      hit.setAttribute("class", "patch-link-hit");
+      hit.setAttribute("d", curve);
+      hit.addEventListener("click", () => toggleRoute(stripIndex, busIndex));
+      link.append(line, hit);
+      links.push(link);
+    });
+  }
+  patch.lines.replaceChildren(...links, patch.draft);
+}
+
+function renderPatch() {
+  if (!server || patch.element.hidden || patch.dragging) return;
+  for (const [bank, list] of Object.entries(patch.lists)) {
+    list.replaceChildren(...visibleOrder(bank).map(index => {
+      const item = document.createElement("li");
+      item.append(createPad(bank, index));
+      return item;
+    }));
+  }
+  drawLinks();
+}
+
+function setPatchView(active) {
+  patch.element.hidden = !active;
+  mainElement.classList.toggle("is-patch", active);
+  document.body.dataset.view = active ? "patch" : "console";
+  patch.toggle.setAttribute("aria-pressed", active);
+  if (active) {
+    setReordering(false);
+    renderPatch();
+  }
+}
+
+function setupPatch() {
+  patch.toggle.addEventListener("click", () => setPatchView(patch.element.hidden));
+  new ResizeObserver(schedulePatch).observe(patch.board);
+
+  let drag = null;
+  patch.board.addEventListener("pointerdown", event => {
+    const pad = event.target.closest(".patch-pad");
+    if (!pad || event.button !== 0) return;
+    drag = { pad, x: event.clientX, y: event.clientY, moved: false, target: null };
+    pad.setPointerCapture(event.pointerId);
+  });
+
+  patch.board.addEventListener("pointermove", event => {
+    if (!drag) return;
+    if (!drag.moved) {
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < PATCH_DRAG_PX) return;
+      drag.moved = patch.dragging = true;
+      drag.pad.dataset.source = "true";
+    }
+    const board = patch.board.getBoundingClientRect();
+    const pointer = { x: event.clientX - board.left, y: event.clientY - board.top };
+    const anchor = padAnchor(drag.pad);
+    patch.draft.setAttribute("d", drag.pad.dataset.bank === "strips" ? linkCurve(anchor, pointer) : linkCurve(pointer, anchor));
+    // Seule une pastille de l'autre colonne peut recevoir le lien.
+    const under = document.elementFromPoint(event.clientX, event.clientY)?.closest(".patch-pad");
+    const target = under && under.dataset.bank !== drag.pad.dataset.bank ? under : null;
+    if (target !== drag.target) {
+      drag.target?.removeAttribute("data-target");
+      target?.setAttribute("data-target", "true");
+      drag.target = target;
+    }
+  });
+
+  const endDrag = event => {
+    if (!drag) return;
+    const { pad, moved, target } = drag;
+    drag = null;
+    patch.dragging = false;
+    patch.draft.removeAttribute("d");
+    const released = event.type === "pointerup";
+    if (!moved && released) {
+      // Simple appui : met en avant les liens de cette pastille, ou annule la mise en avant.
+      const same = patch.focus?.bank === pad.dataset.bank && patch.focus.index === Number(pad.dataset.index);
+      patch.focus = same ? null : { bank: pad.dataset.bank, index: Number(pad.dataset.index) };
+    } else if (target && released) {
+      const input = pad.dataset.bank === "strips" ? pad : target;
+      const output = input === pad ? target : pad;
+      const stripIndex = Number(input.dataset.index);
+      const busIndex = Number(output.dataset.index);
+      if (!view.strips[stripIndex].routes[busIndex]) toggleRoute(stripIndex, busIndex);
+    }
+    renderPatch();
+  };
+  patch.board.addEventListener("pointerup", endDrag);
+  patch.board.addEventListener("pointercancel", endDrag);
 }
 
 // ───────────── Scènes ─────────────
@@ -762,6 +1048,11 @@ function setupSettings() {
     settings.element.showModal();
   });
   confirmOnSecondTap(update.apply, "Installer la mise à jour", "Redémarrer Régie ?", applyUpdate);
+  document.getElementById("reorder-start").addEventListener("click", () => {
+    settings.element.close();
+    setPatchView(false);
+    setReordering(true);
+  });
   document.getElementById("settings-close").addEventListener("click", () => settings.element.close());
   settings.element.addEventListener("click", event => {
     if (event.target === settings.element) settings.element.close();
@@ -932,6 +1223,7 @@ function setupOrientation() {
   consoleLayout.addEventListener("change", () => {
     const orientation = consoleLayout.matches ? "vertical" : "horizontal";
     for (const row of [...rows.strips, ...rows.buses].filter(Boolean)) row.fader.setAttribute("aria-orientation", orientation);
+    schedulePatch();
   });
 }
 
@@ -977,6 +1269,8 @@ setupSheet();
 setupSettings();
 setupSoloAlert();
 setupSplitter();
+setupReorder();
+setupPatch();
 setupOrientation();
 setupLock();
 setupConnection();

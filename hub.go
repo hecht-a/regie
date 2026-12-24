@@ -170,6 +170,46 @@ func (h *Hub) SetHidden(ctx context.Context, strips, buses []int) error {
 	})
 }
 
+// SetOrder enregistre l'ordre d'affichage des entrées ("strip") ou des sorties ("bus").
+func (h *Hub) SetOrder(ctx context.Context, target string, order []int) error {
+	return h.do(ctx, func() error {
+		normalized, err := normalizeOrder(order)
+		if err != nil {
+			return invalid(err)
+		}
+		updated := h.config
+		switch target {
+		case "strip":
+			updated.StripOrder = normalized
+		case "bus":
+			updated.BusOrder = normalized
+		default:
+			return invalid(fmt.Errorf("cible inconnue : %q", target))
+		}
+		return h.saveConfig(updated)
+	})
+}
+
+// SetColor donne une couleur à une voie, ou la retire (couleur vide).
+func (h *Hub) SetColor(ctx context.Context, target string, index int, color string) error {
+	return h.do(ctx, func() error {
+		updated := h.config
+		var err error
+		switch target {
+		case "strip":
+			updated.StripColors, err = withColor(h.config.StripColors, index, color)
+		case "bus":
+			updated.BusColors, err = withColor(h.config.BusColors, index, color)
+		default:
+			err = fmt.Errorf("cible inconnue : %q", target)
+		}
+		if err != nil {
+			return invalid(err)
+		}
+		return h.saveConfig(updated)
+	})
+}
+
 // SaveMacro déclare un bouton macro, ou remplace celui qui porte le même numéro.
 func (h *Hub) SaveMacro(ctx context.Context, macro Macro) error {
 	return h.do(ctx, func() error {
@@ -450,11 +490,15 @@ func (h *Hub) decorate(state *State) {
 	for i, macro := range h.config.Macros {
 		state.Macros[i] = MacroState{Macro: macro, On: h.macroOn[macro.Index]}
 	}
+	state.StripOrder = completeOrder(h.config.StripOrder, len(state.Strips))
+	state.BusOrder = completeOrder(h.config.BusOrder, len(state.Buses))
 	for i := range state.Strips {
 		state.Strips[i].Hidden = slices.Contains(h.config.HiddenStrips, i)
+		state.Strips[i].Color = h.config.StripColors[i]
 	}
 	for i := range state.Buses {
 		state.Buses[i].Hidden = slices.Contains(h.config.HiddenBuses, i)
+		state.Buses[i].Color = h.config.BusColors[i]
 	}
 }
 

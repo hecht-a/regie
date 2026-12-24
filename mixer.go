@@ -107,6 +107,7 @@ type Channel struct {
 	Mute   bool    `json:"mute"`
 	Solo   bool    `json:"solo"`
 	Hidden bool    `json:"hidden"`
+	Color  string  `json:"color"`
 	Routes []bool  `json:"routes,omitempty"`
 }
 
@@ -118,14 +119,16 @@ type MacroState struct {
 
 // State est l'état complet envoyé à l'interface.
 type State struct {
-	Connected bool         `json:"connected"`
-	Title     string       `json:"title"`
-	Version   string       `json:"version"`
-	Routes    []string     `json:"routes"`
-	Scenes    []string     `json:"scenes"`
-	Macros    []MacroState `json:"macros"`
-	Strips    []Channel    `json:"strips"`
-	Buses     []Channel    `json:"buses"`
+	Connected  bool         `json:"connected"`
+	Title      string       `json:"title"`
+	Version    string       `json:"version"`
+	StripOrder []int        `json:"stripOrder"` // ordre d'affichage des entrées
+	BusOrder   []int        `json:"busOrder"`
+	Routes     []string     `json:"routes"`
+	Scenes     []string     `json:"scenes"`
+	Macros     []MacroState `json:"macros"`
+	Strips     []Channel    `json:"strips"`
+	Buses      []Channel    `json:"buses"`
 }
 
 // Levels porte les niveaux en dixièmes de dB, un par strip puis un par bus.

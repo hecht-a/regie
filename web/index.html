@@ -26,6 +26,12 @@
   </div>
   <button type="button" id="solo-alert" class="solo-alert" hidden>Solo actif · désactiver</button>
   <span id="status" class="status" role="status" data-state="pending">Connexion…</span>
+  <button type="button" id="patch-toggle" class="icon-button" aria-pressed="false" aria-label="Routage des entrées vers les sorties">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M7 7c6 0 4 10 10 10"/>
+      <circle cx="5" cy="7" r="2.5"/><circle cx="19" cy="17" r="2.5"/>
+    </svg>
+  </button>
   <button type="button" id="lock" class="icon-button lock" aria-pressed="false" aria-label="Verrouiller l'écran">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M8 11V8a4 4 0 0 1 8 0v3"/>
@@ -53,7 +59,26 @@
 
 <p id="toast" class="toast" role="status" hidden></p>
 
+<div id="reorder-bar" class="reorder-bar" hidden>
+  <span>Glisse une voie pour la déplacer.</span>
+  <button type="button" id="reorder-done">Terminé</button>
+</div>
+
 <main>
+  <section id="patch" class="patch" aria-label="Routage des entrées vers les sorties" hidden>
+    <p class="patch-hint">Glisse une entrée vers une sortie pour créer un lien. Touche un lien pour le retirer.</p>
+    <div id="patch-board" class="patch-board">
+      <div class="patch-column">
+        <h2 class="group-caption">Entrées</h2>
+        <ul id="patch-inputs"></ul>
+      </div>
+      <div class="patch-column">
+        <h2 class="group-caption">Sorties</h2>
+        <ul id="patch-outputs"></ul>
+      </div>
+      <svg id="patch-lines" class="patch-lines" aria-hidden="true"></svg>
+    </div>
+  </section>
   <div id="mixer" class="mixer">
   <div class="scale" aria-hidden="true">
     <div class="scale-marks">
@@ -92,6 +117,7 @@
     <button type="button" data-step="0.5" aria-label="Monter de 0,5 dB">+</button>
   </div>
   <button type="button" id="sheet-zero" class="sheet-zero">Remettre à 0 dB</button>
+  <div id="sheet-swatches" class="swatches" role="group" aria-label="Couleur de la voie"></div>
   <div class="sheet-toggles">
     <button type="button" id="sheet-mute" class="toggle mute" aria-pressed="false">Mute</button>
     <button type="button" id="sheet-solo" class="toggle solo" aria-pressed="false">Solo</button>
@@ -110,6 +136,7 @@
   <section aria-labelledby="settings-channels-title">
     <h3 id="settings-channels-title">Voies affichées</h3>
     <div id="settings-channels" class="settings-channels"></div>
+    <button type="button" id="reorder-start" class="sheet-action">Réorganiser les voies</button>
   </section>
   <section aria-labelledby="settings-scenes-title">
     <h3 id="settings-scenes-title">Scènes</h3>

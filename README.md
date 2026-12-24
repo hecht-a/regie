@@ -17,7 +17,19 @@ runtime à installer.
   reste affiché, sans couleur, pour savoir qu'un signal arrive.
 - **Gestes** : glisser un fader (le déplacement est relatif, poser le doigt ne change
   rien) ; double appui sur un fader pour revenir à 0 dB ; appui sur le nom d'une voie
-  pour ouvrir son panneau (réglage au demi-dB, mute, solo, envoi vers chaque sortie).
+  pour ouvrir son panneau (réglage au demi-dB, couleur, mute, solo, envoi vers chaque
+  sortie).
+- **Confort des faders** : à moins de 0,7 dB de zéro, le fader se cale sur 0 dB
+  (aimant) ; en écartant le doigt d'environ 70 px sur le côté pendant le réglage, il va
+  cinq fois moins vite et l'aimant est désactivé (réglage fin) ; la valeur s'affiche en
+  grand pendant le geste, à la place du nom en vue console.
+- **Couleurs et ordre** : une couleur par voie, choisie dans son panneau (liseré et
+  fader teintés). Dans les réglages, « Réorganiser les voies » ouvre un mode où l'on
+  glisse les voies pour changer leur ordre, entrées et sorties séparément.
+- **Routage par liens** (bouton à deux points reliés, en haut à droite) : les entrées à
+  gauche, les sorties à droite, un lien par envoi. On tire d'une pastille à une autre
+  pour créer un lien, on touche un lien pour le retirer, et un appui sur une pastille
+  met ses liens en avant.
 - **Réglages** (bouton en haut à droite) : voies affichées, scènes, boutons macro,
   version et mise à jour, redémarrage du moteur audio.
 - **Scènes** : un état complet du mixeur (gains, mutes, envois vers les sorties ; pas
@@ -38,8 +50,9 @@ runtime à installer.
 - **Reprise de connexion** : au réveil de l'appareil ou après une coupure du réseau,
   l'affichage est estompé et bloqué tant que l'état réel n'est pas revenu du PC.
 
-Voies masquées, scènes et boutons macro sont enregistrés sur le PC et partagés par tous
-les appareils. Le verrou et la largeur des macros sont propres à chaque appareil.
+Voies masquées, ordre, couleurs, scènes et boutons macro sont enregistrés sur le PC et
+partagés par tous les appareils. Le verrou et la largeur des macros sont propres à
+chaque appareil.
 
 Sur une tablette dédiée, régler l'écran pour qu'il reste allumé : la page ne peut pas
 l'empêcher de se mettre en veille, les navigateurs réservent cette fonction au HTTPS.
@@ -98,7 +111,7 @@ remplace l'ancien et relance Régie. La connexion se coupe quelques secondes pui
 | `--install` / `--uninstall` | Ajoute ou retire le lancement à l'ouverture de session |
 
 Les données sont dans `%APPDATA%\regie\` : `token` (code d'accès), `config.json` (voies
-masquées, scènes et boutons macro) et `server.log` (journal). Supprimer `token` en
+masquées, ordre, couleurs, scènes et boutons macro) et `server.log` (journal). Supprimer `token` en
 génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
 
 ## Sécurité
