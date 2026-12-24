@@ -194,7 +194,7 @@ function Actions() {
         id="patch-toggle"
         className="icon-button"
         aria-pressed={screen === "patch"}
-        aria-label="Routage des entrées vers les sorties"
+        aria-label="Routage des entrées vers les effets et les sorties"
         onClick={() => setScreen(screen === "patch" ? "console" : "patch")}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">

@@ -19,6 +19,8 @@ export function formatNumber(gain: number) {
 }
 
 export const formatGain = (gain: number) => `${formatNumber(gain)} dB`;
+// Niveau d'envoi ou de retour d'un effet, de 0 à 10, sans unité comme dans Voicemeeter.
+export const formatLevel = (level: number) => level.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 // Sans accents ni majuscules, pour que « echecs » trouve « Échecs ».
 export const searchKey = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();

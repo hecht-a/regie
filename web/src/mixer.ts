@@ -1,7 +1,7 @@
 import { post } from "./api";
-import { roundGain } from "./lib/format";
+import { clamp, roundGain } from "./lib/format";
 import { getState, setState } from "./store";
-import { TARGETS, type Bank, type Channel, type MixerState } from "./types";
+import { EFFECT_LEVEL_MAX, TARGETS, type Bank, type Channel, type MixerState } from "./types";
 import { report } from "./ui";
 
 // Commandes du mixeur. Un réglage s'affiche tout de suite (optimiste), part vers le
@@ -47,6 +47,7 @@ export function applyState(received: MixerState) {
       stripOrder: reuse(previous?.stripOrder, received.stripOrder),
       busOrder: reuse(previous?.busOrder, received.busOrder),
       routes: reuse(previous?.routes, received.routes),
+      effects: reuse(previous?.effects, received.effects ?? []),
       scenes: reuse(previous?.scenes, received.scenes),
       macros: reuse(previous?.macros, received.macros),
       strips: reuse(previous?.strips, received.strips),
@@ -139,6 +140,56 @@ export function toggleRoute(index: number, routeIndex: number) {
 }
 
 export const hasRoute = (stripIndex: number, routeIndex: number) => Boolean(getState().view.strips[stripIndex]?.routes?.[routeIndex]);
+
+// ───────────── Effets ─────────────
+
+// Un effet se règle de deux côtés : l'envoi d'une entrée, le retour sur une sortie.
+export type EffectSide = "send" | "return";
+const EFFECT_SIDES = { send: { bank: "strips", field: "sends" }, return: { bank: "buses", field: "returns" } } as const;
+const effectQueue = new Map<string, { value: number; timer: Timer }>();
+
+export const effectLevel = (side: EffectSide, channelIndex: number, effectIndex: number) =>
+  getState().view[EFFECT_SIDES[side].bank][channelIndex]?.[EFFECT_SIDES[side].field]?.[effectIndex] ?? 0;
+
+// Règle un envoi ou un retour, de 0 (rien) à 10. L'affichage suit tout de suite ; pendant
+// un glissé de curseur les envois au PC sont espacés, et la dernière valeur gagne.
+export function setEffectLevel(side: EffectSide, channelIndex: number, effectIndex: number, level: number) {
+  const { bank, field } = EFFECT_SIDES[side];
+  const effect = getState().server?.effects[effectIndex];
+  const rounded = Math.round(clamp(level, 0, EFFECT_LEVEL_MAX) * 10) / 10;
+  if (!effect || rounded === effectLevel(side, channelIndex, effectIndex)) return;
+  patchChannel(bank, channelIndex, channel => ({
+    ...channel,
+    [field]: (channel[field] ?? []).map((value, position) => (position === effectIndex ? rounded : value)),
+  }));
+  releaseChannel(bank, channelIndex);
+  const key = `${side}:${channelIndex}:${effectIndex}`;
+  const queued = effectQueue.get(key);
+  if (queued) {
+    queued.value = rounded;
+    return;
+  }
+  const timer = setTimeout(() => {
+    const value = effectQueue.get(key)?.value ?? rounded;
+    effectQueue.delete(key);
+    send(bank, channelIndex, { param: side, effect: effect.key, value }).catch(error => fail(bank, channelIndex, error));
+  }, SEND_INTERVAL_MS);
+  effectQueue.set(key, { value: rounded, timer });
+}
+
+// Allume ou arrête un effet interne.
+export function toggleEffect(effectIndex: number) {
+  const effect = getState().server?.effects[effectIndex];
+  if (!effect?.switchable) return;
+  const on = !effect.on;
+  const revert = patchServer(server => ({
+    effects: server.effects.map((current, position) => (position === effectIndex ? { ...current, on } : current)),
+  }));
+  post("/api/set", { target: "effect", param: "on", effect: effect.key, value: on ? 1 : 0 }).catch(error => {
+    revert();
+    report(error);
+  });
+}
 
 // ───────────── Gain ─────────────
 

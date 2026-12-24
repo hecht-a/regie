@@ -13,6 +13,16 @@ export interface Channel {
   hidden: boolean;
   color: string;
   routes?: boolean[];   // envois vers les sorties, pour une entrée
+  sends?: number[];     // niveaux d'envoi vers les effets, pour une entrée matérielle
+  returns?: number[];   // niveaux de retour des effets, pour une sortie
+}
+
+// Un effet de Voicemeeter Potato. Les entrées y envoient une part de leur signal, les
+// sorties en reprennent le résultat : il tourne à côté du son direct, sans s'intercaler.
+export interface Effect {
+  key: string;
+  on: boolean;          // n'a de sens que si l'effet a un interrupteur
+  switchable: boolean;  // effet interne (réverbération, délai) ; FX 1 et FX 2 sont externes
 }
 
 export type MacroMode = "pulse" | "toggle" | "hold";
@@ -52,6 +62,7 @@ export interface MixerState {
   stripOrder: number[];
   busOrder: number[];
   routes: string[];      // noms des sorties, dans l'ordre des envois (A1, A2… B1…)
+  effects: Effect[];     // dans l'ordre de Channel.sends et Channel.returns ; vide hors Potato
   scenes: string[];
   macros: Macro[];
   strips: Channel[];
@@ -85,3 +96,7 @@ export interface PairingLink {
 
 export const TARGETS: Record<Bank, Target> = { strips: "strip", buses: "bus" };
 export const BANK_CAPTIONS: Record<Bank, string> = { strips: "Entrées", buses: "Sorties" };
+
+export const EFFECT_LEVEL_MAX = 10;   // course des boutons d'envoi et de retour de Voicemeeter
+const EFFECT_NAMES: Record<string, string> = { reverb: "Réverbération", delay: "Délai", fx1: "FX 1", fx2: "FX 2" };
+export const effectName = (effect: Effect) => EFFECT_NAMES[effect.key] ?? effect.key;

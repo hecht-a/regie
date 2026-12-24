@@ -12,6 +12,8 @@ export function HelpPanel() {
       <dd>Touche son nom pour ouvrir son panneau.</dd>
       <dt>Routage</dt>
       <dd>Le bouton aux deux points reliés ouvre la vue des liens. Tire d'une entrée vers une sortie pour créer un lien. Pour le retirer, refais le même glissé ou touche le lien.</dd>
+      <dt>Effets (Voicemeeter Potato)</dt>
+      <dd>Dans la vue des liens, tire d'une entrée matérielle vers un effet, puis de l'effet vers une sortie. Touche l'effet pour régler chaque niveau, ou pour l'allumer et l'arrêter.</dd>
       <dt>Scènes</dt>
       <dd>Un premier appui arme la scène, un second dans les trois secondes la rappelle.</dd>
       <dt>Verrouiller l'écran</dt>

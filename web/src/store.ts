@@ -22,6 +22,7 @@ export interface AppState {
   tab: ShownTab;                      // sur téléphone, la banque affichée
   reordering: boolean;
   sheet: { bank: Bank; index: number } | null;   // voie dont le panneau est ouvert
+  effectSheet: number | null;                    // effet dont le panneau est ouvert (vue des liens)
   settings: { open: boolean; tab: SettingsTab };
 }
 
@@ -38,6 +39,7 @@ let state: AppState = {
   tab: "strips",
   reordering: false,
   sheet: null,
+  effectSheet: null,
   settings: { open: false, tab: "channels" },
 };
 

@@ -178,7 +178,8 @@ check("revenir à la palette efface la couleur libre",
 await tap("#sheet-close");
 
 section("Routage par liens");
-const linkCount = () => count("#patch-board .patch-link");
+// Les liens directs : envois et retours d'effet ont leur section plus bas.
+const linkCount = () => count('#patch-board .patch-link[data-kind="route"]');
 const sends = await count("#strips .channel-routes span:not(.is-none)");
 await tap("#patch-toggle");
 await sleep(400);
@@ -196,9 +197,10 @@ await page.drag(destination.x, destination.y, source.x, source.y, 20);
 check("le glissé inverse recrée le lien", await linkCount() === sends + 1, await linkCount());
 await tap('#patch-board .patch-pad[data-bank="strips"]', 1);
 check("un appui sur une pastille met ses liens en avant",
-  await count('#patch-board .patch-link[data-dim="true"]') === sends + 1 - 2 && await count('#patch-board .patch-link[data-dim="false"]') === 2);
+  await count('#patch-board .patch-link[data-kind="route"][data-dim="true"]') === sends + 1 - 2 && await count('#patch-board .patch-link[data-kind="route"][data-dim="false"]') === 2);
 await tap('#patch-board .patch-pad[data-bank="strips"]', 1);
-// On touche le milieu du lien Guitare → B3 pour le retirer.
+// On touche le lien Guitare → B3 pour le retirer, près de la sortie : au milieu, il passe
+// derrière les effets.
 const middle = await evaluate(`(() => {
   const board = document.getElementById("patch-board").getBoundingClientRect();
   const target = document.querySelectorAll('#patch-board .patch-pad[data-bank="buses"]')[7].getBoundingClientRect();
@@ -207,13 +209,84 @@ const middle = await evaluate(`(() => {
     const start = path.getPointAtLength(0);
     return Math.abs(end.y + board.top - (target.top + target.height / 2)) < 2 && Math.abs(start.y + board.top - ${source.y}) < 2;
   });
-  const point = hit.getPointAtLength(hit.getTotalLength() / 2);
+  const point = hit.getPointAtLength(hit.getTotalLength() * 0.85);
   return { x: point.x + board.left, y: point.y + board.top };
 })()`);
 await page.touch("touchStart", middle.x, middle.y);
 await page.touch("touchEnd");
 await sleep(500);
 check("toucher un lien le retire", await linkCount() === sends, await linkCount());
+
+section("Effets dans le routage");
+const kindCount = (kind, more = "") => count(`#patch-board .patch-link[data-kind="${kind}"]${more}`);
+const stripPad = index => box('#patch-board .patch-pad[data-bank="strips"]', index);
+const busPad = index => box('#patch-board .patch-pad[data-bank="buses"]', index);
+const effectCard = index => box("#patch-board .patch-effect", index);
+const dragBetween = async (from, to) => { await page.drag(from.x, from.y, to.x, to.y, 20); await sleep(300); };
+const effectSheetOpen = () => evaluate(`document.getElementById("effect-sheet").open`);
+check("les quatre effets de Potato sont au milieu", await evaluate(`[...document.querySelectorAll("#patch-board .patch-effect")].map(card => card.dataset.effect).join()`) === "reverb,delay,fx1,fx2");
+check("les effets sont entre les entrées et les sorties", (await stripPad(0)).x < (await effectCard(0)).x && (await effectCard(0)).x < (await busPad(0)).x);
+check("la baie prend toute la hauteur", await evaluate(`(() => {
+  const bottom = selector => [...document.querySelectorAll(selector)].at(-1).getBoundingClientRect().bottom;
+  return Math.abs(bottom(".patch-frame") - document.querySelector("main").getBoundingClientRect().bottom) < 24 && bottom(".patch-frame") - bottom("#patch-board .patch-pad") < 24;
+})()`));
+const sendsBefore = await kindCount("send");
+const returnsBefore = await kindCount("return");
+check("les envois et les retours déjà réglés ont leur lien", sendsBefore === 3 && returnsBefore === 3, { sendsBefore, returnsBefore });
+await dragBetween(await stripPad(2), await effectCard(1));
+check("tirer d'une entrée vers un effet crée l'envoi", await kindCount("send") === sendsBefore + 1, await kindCount("send"));
+check("l'envoi est annoncé", (await texts("#toast"))[0].endsWith("→ Délai : lien créé"), await texts("#toast"));
+await dragBetween(await effectCard(1), await busPad(6));
+check("tirer de l'effet vers une sortie crée le retour", await kindCount("return") === returnsBefore + 1, await kindCount("return"));
+check("le retour est annoncé", (await texts("#toast"))[0] === "Délai → B2 : lien créé", await texts("#toast"));
+await sleep(700);
+check("le serveur garde l'envoi et le retour", await kindCount("send") === sendsBefore + 1 && await kindCount("return") === returnsBefore + 1);
+check("le délai est arrêté : ses liens sont en pointillé", await kindCount("send", '[data-muted="true"]') === 2 && await kindCount("return", '[data-muted="true"]') === 2);
+await tap('#patch-board .patch-pad[data-bank="strips"]', 1);
+check("une entrée mise en avant éclaire ses envois et les retours de ses effets",
+  await kindCount("send", '[data-dim="false"]') === 2 && await kindCount("return", '[data-dim="false"]') === returnsBefore + 1,
+  { sends: await kindCount("send", '[data-dim="false"]'), returns: await kindCount("return", '[data-dim="false"]') });
+await tap('#patch-board .patch-pad[data-bank="strips"]', 1);
+await dragBetween(await busPad(6), await effectCard(1));
+check("refaire le glissé, même à l'envers, retire le retour", await kindCount("return") === returnsBefore, await kindCount("return"));
+await dragBetween(await stripPad(2), await effectCard(1));
+check("refaire le glissé retire l'envoi", await kindCount("send") === sendsBefore, await kindCount("send"));
+await dragBetween(await stripPad(5), await effectCard(0));
+check("une entrée virtuelle ne s'envoie pas vers un effet", await kindCount("send") === sendsBefore && (await texts("#toast"))[0] === "Seules les entrées matérielles s'envoient vers un effet", await texts("#toast"));
+
+await tap("#patch-board .patch-effect", 0);
+await sleep(300);
+check("un appui sur un effet ouvre son panneau", await effectSheetOpen() && (await texts("#effect-title"))[0] === "Réverbération");
+check("un niveau par entrée matérielle et par sortie", await count('#effect-sheet .effect-level[data-side="send"]') === 5 && await count('#effect-sheet .effect-level[data-side="return"]') === 8);
+const inFour = '#effect-sheet .effect-level[data-side="send"][data-index="3"]';
+await page.fill(`${inFour} input`, "7");
+await sleep(700);
+check("monter un niveau crée le lien", await kindCount("send") === sendsBefore + 1 && (await texts(`${inFour} output`))[0] === "7,0", await texts(`${inFour} output`));
+await page.fill(`${inFour} input`, "0");
+await sleep(700);
+check("le ramener à zéro le retire", await kindCount("send") === sendsBefore, await kindCount("send"));
+check("la réverbération est allumée", await pressed("#effect-on") === "true" && await kindCount("send", '[data-muted="true"]') === 1);
+await tap("#effect-on");
+await sleep(700);
+check("l'interrupteur arrête l'effet", await pressed("#effect-on") === "false" && await kindCount("send", '[data-muted="true"]') === sendsBefore
+  && await evaluate(`document.querySelector('#patch-board .patch-effect[data-effect="reverb"]').dataset.stopped`) === "true");
+await tap("#effect-on");
+await sleep(700);
+check("et le rallume", await pressed("#effect-on") === "true" && await kindCount("send", '[data-muted="true"]') === 1);
+await tap("#effect-close");
+check("le panneau se referme", !(await effectSheetOpen()));
+// La dernière carte est sous la fenêtre qui s'ouvre : le même appui ne doit pas la refermer.
+await tap("#patch-board .patch-effect", 3);
+await sleep(300);
+check("le panneau reste ouvert quand l'appui tombe à côté de la fenêtre", await effectSheetOpen() && (await texts("#effect-title"))[0] === "FX 2");
+await page.touch("touchStart", 6, 400);
+await page.touch("touchEnd");
+await sleep(400);
+check("un appui en dehors de la fenêtre la ferme", !(await effectSheetOpen()));
+await tap("#patch-board .patch-effect", 2);
+await sleep(300);
+check("un effet externe n'a pas d'interrupteur", await effectSheetOpen() && (await texts("#effect-title"))[0] === "FX 1" && await count("#effect-on") === 0);
+await tap("#effect-close");
 await tap("#patch-toggle");
 check("on revient à la console", await visible("#mixer") && !(await visible("#patch")));
 
@@ -533,6 +606,33 @@ const phoneSettings = await evaluate(`(() => {
 check("les réglages tiennent sur le téléphone, rubriques lisibles",
   phoneSettings.top >= 0 && phoneSettings.bottom === 844 && phoneSettings.width === 390 && phoneSettings.clipped === 0, phoneSettings);
 await tap("#settings-close");
+await tap("#patch-toggle");
+await sleep(400);
+const phonePatch = await evaluate(`(() => {
+  const rect = selector => [...document.querySelectorAll(selector)].at(-1).getBoundingClientRect();
+  const titles = [...document.querySelectorAll("#patch-board .patch-effect .patch-pad-title")];
+  return {
+    overflow: document.documentElement.scrollWidth - window.innerWidth,
+    gap: Math.round(window.innerHeight - rect("#patch-board .patch-pad").bottom),
+    clipped: titles.filter(title => title.scrollWidth > title.clientWidth).length,
+    columns: new Set([...document.querySelectorAll("#patch-board .react-flow__node")].map(node => Math.round(node.getBoundingClientRect().left))).size,
+  };
+})()`);
+check("la vue des liens tient sur le téléphone, en trois colonnes et sur toute la hauteur",
+  phonePatch.overflow === 0 && phonePatch.gap < 40 && phonePatch.clipped === 0 && phonePatch.columns === 3, phonePatch);
+// Le panneau s'ouvre sous le doigt : l'appui qui l'ouvre ne doit toucher à aucun de ses curseurs.
+await tap("#patch-board .patch-effect", 0);
+await sleep(300);
+const phoneLevels = await texts('#effect-sheet .effect-level[data-side="send"] output');
+check("ouvrir le panneau d'un effet ne change aucun niveau", await evaluate(`document.getElementById("effect-sheet").open`) && phoneLevels.join(" ") === "4,0 6,0 0,0 0,0 0,0", phoneLevels);
+const phoneSheet = await evaluate(`(() => {
+  const sheet = document.getElementById("effect-sheet").getBoundingClientRect();
+  const values = [...document.querySelectorAll("#effect-sheet .effect-level output")].map(output => output.getBoundingClientRect().right);
+  return { bottom: Math.round(sheet.bottom), width: Math.round(sheet.width), right: Math.round(Math.max(...values)) };
+})()`);
+check("le panneau tient sur le téléphone", phoneSheet.bottom === 844 && phoneSheet.width === 390 && phoneSheet.right <= 390 - 12, phoneSheet);
+await tap("#effect-close");
+await tap("#patch-toggle");
 
 // ───────────── Retour sur tablette : ouverture, mise à jour, contours ─────────────
 section("Ouverture et mise à jour");

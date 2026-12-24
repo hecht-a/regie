@@ -24,7 +24,7 @@ export const notify = (text: string) => () => showToast(text);
 // boutons macro.
 export function setScreen(screen: Screen) {
   storeFlag(STORAGE_KEYS.padView, screen === "pad");
-  setState(current => ({ screen, reordering: screen === "console" && current.reordering }));
+  setState(current => ({ screen, reordering: screen === "console" && current.reordering, effectSheet: null }));
 }
 
 export const selectTab = (tab: ShownTab) => setState({ tab });
@@ -32,6 +32,8 @@ export const setReordering = (reordering: boolean) => setState({ reordering });
 
 export const openSheet = (bank: Bank, index: number) => setState({ sheet: { bank, index } });
 export const closeSheet = () => setState({ sheet: null });
+export const openEffectSheet = (effectIndex: number) => setState({ effectSheet: effectIndex });
+export const closeEffectSheet = () => setState({ effectSheet: null });
 
 // Affiche une rubrique des réglages, et ouvre la fenêtre si elle ne l'est pas déjà.
 export function openSettings(tab?: SettingsTab) {
@@ -50,7 +52,7 @@ export function setLocked(locked: boolean) {
   storeFlag(STORAGE_KEYS.locked, locked);
   // Un écran verrouillé ne garde aucune fenêtre ouverte.
   setState(current => (locked
-    ? { locked, sheet: null, settings: { ...current.settings, open: false } }
+    ? { locked, sheet: null, effectSheet: null, settings: { ...current.settings, open: false } }
     : { locked }));
 }
 

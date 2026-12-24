@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { Bank } from "./components/Bank";
 import { ChannelSheet } from "./components/ChannelSheet";
+import { EffectSheet } from "./components/EffectSheet";
 import { MacroPanel } from "./components/MacroPanel";
 import { Messages, ReorderBar } from "./components/Messages";
 import { Patch } from "./components/Patch";
@@ -51,7 +52,7 @@ export function App() {
   const screen = useStore(state => state.screen);
   const reordering = useStore(state => state.reordering);
   const blocked = useStore(state => state.stale || state.locked);
-  const windowOpen = useStore(state => state.sheet !== null || state.settings.open);
+  const windowOpen = useStore(state => state.sheet !== null || state.effectSheet !== null || state.settings.open);
   const macroCount = useStore(state => state.server?.macros.length);
   const main = useRef<HTMLElement>(null);
   useBodyFlags(screen, reordering);
@@ -84,6 +85,7 @@ export function App() {
         <MacroPanel />
       </main>
       <ChannelSheet />
+      <EffectSheet />
       <Settings />
     </>
   );
