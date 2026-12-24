@@ -179,14 +179,45 @@ génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
 
 ## Développement
 
+Il faut Go et Node 22 ou plus récent. L'exécutable embarque l'interface construite
+(`web/dist`, non versionné) : la construire une première fois avant tout `go test` ou
+`go run`.
+
 ```
+npm --prefix web ci      # dépendances de l'interface (une fois)
+npm --prefix web run build   # vérifie les types, puis écrit web/dist
 go test ./...            # tests (Voicemeeter et GitHub simulés)
 go run . --demo          # interface de démonstration, sur toute plateforme
-./build.sh v1.2.3 proprietaire/depot   # dist/regie.exe et son empreinte
+./build.sh v1.2.3 proprietaire/depot   # interface, dist/regie.exe et son empreinte
 ```
 
-La CI GitHub (`.github/workflows/regie.yml`) lance les tests et construit `regie.exe` à
-chaque poussée ; l'exécutable est dans les artefacts de l'exécution. Pour publier une
+### Interface web
+
+L'interface (`web/`) est écrite en React et TypeScript, construite par Vite. Pour y
+travailler avec rechargement à chaud :
+
+```
+go run . --demo --background --listen 127.0.0.1:8787 &
+npm --prefix web run dev
+```
+
+Ouvrir une première fois le lien de la démo (port 8787, avec son code d'accès) pour
+recevoir le cookie, puis l'adresse affichée par Vite, qui relaie `/api` vers Régie.
+
+Trois bibliothèques, et pas plus :
+
+| Bibliothèque | Rôle |
+| --- | --- |
+| `react`, `react-dom` | Rendu de l'interface |
+| `@dnd-kit/react` | Réorganisation par glisser-déposer : voies, lignes des boutons macro |
+| `@xyflow/react` (React Flow) | Vue des liens entre entrées et sorties |
+
+Les faders et les VU-mètres restent écrits à la main : le glissé relatif, le réglage fin,
+l'aimant à 0 dB et l'affichage des niveaux 25 fois par seconde ne correspondent à aucun
+curseur de bibliothèque.
+
+La CI GitHub (`.github/workflows/regie.yml`) construit l'interface, lance les tests et
+construit `regie.exe` à chaque poussée ; l'exécutable est dans les artefacts de l'exécution. Pour publier une
 version, pousser une étiquette :
 
 ```
@@ -239,5 +270,5 @@ toujours du même état.
 | `platform_windows.go` | Lancement automatique, navigateur, boîtes de dialogue, relance |
 | `tray_windows.go` | Icône de la zone de notification |
 | `demo.go` | Voicemeeter simulé (mode `--demo` et tests) |
-| `web/` | Interface (HTML, CSS, JavaScript sans dépendance), embarquée dans l'exécutable |
+| `web/` | Interface en React et TypeScript : sources dans `web/src`, construite dans `web/dist` puis embarquée dans l'exécutable |
 | `e2e/` | Tests de bout en bout en émulation tactile |
