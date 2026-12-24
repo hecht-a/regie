@@ -366,9 +366,10 @@ func TestEventStreamAsksForAFastReconnection(t *testing.T) {
 	}
 }
 
-func TestMacroButtonsAreDeclaredTriggeredAndRemoved(t *testing.T) {
+// startMacroServer lance un hub de démonstration et son serveur, flux d'événements ouvert.
+func startMacroServer(t *testing.T, store ConfigStore) (*demoRemote, *httptest.Server, *bufio.Scanner, func()) {
+	t.Helper()
 	remote := newDemoRemote()
-	store := ConfigStore{path: filepath.Join(t.TempDir(), "config.json")}
 	hub, err := NewHub(remote, store)
 	if err != nil {
 		t.Fatal(err)
@@ -377,67 +378,159 @@ func TestMacroButtonsAreDeclaredTriggeredAndRemoved(t *testing.T) {
 	go hub.Run(ctx)
 	assets, _ := fs.Sub(embedded, "web")
 	server := httptest.NewServer((&Server{hub: hub, token: testToken, port: "8787", assets: assets}).Handler())
+	stopped := false
+	// stop arrête le hub : lire ensuite le simulateur ne fait plus concurrence à sa goroutine.
+	stop := func() {
+		if !stopped {
+			stopped = true
+			cancel()
+			<-hub.done
+		}
+	}
 	t.Cleanup(func() {
 		server.Close()
-		cancel()
-		<-hub.done
+		stop()
 	})
 	stream := openStream(t, server)
 	waitForState(t, stream, func(State) bool { return true })
+	return remote, server, stream, stop
+}
 
-	for _, body := range []string{`{"index":3,"label":" Micro coupé ","toggle":true}`, `{"index":7,"label":"Jingle","toggle":false}`} {
+func TestMacroButtonsAreDeclaredTriggeredAndRemoved(t *testing.T) {
+	store := ConfigStore{path: filepath.Join(t.TempDir(), "config.json")}
+	remote, server, stream, stop := startMacroServer(t, store)
+
+	for _, body := range []string{
+		`{"index":3,"label":" Micro coupé ","mode":"toggle","color":"red","icon":"🎤","wide":true,"group":" Voix ","confirm":true}`,
+		`{"index":7,"label":"Jingle","mode":"pulse","color":"#12ab9f"}`,
+	} {
 		if status := post(t, server, "/api/macros/save", body); status != http.StatusNoContent {
 			t.Fatalf("déclaration %s : statut %d", body, status)
 		}
 	}
 	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 2 })
-	if first := state.Macros[0]; first.Index != 3 || first.Label != "Micro coupé" || !first.Toggle || first.On {
-		t.Errorf("premier bouton inattendu : %+v", first)
+	want := Macro{ID: 1, Index: 3, Label: "Micro coupé", Mode: macroToggle, Color: "red", Icon: "🎤", Wide: true, Group: "Voix", Confirm: true}
+	if first := state.Macros[0]; first.Macro != want || first.On {
+		t.Errorf("premier bouton : %+v ; attendu %+v", first, want)
+	}
+	if second := state.Macros[1]; second.ID != 2 || second.Color != "#12ab9f" {
+		t.Errorf("second bouton inattendu : %+v", second)
 	}
 
 	// Bouton à deux positions : il prend l'état demandé et l'interface le voit.
-	if status := post(t, server, "/api/macros/trigger", `{"index":3,"on":true}`); status != http.StatusNoContent {
+	if status := post(t, server, "/api/macros/trigger", `{"id":1,"on":true}`); status != http.StatusNoContent {
 		t.Fatalf("bascule : statut %d", status)
 	}
 	waitForState(t, stream, func(state State) bool { return state.Macros[0].On })
-	post(t, server, "/api/macros/trigger", `{"index":3,"on":false}`)
+	post(t, server, "/api/macros/trigger", `{"id":1,"on":false}`)
 	waitForState(t, stream, func(state State) bool { return !state.Macros[0].On })
 
 	// Bouton à impulsion : enfoncé puis relâché par le serveur.
-	if status := post(t, server, "/api/macros/trigger", `{"index":7,"on":true}`); status != http.StatusNoContent {
+	if status := post(t, server, "/api/macros/trigger", `{"id":2,"on":true}`); status != http.StatusNoContent {
 		t.Fatalf("impulsion : statut %d", status)
 	}
 	waitForState(t, stream, func(state State) bool { return state.Macros[1].On })
 	waitForState(t, stream, func(state State) bool { return !state.Macros[1].On })
 
-	refused := map[string]string{
-		"/api/macros/trigger": `{"index":12,"on":true}`,                  // bouton non déclaré
-		"/api/macros/save":    `{"index":80,"label":"x","toggle":false}`, // numéro hors limites
-		"/api/macros/delete":  `{"index":12}`,
+	// Modification : même identifiant, autre numéro et autre libellé.
+	if status := post(t, server, "/api/macros/save", `{"id":2,"index":8,"label":"Générique","mode":"pulse"}`); status != http.StatusNoContent {
+		t.Fatalf("modification : statut %d", status)
 	}
-	for path, body := range refused {
+	state = waitForState(t, stream, func(state State) bool { return state.Macros[1].Index == 8 })
+	if edited := state.Macros[1]; len(state.Macros) != 2 || edited.ID != 2 || edited.Label != "Générique" || edited.Color != "" {
+		t.Errorf("bouton modifié inattendu : %+v (%d boutons)", edited, len(state.Macros))
+	}
+
+	// Essai d'un numéro non déclaré, puis nouvel ordre.
+	if status := post(t, server, "/api/macros/test", `{"index":40}`); status != http.StatusNoContent {
+		t.Fatalf("essai : statut %d", status)
+	}
+	if status := post(t, server, "/api/macros/order", `{"order":[2,1]}`); status != http.StatusNoContent {
+		t.Fatalf("ordre : statut %d", status)
+	}
+	waitForState(t, stream, func(state State) bool { return state.Macros[0].ID == 2 && state.Macros[1].ID == 1 })
+
+	refused := map[string]string{
+		`{"id":12,"on":true}`: "/api/macros/trigger", // bouton non déclaré
+		`{"id":12}`:           "/api/macros/delete",
+		`{"id":12,"index":1,"label":"x","mode":"pulse"}`:                           "/api/macros/save", // identifiant inconnu
+		`{"index":80,"label":"x","mode":"pulse"}`:                                  "/api/macros/save", // numéro hors limites
+		`{"index":5,"label":"","mode":"pulse"}`:                                    "/api/macros/save", // libellé vide
+		`{"index":5,"label":"x","mode":"double"}`:                                  "/api/macros/save", // mode inconnu
+		`{"index":5,"label":"x"}`:                                                  "/api/macros/save", // mode absent
+		`{"index":5,"label":"x","mode":"pulse","color":"mauve"}`:                   "/api/macros/save",
+		`{"index":5,"label":"x","mode":"pulse","icon":"trop long pour une icône"}`: "/api/macros/save",
+		`{"index":80}`:      "/api/macros/test",
+		`{"order":[1]}`:     "/api/macros/order", // incomplet
+		`{"order":[1,1]}`:   "/api/macros/order", // répété
+		`{"order":[1,9]}`:   "/api/macros/order", // inconnu
+		`{"order":[1,2,3]}`: "/api/macros/order",
+	}
+	for body, path := range refused {
 		if status := post(t, server, path, body); status != http.StatusBadRequest {
 			t.Errorf("%s %s : statut %d ; attendu 400", path, body, status)
 		}
 	}
-	if status := post(t, server, "/api/macros/save", `{"index":5,"label":"","toggle":false}`); status != http.StatusBadRequest {
-		t.Errorf("libellé vide : statut %d", status)
-	}
 
-	if status := post(t, server, "/api/macros/delete", `{"index":3}`); status != http.StatusNoContent {
+	if status := post(t, server, "/api/macros/delete", `{"id":1}`); status != http.StatusNoContent {
 		t.Fatalf("suppression : statut %d", status)
 	}
-	waitForState(t, stream, func(state State) bool { return len(state.Macros) == 1 && state.Macros[0].Index == 7 })
+	waitForState(t, stream, func(state State) bool { return len(state.Macros) == 1 && state.Macros[0].ID == 2 })
 	saved, err := store.Load()
-	if err != nil || len(saved.Macros) != 1 || saved.Macros[0].Label != "Jingle" {
+	if err != nil || len(saved.Macros) != 1 || saved.Macros[0].Label != "Générique" {
 		t.Errorf("configuration enregistrée : %+v, %v", saved.Macros, err)
 	}
+	// Un identifiant libéré n'est pas redonné au bouton suivant tant qu'un plus grand existe.
+	post(t, server, "/api/macros/save", `{"index":1,"label":"Nouveau","mode":"pulse"}`)
+	waitForState(t, stream, func(state State) bool { return len(state.Macros) == 2 && state.Macros[1].ID == 3 })
 
-	cancel()
-	<-hub.done // le hub est arrêté : lire le simulateur ne fait plus concurrence à sa goroutine
-	want := []string{"3=1", "3=0", "7=1", "7=0"}
-	if !slices.Equal(remote.macroLog, want) {
-		t.Errorf("commandes reçues par MacroButtons : %v ; attendu %v", remote.macroLog, want)
+	stop()
+	wantLog := []string{"3=1", "3=0", "7=1", "7=0", "40=1", "40=0"}
+	if !slices.Equal(remote.macroLog, wantLog) {
+		t.Errorf("commandes reçues par MacroButtons : %v ; attendu %v", remote.macroLog, wantLog)
+	}
+}
+
+func TestHeldMacroIsReleasedOnRequestAndWhenTheTabletGoesSilent(t *testing.T) {
+	remote, server, stream, stop := startMacroServer(t, ConfigStore{})
+	post(t, server, "/api/macros/save", `{"index":4,"label":"Toux","mode":"hold","confirm":true}`)
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 1 })
+	if state.Macros[0].Confirm {
+		t.Error("un bouton maintenu ne demande pas de confirmation")
+	}
+
+	// Doigt posé, demande renouvelée, puis doigt levé : un seul appui, un seul relâchement.
+	post(t, server, "/api/macros/trigger", `{"id":1,"on":true}`)
+	waitForState(t, stream, func(state State) bool { return state.Macros[0].On })
+	post(t, server, "/api/macros/trigger", `{"id":1,"on":true}`)
+	post(t, server, "/api/macros/trigger", `{"id":1,"on":false}`)
+	waitForState(t, stream, func(state State) bool { return !state.Macros[0].On })
+
+	// Doigt posé puis plus de nouvelles : le serveur relâche de lui-même.
+	pressed := time.Now()
+	post(t, server, "/api/macros/trigger", `{"id":1,"on":true}`)
+	waitForState(t, stream, func(state State) bool { return state.Macros[0].On })
+	waitForState(t, stream, func(state State) bool { return !state.Macros[0].On })
+	if held := time.Since(pressed); held < macroHoldTimeout || held > macroHoldTimeout+time.Second {
+		t.Errorf("bouton relâché après %v ; attendu environ %v", held, macroHoldTimeout)
+	}
+
+	stop()
+	if want := []string{"4=1", "4=0", "4=1", "4=0"}; !slices.Equal(remote.macroLog, want) {
+		t.Errorf("commandes reçues : %v ; attendu %v", remote.macroLog, want)
+	}
+}
+
+func TestOlderMacroConfigurationIsMigrated(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	older := `{"macros":[{"index":3,"label":"Micro coupé","toggle":true},{"index":7,"label":"Jingle","toggle":false}]}`
+	if err := os.WriteFile(path, []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := ConfigStore{path: path}.Load()
+	want := []Macro{{ID: 1, Index: 3, Label: "Micro coupé", Mode: macroToggle}, {ID: 2, Index: 7, Label: "Jingle", Mode: macroPulse}}
+	if err != nil || !slices.Equal(loaded.Macros, want) {
+		t.Errorf("boutons chargés : %+v, %v ; attendu %+v", loaded.Macros, err, want)
 	}
 }
 
@@ -454,16 +547,22 @@ func TestPendingMacroPulseIsReleasedOnShutdown(t *testing.T) {
 	for hub.do(ctx, func() error { return nil }) == nil && !hubConnected(ctx, hub) {
 		<-messages
 	}
-	if err := hub.SaveMacro(ctx, Macro{Index: 9, Label: "Applaudissements"}); err != nil {
+	if err := hub.SaveMacro(ctx, Macro{Index: 9, Label: "Applaudissements", Mode: macroPulse}); err != nil {
 		t.Fatal(err)
 	}
-	if err := hub.TriggerMacro(ctx, 9, true); err != nil {
+	if err := hub.SaveMacro(ctx, Macro{Index: 10, Label: "Toux", Mode: macroHold}); err != nil {
 		t.Fatal(err)
 	}
-	cancel() // arrêt immédiat, avant l'échéance de relâchement
+	for id := 1; id <= 2; id++ {
+		if err := hub.TriggerMacro(ctx, id, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cancel() // arrêt immédiat, avant toute échéance de relâchement
 	<-hub.done
-	if want := []string{"9=1", "9=0"}; !slices.Equal(remote.macroLog, want) {
-		t.Errorf("commandes reçues : %v ; attendu %v (le bouton ne doit pas rester enfoncé)", remote.macroLog, want)
+	slices.Sort(remote.macroLog)
+	if want := []string{"10=0", "10=1", "9=0", "9=1"}; !slices.Equal(remote.macroLog, want) {
+		t.Errorf("commandes reçues : %v ; attendu %v (aucun bouton ne doit rester enfoncé)", remote.macroLog, want)
 	}
 }
 

@@ -42,10 +42,25 @@ runtime à installer.
   rappelle : un appui accidentel ne change donc rien.
 - **Boutons macro** : les boutons de l'application MacroButtons se pilotent depuis une
   colonne « Macros » (un onglet sur téléphone). Comme l'API ne donne ni leur liste ni
-  leur nom, chaque bouton se déclare dans les réglages : son numéro (à partir de 0),
-  un libellé et son type. « Deux positions » suit l'état du bouton ; « Impulsion »
-  l'enfonce puis le relâche, et c'est le serveur qui relâche, pour qu'une coupure
-  réseau ne le laisse jamais enfoncé. MacroButtons doit être lancé sur le PC.
+  leur nom, chaque bouton se déclare dans les réglages, rubrique Macros :
+  - son **numéro** dans MacroButtons (à partir de 0), que « Tester » permet de vérifier
+    en envoyant un appui bref ;
+  - un **libellé**, une **icône** (un émoji) et une **couleur** (palette ou couleur
+    libre) : le texte passe au sombre ou au blanc selon la teinte, pour rester lisible ;
+  - son **type** : « Impulsion » l'enfonce puis le relâche, « Deux positions » suit
+    l'état du bouton, « Maintenu » le garde enfoncé tant que le doigt reste posé ;
+  - en option, une **double largeur**, un **groupe** (les boutons d'un même groupe sont
+    rangés sous un intertitre) et un **second appui de confirmation**.
+
+  Un bouton se modifie ou se supprime depuis la même liste, où l'on glisse les lignes
+  par leur poignée pour changer l'ordre. Dans tous les cas c'est le PC qui relâche un
+  bouton : après 120 ms pour une impulsion, et pour un bouton maintenu dès que la
+  tablette le demande ou qu'elle se tait pendant 1,5 s (veille, Wi-Fi coupé). Une
+  coupure réseau ne laisse donc jamais un bouton enfoncé. MacroButtons doit être
+  lancé sur le PC.
+- **Pavé de boutons** (bouton aux quatre carrés, en haut à droite, sur tablette) : les
+  boutons macro en plein écran, en grande grille. Ce choix est retenu par l'appareil,
+  pour une tablette qui ne sert qu'à cela.
 - **Poignée des macros** : entre les voies et les macros, une poignée se glisse pour
   répartir la largeur. Élargie, la colonne aligne plusieurs boutons par rangée.
 - **Alerte de solo** : dès qu'une entrée est en solo, même masquée, un bouton orange le

@@ -96,12 +96,12 @@ button { color: inherit; font: inherit; }
 
 .top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas:
-    "title status patch lock settings"
-    "tabs tabs tabs tabs tabs"
-    "scenes scenes scenes scenes scenes"
-    "alert alert alert alert alert";
+    "title status actions"
+    "tabs tabs tabs"
+    "scenes scenes scenes"
+    "alert alert alert";
   align-items: center;
   gap: 10px 12px;
   padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 14px) 10px calc(env(safe-area-inset-left) + 14px);
@@ -110,11 +110,10 @@ button { color: inherit; font: inherit; }
 h1 { grid-area: title; margin: 0; overflow: hidden; font-size: 18px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .edition { margin-left: 4px; color: var(--muted); font-size: 12px; font-weight: 500; }
 
-#settings-open { grid-area: settings; }
-#lock { grid-area: lock; }
-#patch-toggle { grid-area: patch; }
-#patch-toggle[aria-pressed="true"] { background: var(--accent); color: #fff; }
-#patch-toggle[aria-pressed="true"] svg { fill: var(--accent); }
+.top-actions { grid-area: actions; display: flex; gap: 12px; }
+#pad-toggle { display: none; }   /* sur téléphone, l'onglet Macros joue déjà ce rôle */
+#patch-toggle[aria-pressed="true"], #pad-toggle[aria-pressed="true"] { background: var(--accent); color: #fff; }
+#patch-toggle[aria-pressed="true"] svg, #pad-toggle[aria-pressed="true"] svg { fill: var(--accent); }
 
 .icon-button {
   position: relative;
@@ -534,8 +533,23 @@ main {
 
 /* ───────────── Boutons macro ───────────── */
 
-.macro-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.macro-list { container: macros / inline-size; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.macro-group {
+  grid-column: 1 / -1;
+  margin: 6px 0 0 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.macro-group:first-child { margin-top: 0; }
 .toggle.macro {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
   min-height: 56px;
   padding: 4px 8px;
   color: var(--text);
@@ -547,7 +561,42 @@ main {
   letter-spacing: 0;
   text-transform: none;
 }
-.toggle.macro[aria-pressed="true"], .toggle.macro[data-flash="true"] { background: var(--accent); color: #fff; }
+.macro-icon { font-size: 20px; line-height: 1.1; }
+.macro-icon:empty { display: none; }
+/* Double largeur, seulement si la grille a au moins deux colonnes à offrir. */
+@container macros (min-width: 200px) {
+  .macro[data-wide="true"] { grid-column: span 2; }
+}
+
+/* Un bouton coloré garde sa couleur dans tous ses états ; son texte passe au sombre ou
+   au blanc selon la teinte (data-ink, calculé par app.js). */
+.macro[data-color] { background: var(--channel); color: var(--ink, #fff); }
+.macro[data-ink="dark"] { --ink: #10141a; }
+.macro[data-ink="light"] { --ink: #fff; }
+
+/* Voyant des boutons à deux positions et maintenus : creux au repos, plein une fois actif. */
+.macro[data-mode="toggle"]::after, .macro[data-mode="hold"]::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.55;
+}
+.macro[data-mode="hold"]::after { border-radius: 2px; }
+.macro[aria-pressed="true"]::after, .macro[data-held="true"]::after { background: currentColor; opacity: 1; }
+
+.toggle.macro[aria-pressed="true"], .toggle.macro[data-flash="true"], .toggle.macro[data-held="true"] { background: var(--accent); color: #fff; }
+.toggle.macro[data-color][aria-pressed="true"], .toggle.macro[data-color][data-flash="true"], .toggle.macro[data-color][data-held="true"] {
+  background: var(--channel);
+  color: var(--ink, #fff);
+  box-shadow: inset 0 0 0 3px var(--ink, #fff), 0 0 0 3px rgb(var(--channel-rgb) / 0.45);
+}
+.toggle.macro[data-armed="true"] { background: var(--solo); color: var(--on-solo); box-shadow: none; }
+.macro[data-mode="hold"] { touch-action: none; -webkit-touch-callout: none; }
 
 /* ───────────── Réglages ───────────── */
 
@@ -601,6 +650,75 @@ body[data-keyboard="true"] .settings-body { height: auto; }
 .sheet .visibility small:empty { display: none; }
 .visibility[aria-pressed="true"] { background: var(--fill); color: var(--text); }
 
+/* Liste des boutons macro : poignée, aperçu, libellé, actions. */
+.macro-rows { position: relative; display: grid; gap: 8px; margin: 0 0 10px; padding: 0; list-style: none; }
+.macro-rows:empty { display: none; }
+.macro-rows li {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--strip);
+}
+.macro-rows li[data-moving="true"] { z-index: 1; box-shadow: 0 6px 18px rgb(0 0 0 / 0.4); }
+.grip { display: grid; place-items: center; width: 36px; height: 40px; padding: 0; border: 0; background: none; color: var(--muted); cursor: grab; touch-action: none; }
+.grip svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 2; }
+.macro-chip {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--control);
+  font-size: 18px;
+  line-height: 1;
+}
+.macro-chip[data-color] { background: var(--channel); }
+.macro-row-text { display: grid; min-width: 0; }
+.macro-row-text strong, .macro-row-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.macro-row-text small { color: var(--muted); font-size: 12px; }
+.macro-rows button[data-action], .editor-actions button, #macro-test {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Éditeur de bouton macro. */
+.macro-editor { display: grid; gap: 12px; }
+.macro-editor[hidden] { display: none; }
+.macro-editor h3, .macro-editor .settings-hint { margin: 0; }
+.macro-preview { grid-template-columns: repeat(2, minmax(0, 150px)); justify-content: center; padding: 12px; border-radius: 12px; background: var(--bg); }
+.field { display: grid; gap: 4px; min-width: 0; }
+.field > span { color: var(--muted); font-size: 12px; font-weight: 600; }
+.field input, .field select {
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--groove);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;   /* en dessous, iOS zoome sur le champ */
+  user-select: text;
+  -webkit-user-select: text;
+}
+.field-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.icon-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.icon-choices button { width: 40px; height: 40px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: var(--control); font-size: 20px; line-height: 1; }
+.icon-choices button[aria-pressed="true"] { border-color: var(--accent); background: var(--bg); }
+.check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 600; }
+.check input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.check:has(input:disabled) { color: var(--muted); }
+.editor-actions { display: flex; justify-content: flex-end; gap: 8px; }
+#macro-submit { border-color: var(--accent); background: var(--accent); color: #fff; }
+
 .settings-scenes { display: grid; gap: 8px; margin: 0 0 10px; padding: 0; list-style: none; }
 .settings-scenes:empty { display: none; }
 .settings-scenes li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
@@ -616,9 +734,7 @@ body[data-keyboard="true"] .settings-body { height: auto; }
 .settings-hint { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
 .settings-scenes li:has(> button:only-of-type) { grid-template-columns: minmax(0, 1fr) auto; }
 .scene-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-.macro-form { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; }
-.macro-form button { min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-weight: 600; }
-.scene-form input, .macro-form input, .macro-form select {
+.scene-form input {
   min-width: 0;
   min-height: 40px;
   padding: 0 12px;
@@ -647,7 +763,7 @@ body[data-keyboard="true"] .settings-body { height: auto; }
     --meter-zone: 14px;   /* largeur réservée au VU-mètre, à gauche du fader */
   }
 
-  .top { grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto; grid-template-areas: "title scenes alert status patch lock settings"; padding-top: calc(env(safe-area-inset-top) + 6px); padding-bottom: 4px; }
+  .top { grid-template-columns: auto minmax(0, 1fr) auto auto auto; grid-template-areas: "title scenes alert status actions"; padding-top: calc(env(safe-area-inset-top) + 6px); padding-bottom: 4px; }
   .welcome { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; }
   .solo-alert { min-height: 36px; }
   .status { width: auto; overflow: visible; }
@@ -655,6 +771,7 @@ body[data-keyboard="true"] .settings-body { height: auto; }
   .scene { min-height: 36px; }
   .pairing { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 24px; }
   .tabs { display: none; }
+  #pad-toggle:not([hidden]) { display: grid; }
 
   main {
     display: flex;
@@ -848,7 +965,24 @@ body[data-keyboard="true"] .settings-body { height: auto; }
   .sheet { width: min(460px, 100vw - 32px); margin: auto; padding: 20px; border-radius: 20px; }
   .sheet[open] { max-height: calc(var(--visible-height, 100dvh) - 32px); }
   #settings { width: min(620px, 100vw - 32px); }
-  .macro-form { grid-template-columns: 72px minmax(0, 1fr) auto auto; }
+
+  main:not(.is-pad) .macro[data-long="true"]:not([data-wide="true"]) .macro-label { font-size: 11px; }
+
+  /* Pavé de boutons : les macros prennent tout l'écran, en grande grille. */
+  main.is-pad > :not(#macros) { display: none !important; }
+  main.is-pad #macros { flex: 1; width: auto; }
+  main.is-pad .macro-list { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  main.is-pad .toggle.macro { min-height: 112px; font-size: 16px; border-radius: 16px; }
+  main.is-pad .macro-icon { font-size: 34px; }
+  main.is-pad .macro-group { margin-top: 10px; font-size: 12px; }
+  main.is-pad .macro[data-mode]::after { top: 10px; right: 10px; width: 10px; height: 10px; }
+}
+
+/* Téléphone : les actions d'une ligne de bouton macro passent sous son libellé. */
+@media (max-width: 719px) {
+  .macro-rows li { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+  .macro-rows button[data-action="edit"] { grid-column: 3; justify-self: end; }
+  .macro-rows .macro-row-text { grid-column: 3 / -1; }
 }
 
 /* Écran large mais bas (téléphone à l'horizontale) : on gagne de la course. */

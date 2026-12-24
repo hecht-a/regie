@@ -23,7 +23,10 @@ const (
 	subscriberBuffer = 32
 
 	restartEngineScript = "Command.Restart=1;"   // « Restart Audio Engine » de l'API Remote
-	macroPulse          = 120 * time.Millisecond // durée d'appui d'un bouton macro à impulsion
+	macroPulseTime      = 120 * time.Millisecond // durée d'appui d'un bouton macro à impulsion
+	// Un bouton maintenu est relâché si l'interface ne renouvelle pas sa demande dans ce
+	// délai (tablette en veille, Wi-Fi coupé). L'interface renouvelle trois fois plus vite.
+	macroHoldTimeout = 1500 * time.Millisecond
 )
 
 type subscriber chan []byte
@@ -54,7 +57,7 @@ type Hub struct {
 	lastPing    time.Time
 
 	macroOn       map[int]bool      // état lu dans MacroButtons, par numéro de bouton
-	macroReleases map[int]time.Time // boutons à impulsion à relâcher, avec l'échéance
+	macroReleases map[int]time.Time // boutons tenus enfoncés par le serveur, avec l'échéance de relâchement
 	macroFailed   bool              // l'erreur de lecture a déjà été journalisée
 }
 
@@ -210,67 +213,141 @@ func (h *Hub) SetColor(ctx context.Context, target string, index int, color stri
 	})
 }
 
-// SaveMacro déclare un bouton macro, ou remplace celui qui porte le même numéro.
+// SaveMacro crée un bouton macro (identifiant nul) ou modifie celui qui porte cet
+// identifiant. Le serveur attribue les identifiants.
 func (h *Hub) SaveMacro(ctx context.Context, macro Macro) error {
 	return h.do(ctx, func() error {
-		label, err := normalizeName(macro.Label)
+		macro, err := normalizeMacro(macro)
 		if err != nil {
 			return invalid(err)
 		}
-		if macro.Index < 0 || macro.Index > maxMacroIndex {
-			return invalid(fmt.Errorf("numéro de bouton hors limites : %d", macro.Index))
-		}
-		macro.Label = label
 		updated := h.config
 		updated.Macros = slices.Clone(h.config.Macros)
-		if position := updated.macroIndex(macro.Index); position >= 0 {
-			updated.Macros[position] = macro
-		} else if len(updated.Macros) >= maxMacros {
+		switch position := updated.macroPosition(macro.ID); {
+		case macro.ID == 0 && len(updated.Macros) >= maxMacros:
 			return invalid(fmt.Errorf("%d boutons macro au plus", maxMacros))
-		} else {
+		case macro.ID == 0:
+			for _, existing := range updated.Macros {
+				macro.ID = max(macro.ID, existing.ID)
+			}
+			macro.ID++
 			updated.Macros = append(updated.Macros, macro)
+		case position < 0:
+			return invalid(fmt.Errorf("bouton macro inconnu : %d", macro.ID))
+		default:
+			// Le bouton change peut-être de numéro : l'ancien ne doit pas rester enfoncé.
+			h.releaseMacro(updated.Macros[position].Index)
+			updated.Macros[position] = macro
 		}
 		return h.saveConfig(updated)
 	})
 }
 
 // DeleteMacro retire un bouton macro de la télécommande.
-func (h *Hub) DeleteMacro(ctx context.Context, button int) error {
+func (h *Hub) DeleteMacro(ctx context.Context, id int) error {
 	return h.do(ctx, func() error {
-		position := h.config.macroIndex(button)
+		position := h.config.macroPosition(id)
 		if position < 0 {
-			return invalid(fmt.Errorf("bouton macro inconnu : %d", button))
+			return invalid(fmt.Errorf("bouton macro inconnu : %d", id))
 		}
+		h.releaseMacro(h.config.Macros[position].Index)
 		updated := h.config
 		updated.Macros = slices.Delete(slices.Clone(h.config.Macros), position, position+1)
 		return h.saveConfig(updated)
 	})
 }
 
-// TriggerMacro actionne un bouton macro déclaré. Un bouton à deux positions prend
-// l'état demandé ; un bouton à impulsion est enfoncé puis relâché par le serveur
-// lui-même, pour qu'une coupure réseau ne le laisse jamais enfoncé.
-func (h *Hub) TriggerMacro(ctx context.Context, button int, on bool) error {
+// OrderMacros range les boutons macro dans l'ordre donné, qui doit les citer tous une fois.
+func (h *Hub) OrderMacros(ctx context.Context, order []int) error {
 	return h.do(ctx, func() error {
-		position := h.config.macroIndex(button)
+		if len(order) != len(h.config.Macros) {
+			return invalid(errors.New("l'ordre doit citer chaque bouton une fois"))
+		}
+		ordered := make([]Macro, 0, len(order))
+		seen := map[int]bool{}
+		for _, id := range order {
+			position := h.config.macroPosition(id)
+			if position < 0 || seen[id] {
+				return invalid(fmt.Errorf("bouton macro inconnu ou répété : %d", id))
+			}
+			seen[id] = true
+			ordered = append(ordered, h.config.Macros[position])
+		}
+		updated := h.config
+		updated.Macros = ordered
+		return h.saveConfig(updated)
+	})
+}
+
+// TriggerMacro actionne un bouton macro déclaré. Dans tous les cas c'est le serveur qui
+// relâche, pour qu'une coupure réseau ne laisse jamais un bouton enfoncé :
+//   - impulsion : enfoncé, puis relâché après macroPulseTime ;
+//   - maintenu : enfoncé tant que l'interface renouvelle sa demande, relâché dès qu'elle
+//     le demande ou qu'elle se tait pendant macroHoldTimeout ;
+//   - deux positions : prend l'état demandé.
+func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
+	return h.do(ctx, func() error {
+		position := h.config.macroPosition(id)
 		if position < 0 {
-			return invalid(fmt.Errorf("bouton macro inconnu : %d", button))
+			return invalid(fmt.Errorf("bouton macro inconnu : %d", id))
 		}
 		if !h.connected {
 			return ErrNoServer
 		}
-		if h.config.Macros[position].Toggle {
-			return h.run(macroScript(button, on))
+		macro := h.config.Macros[position]
+		switch macro.Mode {
+		case macroToggle:
+			return h.run(macroScript(macro.Index, on))
+		case macroHold:
+			if !on {
+				h.releaseMacro(macro.Index)
+				return nil
+			}
+			return h.pressMacro(macro.Index, macroHoldTimeout)
+		default:
+			return h.pressMacro(macro.Index, macroPulseTime)
 		}
-		if err := h.run(macroScript(button, true)); err != nil {
-			return err
-		}
-		h.macroReleases[button] = time.Now().Add(macroPulse)
-		return nil
 	})
 }
 
-// releaseMacros relâche les boutons à impulsion arrivés à échéance (tous si now est nul).
+// TestMacro envoie une impulsion à un bouton de MacroButtons, déclaré ou non : de quoi
+// vérifier un numéro avant d'enregistrer le bouton.
+func (h *Hub) TestMacro(ctx context.Context, button int) error {
+	return h.do(ctx, func() error {
+		if button < 0 || button > maxMacroIndex {
+			return invalid(fmt.Errorf("numéro de bouton hors limites : %d", button))
+		}
+		if !h.connected {
+			return ErrNoServer
+		}
+		return h.pressMacro(button, macroPulseTime)
+	})
+}
+
+// pressMacro enfonce un bouton (s'il ne l'est pas déjà de notre fait) et note quand le
+// relâcher. Rappelée pour un bouton déjà enfoncé, elle repousse seulement l'échéance.
+func (h *Hub) pressMacro(button int, duration time.Duration) error {
+	if _, held := h.macroReleases[button]; !held {
+		if err := h.run(macroScript(button, true)); err != nil {
+			return err
+		}
+	}
+	h.macroReleases[button] = time.Now().Add(duration)
+	return nil
+}
+
+// releaseMacro relâche tout de suite un bouton que le serveur tient enfoncé.
+func (h *Hub) releaseMacro(button int) {
+	if _, held := h.macroReleases[button]; !held {
+		return
+	}
+	delete(h.macroReleases, button)
+	if h.connected {
+		_ = h.run(macroScript(button, false))
+	}
+}
+
+// releaseMacros relâche les boutons tenus enfoncés arrivés à échéance (tous si now est nul).
 func (h *Hub) releaseMacros(now time.Time) {
 	for button, deadline := range h.macroReleases {
 		if !now.IsZero() && now.Before(deadline) {

@@ -54,6 +54,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/macros/save", s.protect(s.saveMacro))
 	mux.HandleFunc("POST /api/macros/delete", s.protect(s.deleteMacro))
 	mux.HandleFunc("POST /api/macros/trigger", s.protect(s.triggerMacro))
+	mux.HandleFunc("POST /api/macros/order", s.protect(s.orderMacros))
+	mux.HandleFunc("POST /api/macros/test", s.protect(s.testMacro))
 	mux.HandleFunc("POST /api/scenes/save", s.protect(s.scene(s.hub.SaveScene)))
 	mux.HandleFunc("POST /api/scenes/apply", s.protect(s.scene(s.hub.ApplyScene)))
 	mux.HandleFunc("POST /api/scenes/delete", s.protect(s.scene(s.hub.DeleteScene)))
@@ -235,20 +237,38 @@ func (s *Server) saveMacro(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) deleteMacro(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		Index int `json:"index"`
+		ID int `json:"id"`
 	}
 	if decode(w, r, &request) {
-		reply(w, s.hub.DeleteMacro(r.Context(), request.Index))
+		reply(w, s.hub.DeleteMacro(r.Context(), request.ID))
 	}
 }
 
 func (s *Server) triggerMacro(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		Index int  `json:"index"`
-		On    bool `json:"on"`
+		ID int  `json:"id"`
+		On bool `json:"on"`
 	}
 	if decode(w, r, &request) {
-		reply(w, s.hub.TriggerMacro(r.Context(), request.Index, request.On))
+		reply(w, s.hub.TriggerMacro(r.Context(), request.ID, request.On))
+	}
+}
+
+func (s *Server) orderMacros(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Order []int `json:"order"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.OrderMacros(r.Context(), request.Order))
+	}
+}
+
+func (s *Server) testMacro(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Index int `json:"index"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.TestMacro(r.Context(), request.Index))
 	}
 }
 

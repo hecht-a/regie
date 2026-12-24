@@ -26,6 +26,13 @@
   </div>
   <button type="button" id="solo-alert" class="solo-alert" hidden>Solo actif · désactiver</button>
   <span id="status" class="status" role="status" data-state="pending">Connexion…</span>
+  <div class="top-actions">
+  <button type="button" id="pad-toggle" class="icon-button" aria-pressed="false" aria-label="Boutons macro en plein écran" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/>
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>
+    </svg>
+  </button>
   <button type="button" id="patch-toggle" class="icon-button" aria-pressed="false" aria-label="Routage des entrées vers les sorties">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M7 7c6 0 4 10 10 10"/>
@@ -44,6 +51,7 @@
       <circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="12" r="2.5"/><circle cx="17" cy="17" r="2.5"/>
     </svg>
   </button>
+  </div>
 </header>
 
 <div class="messages">
@@ -168,17 +176,55 @@
     </section>
 
     <section data-settings-panel="macros" role="tabpanel" hidden>
-      <p class="settings-hint">Déclare ici les boutons de l'application MacroButtons à piloter. Leur numéro part de 0 : le premier bouton en haut à gauche, puis ligne par ligne.</p>
-      <ul id="settings-macros" class="settings-scenes"></ul>
-      <p id="settings-macros-empty" class="settings-empty">Aucun bouton déclaré pour l'instant.</p>
-      <form id="macro-form" class="macro-form">
-        <input id="macro-index" type="number" min="0" max="79" step="1" inputmode="numeric" placeholder="N°" aria-label="Numéro du bouton" required>
-        <input id="macro-label" type="text" maxlength="24" placeholder="Libellé" aria-label="Libellé du bouton" autocomplete="off" required>
-        <select id="macro-kind" aria-label="Type de bouton">
-          <option value="pulse">Impulsion</option>
-          <option value="toggle">Deux positions</option>
-        </select>
-        <button type="submit">Ajouter</button>
+      <div id="macro-browser">
+        <p class="settings-hint">Les boutons de l'application MacroButtons à piloter. Glisse la poignée d'une ligne pour changer l'ordre.</p>
+        <ul id="settings-macros" class="macro-rows"></ul>
+        <p id="settings-macros-empty" class="settings-empty">Aucun bouton déclaré pour l'instant.</p>
+        <button type="button" id="macro-add" class="sheet-action">Ajouter un bouton</button>
+      </div>
+      <form id="macro-form" class="macro-editor" hidden>
+        <h3 id="macro-editor-title">Nouveau bouton</h3>
+        <div id="macro-preview" class="macro-list macro-preview" aria-hidden="true" inert></div>
+        <div class="field-row">
+          <label class="field">
+            <span>N° dans MacroButtons</span>
+            <input id="macro-index" type="number" min="0" max="79" step="1" inputmode="numeric" required>
+          </label>
+          <button type="button" id="macro-test">Tester</button>
+        </div>
+        <p class="settings-hint">Le numéro part de 0 : le premier bouton en haut à gauche, puis ligne par ligne. « Tester » envoie un appui bref à ce numéro.</p>
+        <label class="field">
+          <span>Libellé</span>
+          <input id="macro-label" type="text" maxlength="24" autocomplete="off" required>
+        </label>
+        <label class="field">
+          <span>Type</span>
+          <select id="macro-kind">
+            <option value="pulse">Impulsion : un appui bref</option>
+            <option value="toggle">Deux positions : allumé ou éteint</option>
+            <option value="hold">Maintenu : actif tant que le doigt reste posé</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Icône (facultative)</span>
+          <input id="macro-icon" type="text" maxlength="8" autocomplete="off" placeholder="Un émoji">
+        </label>
+        <div id="macro-icons" class="icon-choices" role="group" aria-label="Icônes proposées"></div>
+        <div class="field">
+          <span>Couleur</span>
+          <div id="macro-swatches" class="swatches" role="group" aria-label="Couleur du bouton"></div>
+        </div>
+        <label class="field">
+          <span>Groupe (facultatif)</span>
+          <input id="macro-group" type="text" maxlength="24" autocomplete="off" list="macro-groups" placeholder="Intertitre sous lequel ranger le bouton">
+          <datalist id="macro-groups"></datalist>
+        </label>
+        <label class="check"><input id="macro-wide" type="checkbox"> Double largeur</label>
+        <label class="check"><input id="macro-confirm" type="checkbox"> Demander un second appui avant d'agir</label>
+        <div class="editor-actions">
+          <button type="button" id="macro-cancel">Annuler</button>
+          <button type="submit" id="macro-submit">Ajouter</button>
+        </div>
       </form>
     </section>
 
@@ -198,6 +244,8 @@
         <dd>Un premier appui arme la scène, un second dans les trois secondes la rappelle.</dd>
         <dt>Verrouiller l'écran</dt>
         <dd>Un appui sur le cadenas bloque les réglages. Maintiens-le une seconde pour déverrouiller.</dd>
+        <dt>Boutons macro</dt>
+        <dd>Un bouton maintenu reste actif tant que le doigt est posé. Le bouton aux quatre carrés, en haut, affiche les boutons en plein écran.</dd>
         <dt>Changer l'ordre des voies</dt>
         <dd>Rubrique Voies, « Réorganiser les voies », puis glisse chaque voie à sa place.</dd>
       </dl>
@@ -259,7 +307,12 @@
 
 <template id="macro-row-template">
   <li>
-    <span></span>
+    <button type="button" class="grip" aria-label="Déplacer ce bouton">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg>
+    </button>
+    <span class="macro-chip" aria-hidden="true"></span>
+    <div class="macro-row-text"><strong></strong><small></small></div>
+    <button type="button" data-action="edit">Modifier</button>
     <button type="button" data-action="delete">Supprimer</button>
   </li>
 </template>

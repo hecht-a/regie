@@ -18,8 +18,16 @@ const (
 	maxChannels     = 8 // strips ou bus de la plus grande édition (Potato)
 	maxScenes       = 12
 	maxSceneNameLen = 24
-	maxMacros       = 24
+	maxMacros       = 48
 	maxMacroIndex   = 79 // MacroButtons numérote ses boutons de 0 à 79
+	maxMacroIconLen = 8  // un émoji peut compter plusieurs caractères assemblés
+)
+
+// Façons d'actionner un bouton macro.
+const (
+	macroPulse  = "pulse"  // un appui bref, relâché par le serveur
+	macroToggle = "toggle" // deux positions
+	macroHold   = "hold"   // enfoncé tant que le doigt reste posé
 )
 
 // SceneChannel est le réglage d'une voie mémorisé dans une scène.
@@ -40,9 +48,71 @@ type Scene struct {
 // Macro désigne un bouton de l'application MacroButtons. L'API ne donne ni la liste ni
 // le nom des boutons : c'est l'utilisateur qui les déclare ici.
 type Macro struct {
-	Index  int    `json:"index"`
-	Label  string `json:"label"`
-	Toggle bool   `json:"toggle"` // true : bouton à deux positions ; false : impulsion
+	ID      int    `json:"id"`    // identifiant stable, attribué par le serveur
+	Index   int    `json:"index"` // numéro du bouton dans MacroButtons
+	Label   string `json:"label"`
+	Mode    string `json:"mode"`
+	Color   string `json:"color,omitempty"`   // palette ou #rrggbb, comme pour une voie
+	Icon    string `json:"icon,omitempty"`    // un émoji, affiché au-dessus du libellé
+	Wide    bool   `json:"wide,omitempty"`    // double largeur
+	Group   string `json:"group,omitempty"`   // intertitre sous lequel ranger le bouton
+	Confirm bool   `json:"confirm,omitempty"` // demande un second appui avant d'agir
+	// Toggle est l'ancien format (deux positions ou impulsion), lu puis converti en Mode.
+	Toggle bool `json:"toggle,omitempty"`
+}
+
+// normalizeMacro valide un bouton saisi par l'utilisateur et le met en forme.
+func normalizeMacro(macro Macro) (Macro, error) {
+	label, err := normalizeName(macro.Label)
+	if err != nil {
+		return macro, err
+	}
+	macro.Label = label
+	if macro.Index < 0 || macro.Index > maxMacroIndex {
+		return macro, fmt.Errorf("numéro de bouton hors limites : %d", macro.Index)
+	}
+	if !slices.Contains([]string{macroPulse, macroToggle, macroHold}, macro.Mode) {
+		return macro, fmt.Errorf("type de bouton inconnu : %q", macro.Mode)
+	}
+	if macro.Color != "" && !validColor(macro.Color) {
+		return macro, fmt.Errorf("couleur inconnue : %q", macro.Color)
+	}
+	macro.Icon = strings.TrimSpace(macro.Icon)
+	if utf8.RuneCountInString(macro.Icon) > maxMacroIconLen || strings.ContainsFunc(macro.Icon, unicode.IsControl) {
+		return macro, errors.New("icône invalide")
+	}
+	if macro.Group = strings.TrimSpace(macro.Group); macro.Group != "" {
+		if macro.Group, err = normalizeName(macro.Group); err != nil {
+			return macro, fmt.Errorf("groupe : %w", err)
+		}
+	}
+	// Un bouton maintenu agit dès que le doigt se pose : rien à confirmer.
+	macro.Confirm = macro.Confirm && macro.Mode != macroHold
+	macro.Toggle = false
+	return macro, nil
+}
+
+// migrateMacros met à niveau les boutons enregistrés par une version antérieure, qui ne
+// connaissait ni identifiant ni mode.
+func migrateMacros(macros []Macro) []Macro {
+	next := 1
+	for _, macro := range macros {
+		next = max(next, macro.ID+1)
+	}
+	for i := range macros {
+		if macros[i].ID == 0 {
+			macros[i].ID = next
+			next++
+		}
+		if macros[i].Mode == "" {
+			macros[i].Mode = macroPulse
+			if macros[i].Toggle {
+				macros[i].Mode = macroToggle
+			}
+		}
+		macros[i].Toggle = false
+	}
+	return macros
 }
 
 // channelColors est la palette proposée pour repérer une voie.
@@ -141,6 +211,7 @@ func (s ConfigStore) Load() (Config, error) {
 	if err := json.Unmarshal(content, &config); err != nil {
 		return Config{}, fmt.Errorf("configuration illisible (%s) : %w", s.path, err)
 	}
+	config.Macros = migrateMacros(config.Macros)
 	return config, nil
 }
 
@@ -191,8 +262,9 @@ func normalizeName(name string) (string, error) {
 	return name, nil
 }
 
-func (c Config) macroIndex(button int) int {
-	return slices.IndexFunc(c.Macros, func(macro Macro) bool { return macro.Index == button })
+// macroPosition donne le rang du bouton portant cet identifiant, ou -1.
+func (c Config) macroPosition(id int) int {
+	return slices.IndexFunc(c.Macros, func(macro Macro) bool { return macro.ID == id })
 }
 
 // macroScript met un bouton macro à l'état voulu (enfoncé ou relâché).

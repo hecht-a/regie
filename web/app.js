@@ -32,6 +32,12 @@ const RECONNECT_PAUSE_MS = 3000;  // entre deux reconnexions forcées
 const UNLOCK_HOLD_MS = 800;       // durée d'appui sur le cadenas pour déverrouiller
 const TOAST_MS = 2500;
 const MACRO_FLASH_MS = 250;       // retour visuel d'un bouton macro à impulsion
+const MACRO_HOLD_RENEW_MS = 500;  // un bouton maintenu se redemande au PC, qui relâche seul au bout de 1,5 s de silence
+const MACRO_MODES = { pulse: "impulsion", toggle: "deux positions", hold: "maintenu" };
+const MACRO_ICONS = ["🎤", "🔇", "🔊", "🎧", "🎵", "▶️", "⏸️", "⏹️", "⏺️", "🎬", "📷", "💬", "🎮", "⭐", "🔔", "⚡"];
+const MACRO_LONG_WORD = 11;       // au-delà, un mot ne tient plus dans une case étroite de la colonne
+const INK_LUMINANCE = 0.179;      // au-dessus, une teinte est assez claire pour porter un texte sombre
+const PAD_STORAGE_KEY = "regie-pad-view";
 const KEYBOARD_MIN_HEIGHT_PX = 120;   // zone visible réduite d'au moins autant : le clavier est ouvert
 const FOCUS_SETTLE_MS = 100;
 const WELCOME_STORAGE_KEY = "regie-welcome-dismissed";
@@ -520,7 +526,7 @@ function renderSheet() {
   sheet.title.textContent = displayName(channel);
   sheet.name.textContent = channel.label ? channel.name : "";
   sheet.gain.textContent = formatGain(channel.gain);
-  renderSwatches(channel.color ?? "");
+  sheet.selectColor(channel.color ?? "");
   sheet.mute.setAttribute("aria-pressed", channel.mute);
   sheet.solo.hidden = !isStrip;
   sheet.routing.hidden = !isStrip;
@@ -566,7 +572,20 @@ function setupSheet() {
 
   // Pastilles de couleur : « aucune », puis la palette. La couleur est partagée par tous
   // les appareils, donc elle s'affiche au retour du serveur.
-  const sendColor = color => post("/api/color", { target: TARGETS[sheet.bank], index: sheet.index, color }).catch(report);
+  let sendTimer;
+  sheet.selectColor = createSwatches(sheet.swatches, (color, sliding) => {
+    // Le sélecteur émet en continu pendant qu'on y glisse : seule la teinte où il s'arrête part.
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(() => {
+      post("/api/color", { target: TARGETS[sheet.bank], index: sheet.index, color }).catch(report);
+    }, sliding ? COLOR_SEND_DELAY_MS : 0);
+  });
+}
+
+// Remplit un conteneur de pastilles : « aucune », la palette, puis une couleur libre par
+// le sélecteur de couleur de l'appareil. onPick reçoit chaque choix (sliding : le
+// sélecteur est encore ouvert). La fonction rendue coche la couleur en cours.
+function createSwatches(container, onPick) {
   const presets = ["", ...COLORS].map(color => {
     const swatch = document.createElement("button");
     swatch.type = "button";
@@ -574,41 +593,35 @@ function setupSheet() {
     swatch.dataset.value = color;
     swatch.setAttribute("aria-label", color ? COLOR_NAMES[color] : "Aucune couleur");
     setColor(swatch, color);
-    swatch.addEventListener("click", () => sendColor(color));
+    swatch.addEventListener("click", () => onPick(color, false));
     return swatch;
   });
-
-  // Dernière pastille : une couleur libre, par le sélecteur de couleur de l'appareil.
   const custom = document.createElement("label");
   custom.className = "swatch swatch-custom";
   const picker = document.createElement("input");
   picker.type = "color";
   picker.value = CUSTOM_COLOR_DEFAULT;
   picker.setAttribute("aria-label", "Autre couleur");
-  let sendTimer;
+  let pickedAt = -COLOR_SETTLE_MS;
   picker.addEventListener("input", () => {
     const color = picker.value.toLowerCase();
-    sheet.pickedAt = performance.now();
+    pickedAt = performance.now();
     setColor(custom, color);
-    clearTimeout(sendTimer);
-    sendTimer = setTimeout(() => sendColor(color), COLOR_SEND_DELAY_MS);
+    onPick(color, true);
   });
   custom.append(picker);
-  sheet.customSwatch = custom;
-  sheet.picker = picker;
-  sheet.swatches.replaceChildren(...presets, custom);
-}
+  container.replaceChildren(...presets, custom);
 
-// Coche la pastille de la couleur en cours ; une couleur libre s'affiche sur la dernière.
-function renderSwatches(color) {
-  const isCustom = CUSTOM_COLOR.test(color);
-  for (const swatch of sheet.swatches.querySelectorAll("button")) swatch.setAttribute("aria-pressed", swatch.dataset.value === color);
-  sheet.customSwatch.dataset.selected = isCustom;
-  // Pendant qu'on choisit, le sélecteur garde la main : l'état du serveur a un temps de
-  // retard, et le recaler dessus ferait sauter la teinte sous le doigt.
-  if (isCustom && performance.now() - (sheet.pickedAt ?? -COLOR_SETTLE_MS) < COLOR_SETTLE_MS) return;
-  setColor(sheet.customSwatch, isCustom ? color : "");
-  if (isCustom) sheet.picker.value = color;
+  return color => {
+    const isCustom = CUSTOM_COLOR.test(color);
+    for (const swatch of presets) swatch.setAttribute("aria-pressed", swatch.dataset.value === color);
+    custom.dataset.selected = isCustom;
+    // Pendant qu'on choisit, le sélecteur garde la main : l'état du serveur a un temps de
+    // retard, et le recaler dessus ferait sauter la teinte sous le doigt.
+    if (isCustom && performance.now() - pickedAt < COLOR_SETTLE_MS) return;
+    setColor(custom, isCustom ? color : "");
+    if (isCustom) picker.value = color;
+  };
 }
 
 // ───────────── Boutons macro ─────────────
@@ -616,49 +629,194 @@ function renderSwatches(color) {
 const macrosPanel = document.getElementById("macros");
 const macrosTab = document.getElementById("tab-macros");
 const macroList = document.getElementById("macro-list");
-const macroButtons = new Map();   // numéro du bouton dans MacroButtons -> bouton affiché
+const padToggle = document.getElementById("pad-toggle");
+const macroButtons = new Map();    // identifiant du bouton -> bouton affiché
+const heldMacros = new Map();      // boutons maintenus en ce moment : identifiant -> { button, timer }
+const macroQueues = new Map();     // envois en cours par bouton, pour qu'ils partent dans l'ordre
+const disarmTimers = new WeakMap();
 let macrosShown = null;
 
-function triggerMacro(macro) {
-  const button = macroButtons.get(macro.index);
-  if (!macro.toggle) {
+// Encre lisible sur la couleur d'un élément : sombre sur une teinte claire, blanche sinon
+// (luminance relative du WCAG). Vide si l'élément n'a pas de couleur.
+function inkFor(element) {
+  const channels = getComputedStyle(element).getPropertyValue("--channel-rgb").trim().split(/\s+/).map(Number);
+  if (channels.length !== 3 || channels.some(Number.isNaN)) return "";
+  const [red, green, blue] = channels.map(value => {
+    const share = value / 255;
+    return share <= 0.03928 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue > INK_LUMINANCE ? "dark" : "light";
+}
+
+// Colore un élément et choisit l'encre qui va avec. L'élément doit déjà être dans la page.
+function paint(element, color) {
+  setColor(element, color);
+  element.dataset.ink = color ? inkFor(element) : "";
+}
+
+function createMacroButton(macro) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "toggle macro";
+  button.dataset.mode = macro.mode;
+  button.dataset.wide = Boolean(macro.wide);
+  // Un mot trop long pour une case étroite s'écrit plus petit plutôt que d'être coupé.
+  button.dataset.long = macro.label.split(/\s+/).some(word => word.length > MACRO_LONG_WORD);
+  const icon = document.createElement("span");
+  icon.className = "macro-icon";
+  icon.textContent = macro.icon ?? "";
+  const label = document.createElement("span");
+  label.className = "macro-label";
+  label.textContent = macro.label;
+  button.append(icon, label);
+  return button;
+}
+
+// Les demandes d'un même bouton partent l'une après l'autre : un relâchement ne peut pas
+// doubler l'appui qui le précède.
+function sendMacro(id, on) {
+  const sent = (macroQueues.get(id) ?? Promise.resolve()).then(() => post("/api/macros/trigger", { id, on }));
+  macroQueues.set(id, sent.catch(() => {}));   // la file continue ; l'erreur est signalée par l'appelant
+  return sent;
+}
+
+// Bouton maintenu : la demande est renouvelée tant que le doigt reste posé. Si la tablette
+// se tait (veille, Wi-Fi coupé), c'est le PC qui relâche.
+function holdMacro(macro, button) {
+  if (heldMacros.has(macro.id)) return;
+  const renew = () => sendMacro(macro.id, true).catch(error => {
+    releaseMacro(macro.id);
+    report(error);
+  });
+  heldMacros.set(macro.id, { button, timer: setInterval(renew, MACRO_HOLD_RENEW_MS) });
+  button.dataset.held = "true";
+  renew();
+}
+
+function releaseMacro(id) {
+  const held = heldMacros.get(id);
+  if (!held) return;
+  clearInterval(held.timer);
+  heldMacros.delete(id);
+  held.button.dataset.held = "false";
+  sendMacro(id, false).catch(report);
+}
+
+function releaseHeldMacros() {
+  for (const id of [...heldMacros.keys()]) releaseMacro(id);
+}
+
+// Bouton à confirmation : le premier appui l'arme, le second (rendu vrai ici) agit.
+function confirmedMacro(button) {
+  const label = button.querySelector(".macro-label");
+  const disarm = () => {
+    button.dataset.armed = "false";
+    label.textContent = button.dataset.label;
+  };
+  clearTimeout(disarmTimers.get(button));
+  if (button.dataset.armed === "true") {
+    disarm();
+    return true;
+  }
+  button.dataset.armed = "true";
+  button.dataset.label = label.textContent;
+  label.textContent = "Confirmer ?";
+  disarmTimers.set(button, setTimeout(disarm, ARMED_MS));
+  return false;
+}
+
+function triggerMacro(macro, button) {
+  if (macro.mode === "pulse") {
     // Impulsion : le serveur enfonce puis relâche le bouton lui-même.
     button.dataset.flash = "true";
     setTimeout(() => { button.dataset.flash = "false"; }, MACRO_FLASH_MS);
-    post("/api/macros/trigger", { index: macro.index, on: true }).catch(report);
+    post("/api/macros/trigger", { id: macro.id, on: true }).catch(report);
     return;
   }
   const wanted = button.getAttribute("aria-pressed") !== "true";
   button.setAttribute("aria-pressed", wanted);
-  post("/api/macros/trigger", { index: macro.index, on: wanted }).catch(error => {
+  post("/api/macros/trigger", { id: macro.id, on: wanted }).catch(error => {
     button.setAttribute("aria-pressed", !wanted);
     report(error);
   });
 }
 
+function attachMacro(button, macro) {
+  if (macro.mode !== "hold") {
+    button.addEventListener("click", () => {
+      if (!macro.confirm || confirmedMacro(button)) triggerMacro(macro, button);
+    });
+    return;
+  }
+  button.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    button.setPointerCapture(event.pointerId);
+    holdMacro(macro, button);
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    button.addEventListener(type, () => releaseMacro(macro.id));
+  }
+  button.addEventListener("contextmenu", event => event.preventDefault());   // l'appui long ne doit pas ouvrir de menu
+}
+
+// Les boutons sans groupe viennent d'abord, puis chaque groupe sous son intertitre, dans
+// l'ordre où les groupes apparaissent.
 function renderMacros(macros) {
-  const signature = JSON.stringify(macros.map(({ index, label, toggle }) => [index, label, toggle]));
+  const signature = JSON.stringify(macros.map(({ on, ...shape }) => shape));
   if (signature !== macrosShown) {
     macrosShown = signature;
+    releaseHeldMacros();
     macroButtons.clear();
-    macroList.replaceChildren(...macros.map(macro => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "toggle macro";
-      button.textContent = macro.label;
-      button.addEventListener("click", () => triggerMacro(macro));
-      macroButtons.set(macro.index, button);
-      return button;
-    }));
+    const groups = new Map([["", []]]);
+    for (const macro of macros) {
+      const name = macro.group ?? "";
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(macro);
+    }
+    const items = [];
+    for (const [name, members] of groups) {
+      if (name) {
+        const caption = document.createElement("h3");
+        caption.className = "macro-group";
+        caption.textContent = name;
+        items.push(caption);
+      }
+      for (const macro of members) {
+        const button = createMacroButton(macro);
+        attachMacro(button, macro);
+        macroButtons.set(macro.id, button);
+        items.push(button);
+      }
+    }
+    macroList.replaceChildren(...items);
+    for (const macro of macros) paint(macroButtons.get(macro.id), macro.color);
     macrosPanel.classList.toggle("is-empty", macros.length === 0);
-    splitter.hidden = macros.length === 0;
-    macrosTab.hidden = macros.length === 0;
-    // Plus aucune macro alors que leur onglet est ouvert : retour aux entrées.
-    if (macros.length === 0 && macrosTab.getAttribute("aria-selected") === "true") document.getElementById("tab-strips").click();
+    splitter.hidden = padToggle.hidden = macrosTab.hidden = macros.length === 0;
+    if (macros.length === 0) {
+      // Plus aucune macro alors que leur onglet ou leur pavé est ouvert : retour à la console.
+      if (macrosTab.getAttribute("aria-selected") === "true") document.getElementById("tab-strips").click();
+      if (document.body.dataset.view === "pad") setView("console");
+    }
   }
   for (const macro of macros) {
-    if (macro.toggle) macroButtons.get(macro.index).setAttribute("aria-pressed", macro.on);
+    if (macro.mode !== "pulse") macroButtons.get(macro.id).setAttribute("aria-pressed", macro.on);
   }
+}
+
+function setupPad() {
+  padToggle.addEventListener("click", () => setView(document.body.dataset.view === "pad" ? "console" : "pad"));
+  let wanted = false;
+  try {
+    wanted = localStorage.getItem(PAD_STORAGE_KEY) === "1";
+  } catch {
+    // Stockage indisponible : on démarre sur la console.
+  }
+  if (wanted) setView("pad");
+  // Un bouton maintenu ne survit ni à la mise en veille ni à la fermeture de la page.
+  window.addEventListener("pagehide", releaseHeldMacros);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") releaseHeldMacros();
+  });
 }
 
 // Poignée entre les voies et les macros (vue console) : la largeur choisie est retenue
@@ -899,15 +1057,25 @@ function renderPatch() {
   drawLinks();
 }
 
-function setPatchView(active) {
-  patch.element.hidden = !active;
-  mainElement.classList.toggle("is-patch", active);
-  document.body.dataset.view = active ? "patch" : "console";
-  patch.toggle.setAttribute("aria-pressed", active);
-  if (active) {
-    setReordering(false);
-    renderPatch();
+// En mode console, trois vues se partagent l'écran : la console ("console"), le routage
+// par liens ("patch") et le pavé de boutons macro ("pad"). Le pavé est retenu d'une
+// ouverture à l'autre, pour une tablette qui ne sert qu'à cela.
+function setView(name) {
+  const patchActive = name === "patch";
+  const padActive = name === "pad";
+  patch.element.hidden = !patchActive;
+  mainElement.classList.toggle("is-patch", patchActive);
+  mainElement.classList.toggle("is-pad", padActive);
+  document.body.dataset.view = name;
+  patch.toggle.setAttribute("aria-pressed", patchActive);
+  padToggle.setAttribute("aria-pressed", padActive);
+  try {
+    localStorage.setItem(PAD_STORAGE_KEY, padActive ? "1" : "0");
+  } catch {
+    // Stockage indisponible : la vue ne sera pas retenue.
   }
+  if (name !== "console") setReordering(false);
+  if (patchActive) renderPatch();
 }
 
 // Entrée et sortie reliées par un glissé, quel que soit le sens dans lequel il a été fait.
@@ -918,7 +1086,7 @@ function patchPair(pad, target) {
 }
 
 function setupPatch() {
-  patch.toggle.addEventListener("click", () => setPatchView(patch.element.hidden));
+  patch.toggle.addEventListener("click", () => setView(patch.element.hidden ? "patch" : "console"));
   new ResizeObserver(schedulePatch).observe(patch.board);
 
   let drag = null;
@@ -1011,11 +1179,9 @@ const settings = {
   form: document.getElementById("scene-form"),
   name: document.getElementById("scene-name"),
   macros: document.getElementById("settings-macros"),
-  macroForm: document.getElementById("macro-form"),
-  macroIndex: document.getElementById("macro-index"),
-  macroLabel: document.getElementById("macro-label"),
-  macroKind: document.getElementById("macro-kind"),
+  body: document.querySelector("#settings .settings-body"),
   tab: "channels",   // rubrique affichée, retenue tant que la page reste ouverte
+  sorting: false,    // une ligne de bouton macro est en cours de déplacement
 };
 
 function setHidden(bank, index, hidden) {
@@ -1070,17 +1236,183 @@ function renderSettings() {
     return item;
   }));
 
-  settings.macros.replaceChildren(...server.macros.map(macro => {
-    const item = templates.macroRow.content.firstElementChild.cloneNode(true);
-    item.querySelector("span").textContent = `N° ${macro.index} · ${macro.label} · ${macro.toggle ? "deux positions" : "impulsion"}`;
-    item.querySelector("button").addEventListener("click", () => {
-      post("/api/macros/delete", { index: macro.index }).then(notify(`Bouton « ${macro.label} » retiré`)).catch(report);
-    });
-    return item;
-  }));
+  // Pendant qu'on déplace une ligne, la liste reste telle que le doigt l'a rangée.
+  if (!settings.sorting) {
+    settings.macros.replaceChildren(...server.macros.map(macro => {
+      const item = templates.macroRow.content.firstElementChild.cloneNode(true);
+      item.dataset.id = macro.id;
+      item.querySelector(".macro-chip").textContent = macro.icon ?? "";
+      item.querySelector("strong").textContent = macro.label;
+      item.querySelector("small").textContent = [`N° ${macro.index}`, MACRO_MODES[macro.mode], macro.group].filter(Boolean).join(" · ");
+      item.querySelector('[data-action="edit"]').addEventListener("click", () => openMacroEditor(macro));
+      item.querySelector('[data-action="delete"]').addEventListener("click", () => {
+        post("/api/macros/delete", { id: macro.id }).then(notify(`Bouton « ${macro.label} » retiré`)).catch(report);
+      });
+      return item;
+    }));
+    server.macros.forEach((macro, position) => paint(settings.macros.children[position].querySelector(".macro-chip"), macro.color));
+  }
 
   document.getElementById("settings-scenes-empty").hidden = server.scenes.length > 0;
   document.getElementById("settings-macros-empty").hidden = server.macros.length > 0;
+}
+
+// ───────────── Réglages : éditeur de bouton macro ─────────────
+// Le même formulaire sert à créer un bouton et à en modifier un ; un aperçu montre le
+// bouton tel qu'il sera, couleur et contraste compris.
+
+const macroEditor = {
+  browser: document.getElementById("macro-browser"),
+  form: document.getElementById("macro-form"),
+  title: document.getElementById("macro-editor-title"),
+  preview: document.getElementById("macro-preview"),
+  index: document.getElementById("macro-index"),
+  label: document.getElementById("macro-label"),
+  kind: document.getElementById("macro-kind"),
+  icon: document.getElementById("macro-icon"),
+  icons: document.getElementById("macro-icons"),
+  group: document.getElementById("macro-group"),
+  groups: document.getElementById("macro-groups"),
+  wide: document.getElementById("macro-wide"),
+  confirm: document.getElementById("macro-confirm"),
+  submit: document.getElementById("macro-submit"),
+  id: 0,       // 0 : création ; sinon l'identifiant du bouton modifié
+  color: "",
+};
+
+function macroDraft() {
+  const mode = macroEditor.kind.value;
+  return {
+    id: macroEditor.id,
+    index: Number(macroEditor.index.value),
+    label: macroEditor.label.value.trim(),
+    mode,
+    color: macroEditor.color,
+    icon: macroEditor.icon.value.trim(),
+    wide: macroEditor.wide.checked,
+    group: macroEditor.group.value.trim(),
+    confirm: macroEditor.confirm.checked && mode !== "hold",
+  };
+}
+
+function renderMacroPreview() {
+  const draft = macroDraft();
+  // Un bouton maintenu agit dès que le doigt se pose : il n'y a rien à confirmer.
+  macroEditor.confirm.disabled = draft.mode === "hold";
+  const button = createMacroButton({ ...draft, label: draft.label || "Libellé" });
+  macroEditor.preview.replaceChildren(button);
+  paint(button, draft.color);
+  for (const choice of macroEditor.icons.children) choice.setAttribute("aria-pressed", choice.textContent === draft.icon);
+}
+
+function openMacroEditor(macro = null) {
+  macroEditor.id = macro?.id ?? 0;
+  macroEditor.color = macro?.color ?? "";
+  macroEditor.title.textContent = macro ? `Modifier « ${macro.label} »` : "Nouveau bouton";
+  macroEditor.submit.textContent = macro ? "Enregistrer" : "Ajouter";
+  macroEditor.index.value = macro?.index ?? "";
+  macroEditor.label.value = macro?.label ?? "";
+  macroEditor.kind.value = macro?.mode ?? "pulse";
+  macroEditor.icon.value = macro?.icon ?? "";
+  macroEditor.group.value = macro?.group ?? "";
+  macroEditor.wide.checked = Boolean(macro?.wide);
+  macroEditor.confirm.checked = Boolean(macro?.confirm);
+  const groups = [...new Set(server.macros.map(other => other.group).filter(Boolean))];
+  macroEditor.groups.replaceChildren(...groups.map(name => new Option(name)));
+  macroEditor.selectColor(macroEditor.color);
+  macroEditor.browser.hidden = true;
+  macroEditor.form.hidden = false;
+  settings.body.scrollTop = 0;
+  renderMacroPreview();
+}
+
+function closeMacroEditor() {
+  macroEditor.form.hidden = true;
+  macroEditor.browser.hidden = false;
+}
+
+function setupMacroEditor() {
+  macroEditor.selectColor = createSwatches(document.getElementById("macro-swatches"), color => {
+    macroEditor.color = color;
+    macroEditor.selectColor(color);
+    renderMacroPreview();
+  });
+  macroEditor.icons.replaceChildren(...MACRO_ICONS.map(icon => {
+    const choice = document.createElement("button");
+    choice.type = "button";
+    choice.textContent = icon;
+    choice.addEventListener("click", () => {
+      macroEditor.icon.value = macroEditor.icon.value.trim() === icon ? "" : icon;
+      renderMacroPreview();
+    });
+    return choice;
+  }));
+  macroEditor.form.addEventListener("input", renderMacroPreview);
+  document.getElementById("macro-add").addEventListener("click", () => openMacroEditor());
+  document.getElementById("macro-cancel").addEventListener("click", closeMacroEditor);
+  document.getElementById("macro-test").addEventListener("click", () => {
+    if (macroEditor.index.value === "" || !macroEditor.index.checkValidity()) {
+      showToast("Indique d'abord un numéro de 0 à 79", "error");
+      return;
+    }
+    const index = Number(macroEditor.index.value);
+    post("/api/macros/test", { index }).then(notify(`Appui envoyé au bouton n° ${index}`)).catch(report);
+  });
+  macroEditor.form.addEventListener("submit", event => {
+    event.preventDefault();
+    const draft = macroDraft();
+    if (!draft.label) return;
+    post("/api/macros/save", draft).then(() => {
+      closeMacroEditor();
+      showToast(`Bouton « ${draft.label} » ${draft.id ? "modifié" : "ajouté"}`);
+    }).catch(report);
+  });
+}
+
+// Les lignes de la liste se déplacent par leur poignée ; l'ordre est enregistré au lâcher.
+function setupMacroSorting() {
+  const list = settings.macros;
+  const idsOf = () => [...list.children].map(row => Number(row.dataset.id));
+  let drag = null;
+  list.addEventListener("pointerdown", event => {
+    const grip = event.target.closest(".grip");
+    if (!grip || event.button !== 0) return;
+    const item = grip.closest("li");
+    drag = { item, grab: event.clientY - item.getBoundingClientRect().top, before: idsOf().join() };
+    grip.setPointerCapture(event.pointerId);
+    item.dataset.moving = "true";
+    settings.sorting = true;
+  });
+  list.addEventListener("pointermove", event => {
+    if (!drag) return;
+    const { item } = drag;
+    // Approcher le haut ou le bas de la fenêtre fait défiler la liste.
+    const area = settings.body.getBoundingClientRect();
+    if (event.clientY < area.top + REORDER_EDGE_PX) settings.body.scrollTop -= REORDER_SCROLL_PX;
+    else if (event.clientY > area.bottom - REORDER_EDGE_PX) settings.body.scrollTop += REORDER_SCROLL_PX;
+    const start = event.clientY - list.getBoundingClientRect().top - drag.grab;
+    const center = start + item.offsetHeight / 2;
+    // La ligne prend place devant la première voisine dont elle n'a pas dépassé le milieu.
+    const next = [...list.children].find(other => other !== item && center < other.offsetTop + other.offsetHeight / 2) ?? null;
+    if (item.nextElementSibling !== next) list.insertBefore(item, next);
+    item.style.transform = `translateY(${start - item.offsetTop}px)`;
+  });
+  const drop = () => {
+    if (!drag) return;
+    const { item, before } = drag;
+    drag = null;
+    item.style.transform = "";
+    item.dataset.moving = "false";
+    settings.sorting = false;
+    const order = idsOf();
+    if (order.join() === before) return;
+    post("/api/macros/order", { order }).catch(error => {
+      report(error);
+      renderSettings();   // l'ordre refusé ne doit pas rester affiché
+    });
+  };
+  list.addEventListener("pointerup", drop);
+  list.addEventListener("pointercancel", drop);
 }
 
 // Affiche une rubrique des réglages et ouvre la fenêtre si elle ne l'est pas déjà.
@@ -1093,6 +1425,7 @@ function openSettings(tab = settings.tab) {
     panel.hidden = panel.dataset.settingsPanel !== tab;
   }
   if (settings.element.open) return;
+  closeMacroEditor();
   renderSettings();
   refreshUpdate();
   settings.element.showModal();
@@ -1224,7 +1557,7 @@ function setupSettings() {
   confirmOnSecondTap(update.apply, "Installer la mise à jour", "Redémarrer Régie ?", applyUpdate);
   document.getElementById("reorder-start").addEventListener("click", () => {
     settings.element.close();
-    setPatchView(false);
+    setView("console");
     setReordering(true);
   });
   document.getElementById("settings-close").addEventListener("click", () => settings.element.close());
@@ -1233,19 +1566,6 @@ function setupSettings() {
   });
   confirmOnSecondTap(document.getElementById("engine-restart"), "Redémarrer le moteur audio", "Couper le son un instant ?", () => {
     post("/api/engine/restart", {}).then(() => showToast("Redémarrage du moteur audio demandé")).catch(report);
-  });
-  settings.macroForm.addEventListener("submit", event => {
-    event.preventDefault();
-    const macro = {
-      index: Number(settings.macroIndex.value),
-      label: settings.macroLabel.value.trim(),
-      toggle: settings.macroKind.value === "toggle",
-    };
-    if (!macro.label || !Number.isInteger(macro.index)) return;
-    post("/api/macros/save", macro).then(() => {
-      settings.macroForm.reset();
-      showToast(`Bouton « ${macro.label} » ajouté`);
-    }).catch(report);
   });
   settings.form.addEventListener("submit", event => {
     event.preventDefault();
@@ -1268,6 +1588,7 @@ const connection = { source: null, lastEventAt: 0, lastConnectAt: 0, stale: fals
 function updateInteractivity() {
   const blocked = connection.stale || lock.engaged;
   mainElement.inert = scenesElement.inert = blocked;   // la console entière, macros comprises
+  if (blocked) releaseHeldMacros();
   soloAlert.disabled = document.getElementById("settings-open").disabled = blocked;
 }
 
@@ -1451,6 +1772,9 @@ setupSoloAlert();
 setupSplitter();
 setupReorder();
 setupPatch();
+setupPad();
+setupMacroEditor();
+setupMacroSorting();
 setupWelcome();
 setupToast();
 setupKeyboard();

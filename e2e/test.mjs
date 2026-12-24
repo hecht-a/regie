@@ -296,15 +296,41 @@ section("Macros, défilement et poignée");
 await api("/api/visibility", { strips: [], buses: [] });
 await tap("#settings-open");
 await tap("#settings [data-settings-tab='macros']");
+check("sans bouton, la rubrique le dit", await visible("#settings-macros-empty") && !(await visible("#macro-form")));
+await tap("#macro-add");
+check("« Ajouter un bouton » ouvre l'éditeur à la place de la liste", await visible("#macro-form") && !(await visible("#macro-browser")));
 await page.type("#macro-index", "3");
 await page.type("#macro-label", "Micro coupé");
-await evaluate(`document.getElementById("macro-kind").value = "toggle"`);
-await tap("#macro-form button");
+await evaluate(`(() => { const kind = document.getElementById("macro-kind"); kind.value = "toggle"; kind.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+await tap("#macro-icons button");                 // 🎤
+await tap("#macro-swatches .swatch", 1);          // rouge
+await tap("#macro-wide");
+const preview = await evaluate(`(() => {
+  const button = document.querySelector("#macro-preview .macro");
+  return [button.querySelector(".macro-label").textContent, button.querySelector(".macro-icon").textContent, button.dataset.color, button.dataset.mode, button.dataset.wide].join("|");
+})()`);
+check("l'aperçu suit la saisie", preview === "Micro coupé|🎤|red|toggle|true", preview);
+await tap("#macro-test");
+await sleep(300);
+check("« Tester » envoie un appui au numéro saisi", (await texts("#toast"))[0] === "Appui envoyé au bouton n° 3", await texts("#toast"));
+await tap("#macro-submit");
 await sleep(400);
-for (const [index, label] of [[7, "Jingle"], [8, "Applaudissements"], [9, "Rires"]]) await api("/api/macros/save", { index, label, toggle: false });
+check("le bouton est ajouté et la liste revient",
+  (await texts("#toast"))[0] === "Bouton « Micro coupé » ajouté" && await visible("#macro-browser") && !(await visible("#macro-form"))
+  && (await texts("#settings-macros li small"))[0] === "N° 3 · deux positions", await texts("#settings-macros li small"));
+for (const macro of [
+  { index: 7, label: "Jingle", mode: "pulse", color: "#1d3557" },
+  { index: 8, label: "Applaudissements", mode: "pulse", group: "Sons", confirm: true },
+  { index: 9, label: "Rires", mode: "pulse", group: "Sons" },
+]) await api("/api/macros/save", macro);
 await sleep(400);
 await tap("#settings-close");
 check("les boutons macro apparaissent avec leur poignée", await count("#macro-list .macro") === 4 && await visible("#splitter"));
+check("un groupe a son intertitre, après les boutons sans groupe",
+  (await texts("#macro-list > *")).join("|") === "🎤Micro coupé|Jingle|Sons|Applaudissements|Rires", await texts("#macro-list > *"));
+const inks = await evaluate(`[...document.querySelectorAll("#macro-list .macro")].slice(0, 2).map(button => button.dataset.ink + " " + getComputedStyle(button).color + " sur " + getComputedStyle(button).backgroundColor)`);
+check("le texte s'adapte à la couleur : sombre sur le rouge, blanc sur le bleu nuit",
+  inks[0] === "dark rgb(16, 20, 26) sur rgb(229, 72, 77)" && inks[1] === "light rgb(255, 255, 255) sur rgb(29, 53, 87)", inks);
 await tap("#macro-list .macro");
 await sleep(500);
 check("un bouton à deux positions s'allume", await pressed("#macro-list .macro") === "true");
@@ -313,6 +339,17 @@ await sleep(500);
 check("puis s'éteint", await pressed("#macro-list .macro") === "false");
 await tap("#macro-list .macro", 1);
 check("un bouton à impulsion n'a pas d'état", await pressed("#macro-list .macro", 1) === null);
+const armed = () => evaluate(`(() => { const b = document.querySelectorAll("#macro-list .macro")[2]; return [b.dataset.armed, b.dataset.flash ?? "false", b.querySelector(".macro-label").textContent].join("|"); })()`);
+await tap("#macro-list .macro", 2);
+check("un bouton à confirmation s'arme au premier appui, sans agir", await armed() === "true|false|Confirmer ?", await armed());
+// L'éclair d'un bouton à impulsion ne dure qu'un quart de seconde : on note son passage.
+await evaluate(`(() => {
+  const button = document.querySelectorAll("#macro-list .macro")[2];
+  window.flashed = false;
+  new MutationObserver(() => { if (button.dataset.flash === "true") window.flashed = true; }).observe(button, { attributes: true });
+})()`);
+await tap("#macro-list .macro", 2);
+check("et agit au second", await evaluate(`window.flashed`) === true && (await armed()).startsWith("false|") && (await armed()).endsWith("|Applaudissements"), await armed());
 
 const before = await mixerLayout();
 check("avec les macros, les voies défilent", before.scrollable > 0, before);
@@ -328,6 +365,68 @@ check("la poignée élargit la colonne des macros", widened.macrosWidth === befo
 await page.reload();
 await hidePairing();
 check("la largeur choisie est retenue", (await mixerLayout()).macrosWidth === widened.macrosWidth, await mixerLayout());
+
+section("Bouton maintenu, modification et ordre");
+await api("/api/macros/save", { index: 10, label: "Toux", mode: "hold" });
+await sleep(500);
+const cough = await box("#macro-list .macro", 2);
+const coughState = () => evaluate(`(() => { const b = document.querySelectorAll("#macro-list .macro")[2]; return b.dataset.held + "|" + b.getAttribute("aria-pressed"); })()`);
+await page.touch("touchStart", cough.x, cough.y);
+await sleep(500);
+check("un bouton maintenu s'active tant que le doigt est posé", await coughState() === "true|true", await coughState());
+await sleep(1800);
+check("et le reste au-delà du délai de sécurité du PC", await coughState() === "true|true", await coughState());
+await page.touch("touchEnd");
+await sleep(500);
+check("il se relâche quand le doigt se lève", await coughState() === "false|false", await coughState());
+
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='macros']");
+await tap("#settings-macros [data-action='edit']", 1);
+check("« Modifier » ouvre l'éditeur prérempli",
+  (await texts("#macro-editor-title"))[0] === "Modifier « Jingle »" && await evaluate(`document.getElementById("macro-index").value + "|" + document.getElementById("macro-label").value + "|" + document.getElementById("macro-submit").textContent`) === "7|Jingle|Enregistrer");
+await evaluate(`(() => { const label = document.getElementById("macro-label"); label.value = "Générique"; label.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+await tap("#macro-submit");
+await sleep(500);
+check("le bouton modifié garde sa place et sa couleur",
+  (await texts("#toast"))[0] === "Bouton « Générique » modifié" && (await texts("#macro-list .macro-label")).join("|") === "Micro coupé|Générique|Toux|Applaudissements|Rires"
+  && await evaluate(`getComputedStyle(document.querySelectorAll("#macro-list .macro")[1]).backgroundColor`) === "rgb(29, 53, 87)", await texts("#macro-list .macro-label"));
+const firstGrip = await box("#settings-macros .grip", 0);
+const secondRow = await box("#settings-macros li", 1);
+await page.drag(firstGrip.x, firstGrip.y, firstGrip.x, secondRow.y + secondRow.height / 2 + 6, 16);
+await sleep(500);
+check("glisser une ligne par sa poignée change l'ordre des boutons",
+  (await texts("#settings-macros li strong")).slice(0, 2).join("|") === "Générique|Micro coupé" && (await texts("#macro-list .macro-label")).slice(0, 2).join("|") === "Générique|Micro coupé",
+  await texts("#macro-list .macro-label"));
+await tap("#settings-macros [data-action='delete']", 4);   // Toux, dernier déclaré
+await sleep(400);
+check("supprimer retire le bouton", (await texts("#macro-list .macro-label")).join("|") === "Générique|Micro coupé|Applaudissements|Rires", await texts("#macro-list .macro-label"));
+await tap("#settings-close");
+
+section("Pavé de boutons");
+const padLayout = () => evaluate(`(() => {
+  const list = document.getElementById("macro-list");
+  const wide = [...list.querySelectorAll(".macro")].find(button => button.dataset.wide === "true").getBoundingClientRect();
+  const normal = [...list.querySelectorAll(".macro")].find(button => button.dataset.wide !== "true").getBoundingClientRect();
+  return { view: document.body.dataset.view, columns: getComputedStyle(list).gridTemplateColumns.split(" ").length, ratio: Math.round(wide.width / normal.width * 10) / 10, height: Math.round(normal.height), width: Math.round(list.getBoundingClientRect().width) };
+})()`);
+await tap("#pad-toggle");
+await sleep(300);
+const pad = await padLayout();
+check("le pavé met les boutons en plein écran, en grande grille",
+  pad.view === "pad" && !(await visible("#mixer")) && pad.columns >= 5 && pad.height >= 112 && pad.width > 1000, pad);
+check("un bouton double largeur occupe deux cases", pad.ratio > 2 && pad.ratio < 2.2, pad);
+await tap("#macro-list .macro", 1);
+await sleep(500);
+check("les boutons du pavé agissent", await pressed("#macro-list .macro", 1) === "true");
+await tap("#macro-list .macro", 1);
+await page.reload();
+await hidePairing();
+check("le pavé est retenu d'une ouverture à l'autre", (await padLayout()).view === "pad" && await pressed("#pad-toggle") === "true");
+await tap("#patch-toggle");
+check("le routage prend la place du pavé", await visible("#patch") && await pressed("#pad-toggle") === "false" && await evaluate(`document.body.dataset.view`) === "patch");
+await tap("#patch-toggle");
+check("puis on revient à la console", await visible("#mixer") && await evaluate(`document.body.dataset.view`) === "console");
 
 section("Verrouillage");
 await tap("#lock");
