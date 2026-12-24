@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -79,13 +80,16 @@ const (
 
 // SceneChannel est le réglage d'une voie mémorisé dans une scène. Sends et Returns
 // manquent dans les scènes d'avant les effets : les rappeler laisse alors les effets
-// comme ils sont.
+// comme ils sont. Il en va de même de RouteGains (niveau de chaque lien) et de Controls
+// (traitements de la voie), venus plus tard encore.
 type SceneChannel struct {
-	Gain    float64   `json:"gain"`
-	Mute    bool      `json:"mute"`
-	Routes  []bool    `json:"routes,omitempty"`
-	Sends   []float64 `json:"sends,omitempty"`
-	Returns []float64 `json:"returns,omitempty"`
+	Gain       float64            `json:"gain"`
+	Mute       bool               `json:"mute"`
+	Routes     []bool             `json:"routes,omitempty"`
+	RouteGains []float64          `json:"routeGains,omitempty"`
+	Sends      []float64          `json:"sends,omitempty"`
+	Returns    []float64          `json:"returns,omitempty"`
+	Controls   map[string]float64 `json:"controls,omitempty"`
 }
 
 // Scene est un état complet du mixeur, rappelable d'un appui. Le solo, réglage
@@ -415,10 +419,13 @@ func (c Config) sceneNames() []string {
 func sceneFromState(name string, state State) Scene {
 	scene := Scene{Name: name}
 	for _, strip := range state.Strips {
-		scene.Strips = append(scene.Strips, SceneChannel{Gain: strip.Gain, Mute: strip.Mute, Routes: slices.Clone(strip.Routes), Sends: slices.Clone(strip.Sends)})
+		scene.Strips = append(scene.Strips, SceneChannel{
+			Gain: strip.Gain, Mute: strip.Mute, Routes: slices.Clone(strip.Routes), RouteGains: slices.Clone(strip.RouteGains),
+			Sends: slices.Clone(strip.Sends), Controls: maps.Clone(strip.Controls),
+		})
 	}
 	for _, bus := range state.Buses {
-		scene.Buses = append(scene.Buses, SceneChannel{Gain: bus.Gain, Mute: bus.Mute, Returns: slices.Clone(bus.Returns)})
+		scene.Buses = append(scene.Buses, SceneChannel{Gain: bus.Gain, Mute: bus.Mute, Returns: slices.Clone(bus.Returns), Controls: maps.Clone(bus.Controls)})
 	}
 	return scene
 }
@@ -437,8 +444,23 @@ func (s Scene) script(layout Layout) string {
 			fmt.Fprintf(&script, "%s[%d].%s=%.1f;", prefix, index, param(layout.Effects[j]), min(EffectLevelMax, max(0, level)))
 		}
 	}
+	// Seuls les traitements que la voie possède dans cette édition sont rappelés, dans
+	// l'ordre de leur liste pour que le script soit toujours le même.
+	writeControls := func(specs []ControlSpec, index, physical int, values map[string]float64) {
+		for _, spec := range specs {
+			if value, saved := values[spec.Key]; saved && spec.fits(index, physical) {
+				script.WriteString(spec.script(index, value))
+			}
+		}
+	}
 	for i, strip := range s.Strips[:min(len(s.Strips), len(layout.stripNames()))] {
 		write("Strip", i, strip)
+		if layout.RouteGains {
+			for j, gain := range strip.RouteGains[:min(len(strip.RouteGains), len(layout.Routes))] {
+				fmt.Fprintf(&script, "%s=%.1f;", routeGainParam(i, j), min(GainMax, max(GainMin, gain)))
+			}
+		}
+		writeControls(layout.StripControls, i, len(layout.PhysicalStrips), strip.Controls)
 		for j, enabled := range strip.Routes[:min(len(strip.Routes), len(layout.Routes))] {
 			fmt.Fprintf(&script, "Strip[%d].%s=%d;", i, layout.Routes[j], bit(enabled))
 		}
@@ -449,6 +471,7 @@ func (s Scene) script(layout Layout) string {
 	for i, bus := range s.Buses[:min(len(s.Buses), len(layout.busNames()))] {
 		write("Bus", i, bus)
 		writeEffects("Bus", i, bus.Returns, returnParam)
+		writeControls(layout.BusControls, i, len(layout.PhysicalBuses), bus.Controls)
 	}
 	return script.String()
 }

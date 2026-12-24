@@ -137,7 +137,7 @@ func TestReadStateDescribesEffects(t *testing.T) {
 }
 
 func TestReadStateWithoutEffects(t *testing.T) {
-	state, err := readState(newDemoRemote(), layouts[KindBanana])
+	state, err := readState(newDemoRemoteOf(KindBanana), layouts[KindBanana])
 	if err != nil {
 		t.Fatal(err)
 	}

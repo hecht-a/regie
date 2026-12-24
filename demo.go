@@ -19,7 +19,10 @@ var demoMacroInstruction = regexp.MustCompile(`^Command\.Button\[(\d+)\]\.State=
 
 // Une instruction de réglage : le nom du paramètre, puis sa valeur. Seuls les paramètres
 // que la démo possède sont acceptés (voir Run).
-var demoInstruction = regexp.MustCompile(`^((?:Strip|Bus)\[\d+\]\.\w+|Fx\.\w+\.On)=(-?\d+(?:\.\d+)?)$`)
+var demoInstruction = regexp.MustCompile(`^((?:Strip|Bus)\[\d+\]\.\w+(?:\.\w+|\[\d+\])?|Option\.delay\[\d+\]|Fx\.\w+\.On)=(-?\d+(?:\.\d+)?)$`)
+
+// Le mode d'une sortie : en choisir un éteint les autres, comme dans Voicemeeter.
+var demoBusMode = regexp.MustCompile(`^(Bus\[\d+\]\.mode\.)\w+$`)
 
 // demoLauncher simule le menu Démarrer : il n'ouvre rien et retient ce qu'on lui demande.
 type demoLauncher struct {
@@ -83,9 +86,12 @@ type demoRemote struct {
 	macroLog   []string // historique des appuis, pour les tests
 }
 
-func newDemoRemote() *demoRemote {
+func newDemoRemote() *demoRemote { return newDemoRemoteOf(KindPotato) }
+
+// newDemoRemoteOf simule une autre édition : les voies et les réglages qu'elle n'a pas manquent.
+func newDemoRemoteOf(kind Kind) *demoRemote {
 	demo := &demoRemote{values: map[string]float32{}, labels: map[string]string{}, dirty: true, started: time.Now(), macros: map[int]bool{}}
-	layout := layouts[KindPotato]
+	layout := layouts[kind]
 	stripLabels := []string{"Micro", "Guitare", "", "", "Console", "Musique", "Discord", "Jeu"}
 	stripGains := []float32{0, -6, 0, 0, -12, -18.5, -3, -9}
 	for i := range layout.stripNames() {
@@ -117,8 +123,49 @@ func newDemoRemote() *demoRemote {
 	demo.values["Strip[0].Reverb"], demo.values["Strip[1].Reverb"], demo.values["Strip[1].Delay"] = 4, 6, 3
 	demo.values["Bus[0].ReturnReverb"], demo.values["Bus[5].ReturnReverb"], demo.values["Bus[0].ReturnDelay"] = 5, 3.5, 4
 	demo.labels["Bus[0].Label"], demo.labels["Bus[1].Label"], demo.labels["Bus[5].Label"] = "Casque", "Enceintes", "Stream"
+	demo.seedControls(layout)
 	demo.values["Bus[1].Gain"] = -20
 	return demo
+}
+
+// seedControls met chaque traitement au neutre, puis en règle quelques-uns pour que la vue
+// des liens ait quelque chose à montrer : voix traitée, musique limitée, casque égalisé.
+func (d *demoRemote) seedControls(layout Layout) {
+	neutral := map[string]float32{"limit": 12}
+	seed := func(target string) {
+		specs, count, physical, _ := layout.controls(target)
+		for index := range count {
+			for _, spec := range specs {
+				if !spec.fits(index, physical) {
+					continue
+				}
+				for rank, param := range spec.params(index) {
+					d.values[param] = neutral[spec.Key]
+					if len(spec.Choices) > 0 {
+						d.values[param] = float32(bit(rank == 0))
+					}
+				}
+			}
+		}
+	}
+	seed("strip")
+	seed("bus")
+	for strip := range layout.stripNames() {
+		for bus := range layout.Routes {
+			d.values[routeGainParam(strip, bus)] = 0
+		}
+	}
+	for param, value := range map[string]float32{
+		"Strip[0].Gate": 3, "Strip[0].Comp": 4.5, "Strip[0].Denoiser": 2,
+		"Strip[1].Comp": 2, "Strip[1].EQ.on": 1,
+		"Strip[5].EQGain1": 3, "Strip[5].EQGain3": -2, "Strip[5].Limit": -3,
+		"Bus[0].EQ.on": 1, "Bus[1].Limit": -3, "Bus[5].Limit": -1,
+		routeGainParam(0, 0): -6, routeGainParam(5, 0): -12,
+	} {
+		if _, known := d.values[param]; known {
+			d.values[param] = value
+		}
+	}
 }
 
 func (d *demoRemote) Login() error        { return nil }
@@ -202,6 +249,13 @@ func (d *demoRemote) Run(script string) error {
 		value, err := strconv.ParseFloat(match[2], 32)
 		if err != nil {
 			return err
+		}
+		if mode := demoBusMode.FindStringSubmatch(param); mode != nil && value != 0 {
+			for other := range d.values {
+				if strings.HasPrefix(other, mode[1]) {
+					d.values[other] = 0
+				}
+			}
 		}
 		d.values[param] = float32(value)
 		d.dirty = true

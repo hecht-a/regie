@@ -87,6 +87,8 @@ var potatoEffects = []EffectSpec{
 // Layout décrit les strips et les bus d'une édition de Voicemeeter. Routes liste les
 // paramètres d'envoi d'un strip vers les bus (Strip[i].A1…), dans l'ordre des bus.
 // Effects liste les effets : seules les entrées matérielles ont un bouton d'envoi.
+// StripControls et BusControls listent les traitements des voies, RouteGains dit si chaque
+// lien a son propre niveau : ces trois-là sont remplis d'après l'édition (controls.go).
 type Layout struct {
 	Name           string
 	PhysicalStrips []string
@@ -95,6 +97,9 @@ type Layout struct {
 	VirtualBuses   []string
 	Routes         []string
 	Effects        []EffectSpec
+	StripControls  []ControlSpec
+	BusControls    []ControlSpec
+	RouteGains     bool
 }
 
 var layouts = map[Kind]Layout{
@@ -135,8 +140,9 @@ func (l Layout) sendsFrom(strip int) bool {
 	return len(l.Effects) > 0 && strip < len(l.PhysicalStrips)
 }
 
-// readable ne garde que les effets que ce Voicemeeter sait lire, et rend le nom de ceux
-// qu'il a fallu écarter : un paramètre inconnu ne doit pas faire tomber toute la console.
+// readable ne garde que les effets et les traitements que ce Voicemeeter sait lire, et rend
+// le nom de ceux qu'il a fallu écarter : un paramètre inconnu ne doit pas faire tomber
+// toute la console.
 func (l Layout) readable(remote Remote) (Layout, []string) {
 	var kept []EffectSpec
 	var dropped []string
@@ -156,24 +162,39 @@ func (l Layout) readable(remote Remote) (Layout, []string) {
 		}
 	}
 	l.Effects = kept
+	var unreadable []string
+	l.StripControls, unreadable = readableControls(remote, "strip", l.StripControls, len(l.stripNames()), len(l.PhysicalStrips))
+	dropped = append(dropped, unreadable...)
+	l.BusControls, unreadable = readableControls(remote, "bus", l.BusControls, len(l.busNames()), len(l.PhysicalBuses))
+	dropped = append(dropped, unreadable...)
+	if l.RouteGains {
+		if _, err := remote.Float(routeGainParam(0, 0)); err != nil {
+			l.RouteGains = false
+			dropped = append(dropped, "routeGain")
+		}
+	}
 	return l, dropped
 }
 
 // Channel est un strip ou un bus tel que l'interface l'affiche. Solo et Routes ne
 // concernent que les strips ; Hidden vient de la configuration de la télécommande.
 // Sends (entrées matérielles) et Returns (sorties) suivent l'ordre de State.Effects.
+// RouteGains, le niveau de chaque lien d'une entrée, suit l'ordre de State.Routes.
+// Controls porte les traitements que la voie possède, par clé (voir State.Controls).
 type Channel struct {
-	Name    string    `json:"name"`
-	Label   string    `json:"label"`
-	Group   string    `json:"group"`
-	Gain    float64   `json:"gain"`
-	Mute    bool      `json:"mute"`
-	Solo    bool      `json:"solo"`
-	Hidden  bool      `json:"hidden"`
-	Color   string    `json:"color"`
-	Routes  []bool    `json:"routes,omitempty"`
-	Sends   []float64 `json:"sends,omitempty"`
-	Returns []float64 `json:"returns,omitempty"`
+	Name       string             `json:"name"`
+	Label      string             `json:"label"`
+	Group      string             `json:"group"`
+	Gain       float64            `json:"gain"`
+	Mute       bool               `json:"mute"`
+	Solo       bool               `json:"solo"`
+	Hidden     bool               `json:"hidden"`
+	Color      string             `json:"color"`
+	Routes     []bool             `json:"routes,omitempty"`
+	RouteGains []float64          `json:"routeGains,omitempty"`
+	Sends      []float64          `json:"sends,omitempty"`
+	Returns    []float64          `json:"returns,omitempty"`
+	Controls   map[string]float64 `json:"controls,omitempty"`
 }
 
 // Effect est un effet tel que l'interface l'affiche. On n'a de sens que si Switchable.
@@ -191,17 +212,18 @@ type MacroState struct {
 
 // State est l'état complet envoyé à l'interface.
 type State struct {
-	Connected  bool         `json:"connected"`
-	Title      string       `json:"title"`
-	Version    string       `json:"version"`
-	StripOrder []int        `json:"stripOrder"` // ordre d'affichage des entrées
-	BusOrder   []int        `json:"busOrder"`
-	Routes     []string     `json:"routes"`
-	Effects    []Effect     `json:"effects"`
-	Scenes     []string     `json:"scenes"`
-	Macros     []MacroState `json:"macros"`
-	Strips     []Channel    `json:"strips"`
-	Buses      []Channel    `json:"buses"`
+	Connected  bool          `json:"connected"`
+	Title      string        `json:"title"`
+	Version    string        `json:"version"`
+	StripOrder []int         `json:"stripOrder"` // ordre d'affichage des entrées
+	BusOrder   []int         `json:"busOrder"`
+	Routes     []string      `json:"routes"`
+	Effects    []Effect      `json:"effects"`
+	Controls   []ControlInfo `json:"controls"`
+	Scenes     []string      `json:"scenes"`
+	Macros     []MacroState  `json:"macros"`
+	Strips     []Channel     `json:"strips"`
+	Buses      []Channel     `json:"buses"`
 }
 
 // Levels porte les niveaux en dixièmes de dB, un par strip puis un par bus.
@@ -212,12 +234,13 @@ type Levels struct {
 
 // Command est une demande de réglage venue de l'interface.
 type Command struct {
-	Target string  `json:"target"` // "strip", "bus" ou "effect"
-	Index  int     `json:"index"`
-	Param  string  `json:"param"`  // "gain", "mute" ; strip : "solo", "route", "send" ; bus : "return" ; effet : "on"
-	Route  string  `json:"route"`  // bus visé quand Param vaut "route" (ex. "A1")
-	Effect string  `json:"effect"` // effet visé par "send", "return" et "on" (ex. "reverb")
-	Value  float64 `json:"value"`
+	Target  string  `json:"target"` // "strip", "bus" ou "effect"
+	Index   int     `json:"index"`
+	Param   string  `json:"param"`   // "gain", "mute", "control" ; strip : "solo", "route", "routeGain", "send" ; bus : "return" ; effet : "on"
+	Route   string  `json:"route"`   // bus visé quand Param vaut "route" ou "routeGain" (ex. "A1")
+	Effect  string  `json:"effect"`  // effet visé par "send", "return" et "on" (ex. "reverb")
+	Control string  `json:"control"` // traitement visé par "control" (ex. "comp")
+	Value   float64 `json:"value"`
 }
 
 func roundTenth(value float64) float64 { return math.Round(value*10) / 10 }
@@ -283,6 +306,14 @@ func readStrip(remote Remote, layout Layout, index int, name string) (Channel, e
 			return Channel{}, err
 		}
 	}
+	if layout.RouteGains {
+		if strip.RouteGains, err = readRouteGains(remote, layout, index); err != nil {
+			return Channel{}, err
+		}
+	}
+	if strip.Controls, err = readControls(remote, layout.StripControls, index, len(layout.PhysicalStrips)); err != nil {
+		return Channel{}, err
+	}
 	return strip, nil
 }
 
@@ -307,7 +338,7 @@ func readState(remote Remote, layout Layout) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	state := State{Connected: true, Title: layout.Name, Routes: layout.Routes, Effects: effects}
+	state := State{Connected: true, Title: layout.Name, Routes: layout.Routes, Effects: effects, Controls: layout.controlInfos()}
 	for i, name := range layout.stripNames() {
 		strip, err := readStrip(remote, layout, i, name)
 		if err != nil {
@@ -329,6 +360,9 @@ func readState(remote Remote, layout Layout) (State, error) {
 			if bus.Returns, err = readEffectLevels(remote, layout, prefix, returnParam); err != nil {
 				return State{}, err
 			}
+		}
+		if bus.Controls, err = readControls(remote, layout.BusControls, i, len(layout.PhysicalBuses)); err != nil {
+			return State{}, err
 		}
 		state.Buses = append(state.Buses, bus)
 	}
@@ -392,6 +426,12 @@ func (c Command) script(layout Layout) (string, error) {
 	}
 	if c.Target == "effect" || c.Param == "send" || c.Param == "return" {
 		return c.effectScript(layout)
+	}
+	if c.Param == "control" {
+		return c.controlScript(layout)
+	}
+	if c.Param == "routeGain" {
+		return c.routeGainScript(layout)
 	}
 	var prefix string
 	var count int

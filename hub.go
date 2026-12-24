@@ -667,7 +667,7 @@ func (h *Hub) connect() {
 	}
 	layout, unreadable := layout.readable(h.remote)
 	if len(unreadable) > 0 {
-		log.Printf("effets illisibles sur ce Voicemeeter, laissés de côté : %s", strings.Join(unreadable, ", "))
+		log.Printf("réglages illisibles sur ce Voicemeeter, laissés de côté : %s", strings.Join(unreadable, ", "))
 	}
 	h.layout, h.connected, h.refresh = layout, true, true
 	log.Printf("connecté à %s", layout.Name)
