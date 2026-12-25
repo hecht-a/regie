@@ -140,7 +140,8 @@ runtime à installer.
   précédente ou arrêt sur le PC, comme la touche du clavier ; c'est le lecteur en cours
   qui y répond. Le bouton porte le symbole de la touche, sauf si un émoji est choisi.
 - **Ouvrir une application du PC** : autre action possible. L'éditeur propose les
-  raccourcis du menu Démarrer du PC (celui du compte et celui commun à tous), relus à
+  raccourcis du menu Démarrer du PC (celui du compte et celui commun à tous) et les
+  applications installées par le Microsoft Store (Apple Music, par exemple), relus à
   chaque ouverture, avec une recherche. Le bouton porte l'icône de l'application, sauf
   si un émoji est choisi. Si l'application est déjà ouverte, sa fenêtre revient à
   l'écran, même réduite dans la barre des tâches, au lieu d'en lancer une seconde ;
@@ -261,8 +262,8 @@ génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
   sur le PC.
 - Une touche multimédia se choisit parmi quatre : l'interface n'envoie pas de code de
   touche, et aucune autre touche du clavier ne peut être pressée.
-- Un bouton n'ouvre qu'un raccourci que le PC trouve lui-même dans son menu Démarrer,
-  sans argument : l'interface ne transmet ni chemin ni commande. Avec le code d'accès on
+- Un bouton n'ouvre qu'un raccourci ou une application du Microsoft Store que le PC
+  trouve lui-même dans son menu Démarrer, sans argument : l'interface ne transmet ni chemin ni commande. Avec le code d'accès on
   peut donc ouvrir une application déjà installée, rien d'autre.
 - Le trafic est en HTTP, non chiffré : à utiliser sur le réseau local uniquement, ne pas
   exposer le port sur Internet.
@@ -356,6 +357,7 @@ toujours du même état.
 | `server.go` | Routes HTTP et contrôle d'accès |
 | `update.go` | Vérification et installation des mises à jour depuis GitHub |
 | `apps.go`, `apps_windows.go` | Applications du menu Démarrer : liste, ouverture, icône |
+| `apps_store_windows.go` | Applications du Microsoft Store, que Windows liste à part |
 | `media.go`, `media_windows.go` | Touches multimédia du PC |
 | `controls.go` | Traitements des voies (liste fermée) et pavés d'Intellipan |
 | `presets.go` | Effets préfaits : fournis, ou enregistrés depuis une voie |
