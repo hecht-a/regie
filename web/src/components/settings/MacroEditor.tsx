@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage, getJSON, post, postForJSON } from "../../api";
 import { displayName, searchKey } from "../../lib/format";
-import { appName } from "../../macros";
+import { appName, MEDIA_KEYS } from "../../macros";
 import { getState } from "../../store";
 import {
   BANK_CAPTIONS, TARGETS,
-  type Bank, type Channel, type ChannelRef, type Macro, type MacroKind, type MacroMode, type MacroShape, type PcApp,
+  type Bank, type Channel, type ChannelRef, type Macro, type MacroKind, type MacroMode, type MacroShape, type MediaKey, type PcApp,
 } from "../../types";
 import { notify, report, showToast } from "../../ui";
 import { AppIcon, MacroFace } from "../MacroButton";
@@ -29,7 +29,27 @@ const ACTIONS: Options<MacroKind> = [
   ["scene", "Rappeler une scène"],
   ["mute", "Couper ou rétablir des voies"],
   ["gain", "Mettre des voies à un niveau"],
+  ["route", "Ouvrir ou fermer un lien"],
+  ["media", "Presser une touche multimédia du PC"],
   ["app", "Ouvrir une application du PC"],
+];
+// Façons de couper des voies : d'un appui sur deux, ou le temps de l'appui.
+type MuteStyle = "toggle" | "cough" | "talk";
+const MUTE_STYLES: Options<MuteStyle> = [
+  ["toggle", "Deux positions : un appui coupe, le suivant rétablit"],
+  ["cough", "Tousser : coupé tant que le doigt reste posé"],
+  ["talk", "Parler : rétabli tant que le doigt reste posé"],
+];
+const MUTE_HINTS: Record<MuteStyle, string> = {
+  toggle: "Un appui coupe toutes ces voies, le suivant les rétablit. Le bouton s'allume quand elles sont toutes coupées.",
+  cough: "Les voies sont coupées tant que le doigt reste posé, puis reviennent comme elles étaient : une voie déjà coupée le reste.",
+  talk: "Les voies sont rétablies tant que le doigt reste posé, puis coupées de nouveau : de quoi ne parler qu'en appuyant.",
+};
+const MEDIA_OPTIONS: Options<MediaKey> = [
+  ["playPause", MEDIA_KEYS.playPause.caption],
+  ["next", MEDIA_KEYS.next.caption],
+  ["previous", MEDIA_KEYS.previous.caption],
+  ["stop", MEDIA_KEYS.stop.caption],
 ];
 const MODES: Options<MacroMode> = [
   ["pulse", "Impulsion : un appui bref"],
@@ -47,6 +67,10 @@ interface Fields {
   mode: MacroMode;
   scene: string;
   channels: ChannelRef[];   // voies visées par une action sur les voies
+  muteStyle: MuteStyle;
+  linkStrip: string;        // entrée d'où part le lien, par son numéro
+  linkRoute: string;        // sortie où il arrive (A1, B2…)
+  media: MediaKey;
   gain: string;
   app: string;              // identifiant de l'application à ouvrir
   icon: string;
@@ -68,6 +92,7 @@ interface Surroundings {
   scenes: string[];
   groups: string[];
   view: Record<Bank, Channel[]>;
+  routes: string[];   // sorties de ce Voicemeeter, dans l'ordre des voies de sortie
 }
 
 interface MacroDraft extends MacroShape {
@@ -81,11 +106,18 @@ function readSurroundings(macro: Macro | null): Surroundings {
     scenes: [...new Set([...(server?.scenes ?? []), ...(macro?.scene ? [macro.scene] : [])])],
     groups: [...new Set((server?.macros ?? []).flatMap(other => (other.group ? [other.group] : [])))],
     view,
+    routes: server?.routes ?? [],
   };
 }
 
-function initialFields(macro: Macro | null, scenes: string[]): Fields {
+function muteStyleOf(macro: Macro | null): MuteStyle {
+  if (macro?.kind !== "mute" || macro.mode !== "hold") return "toggle";
+  return macro.invert ? "talk" : "cough";
+}
+
+function initialFields(macro: Macro | null, { scenes, routes }: Surroundings): Fields {
   const action = macro?.kind ?? "";
+  const linked = action === "route";
   const ownsButton = action === "";   // seul un bouton de MacroButtons a un numéro et un type
   return {
     action,
@@ -93,7 +125,12 @@ function initialFields(macro: Macro | null, scenes: string[]): Fields {
     label: macro?.label ?? "",
     mode: ownsButton ? macro?.mode ?? "pulse" : "pulse",
     scene: macro?.scene || scenes[0] || "",
-    channels: (macro?.channels ?? []).map(({ target, index }) => ({ target, index })),
+    // Les voies d'un bouton de lien sont son entrée : elles ne se cochent pas.
+    channels: linked ? [] : (macro?.channels ?? []).map(({ target, index }) => ({ target, index })),
+    muteStyle: muteStyleOf(macro),
+    linkStrip: String((linked && macro?.channels?.[0]?.index) || 0),
+    linkRoute: (linked && macro?.route) || routes[0] || "",
+    media: macro?.media ?? "playPause",
     gain: String(macro?.gain ?? 0),
     app: macro?.app ?? "",
     icon: macro?.icon ?? "",
@@ -108,7 +145,8 @@ function initialFields(macro: Macro | null, scenes: string[]): Fields {
 function toDraft(id: number, fields: Fields): MacroDraft {
   const kind = fields.action;
   // Une action de Régie impose son mode ; le serveur fait de même de son côté.
-  const mode: MacroMode = kind === "" ? fields.mode : kind === "mute" ? "toggle" : "pulse";
+  const held = kind === "mute" && fields.muteStyle !== "toggle";
+  const mode: MacroMode = kind === "" ? fields.mode : held ? "hold" : kind === "mute" || kind === "route" ? "toggle" : "pulse";
   return {
     id,
     kind,
@@ -117,6 +155,9 @@ function toDraft(id: number, fields: Fields): MacroDraft {
     ...((kind === "mute" || kind === "gain") && { channels: fields.channels }),
     ...(kind === "gain" && { gain: Number(fields.gain) }),
     ...(kind === "app" && { app: fields.app }),
+    ...(held && { invert: fields.muteStyle === "talk" }),
+    ...(kind === "route" && { channels: [{ target: "strip" as const, index: Number(fields.linkStrip) }], route: fields.linkRoute }),
+    ...(kind === "media" && { media: fields.media }),
     label: fields.label.trim(),
     mode,
     color: fields.color,
@@ -380,7 +421,51 @@ function ChannelFields({ fields, set, view }: FieldsProps & { view: Record<Bank,
           ))}
         </div>
       </div>
-      <p className="settings-hint" data-action-hint="mute" hidden={fields.action !== "mute"}>Un appui coupe toutes ces voies, le suivant les rétablit. Le bouton s'allume quand elles sont toutes coupées.</p>
+    </ActionFields>
+  );
+}
+
+function MuteFields({ fields, set }: FieldsProps) {
+  return (
+    <ActionFields kinds="mute" action={fields.action}>
+      <Field label="Façon de couper">
+        <Select id="macro-mute-style" value={fields.muteStyle} options={MUTE_STYLES} onChange={style => set("muteStyle", style)} />
+      </Field>
+      <p className="settings-hint" data-action-hint="mute">{MUTE_HINTS[fields.muteStyle]}</p>
+    </ActionFields>
+  );
+}
+
+function LinkFields({ fields, set, view, routes }: FieldsProps & { view: Record<Bank, Channel[]>; routes: string[] }) {
+  return (
+    <ActionFields kinds="route" action={fields.action}>
+      <div className="field-pair">
+        <Field label="Entrée">
+          <select id="macro-link-strip" value={fields.linkStrip} onChange={event => set("linkStrip", event.target.value)}>
+            {view.strips.map((channel, index) => <option key={index} value={index}>{displayName(channel)}</option>)}
+          </select>
+        </Field>
+        <Field label="Sortie">
+          <select id="macro-link-route" required value={fields.linkRoute} onChange={event => set("linkRoute", event.target.value)}>
+            {routes.map((route, index) => {
+              const bus = view.buses[index];
+              return <option key={route} value={route}>{bus?.label ? `${route} · ${displayName(bus)}` : route}</option>;
+            })}
+          </select>
+        </Field>
+      </div>
+      <p className="settings-hint">Un appui ouvre le lien, le suivant le ferme ; le bouton s'allume quand le lien est ouvert. Pour t'entendre dans le casque d'un appui : ton micro vers la sortie du casque.</p>
+    </ActionFields>
+  );
+}
+
+function MediaFields({ fields, set }: FieldsProps) {
+  return (
+    <ActionFields kinds="media" action={fields.action}>
+      <Field label="Touche">
+        <Select id="macro-media" value={fields.media} options={MEDIA_OPTIONS} onChange={media => set("media", media)} />
+      </Field>
+      <p className="settings-hint">Comme la touche du clavier du PC : c'est le lecteur en cours (Spotify, Apple Music, une vidéo dans le navigateur) qui y répond.</p>
     </ActionFields>
   );
 }
@@ -460,6 +545,10 @@ function saveDraft(draft: MacroDraft, onSaved: () => void) {
     showToast("Choisis au moins une voie", "error");
     return;
   }
+  if (draft.kind === "route" && !draft.route) {
+    showToast("Choisis une sortie", "error");
+    return;
+  }
   if (draft.kind === "app" && !draft.app) {
     showToast("Choisis une application", "error");
     return;
@@ -480,7 +569,7 @@ interface Props {
 // crée un nouveau (par `key`) à chaque ouverture.
 export function MacroEditor({ macro, hidden, onClose }: Props) {
   const [around] = useState(() => readSurroundings(macro));
-  const [fields, setFields] = useState(() => initialFields(macro, around.scenes));
+  const [fields, setFields] = useState(() => initialFields(macro, around));
   const form = useRef<HTMLFormElement>(null);
   const set = useCallback<SetField>((name, value) => setFields(current => ({ ...current, [name]: value })), []);
   const draft = toDraft(macro?.id ?? 0, fields);
@@ -519,6 +608,9 @@ export function MacroEditor({ macro, hidden, onClose }: Props) {
       <ButtonFields fields={fields} set={set} />
       <SceneFields fields={fields} set={set} scenes={around.scenes} />
       <ChannelFields fields={fields} set={set} view={around.view} />
+      <MuteFields fields={fields} set={set} />
+      <LinkFields fields={fields} set={set} view={around.view} routes={around.routes} />
+      <MediaFields fields={fields} set={set} />
       <GainFields fields={fields} set={set} />
       <LookFields fields={fields} set={set} groups={around.groups} holds={draft.mode === "hold"} />
       <div className="editor-actions">

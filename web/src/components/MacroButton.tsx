@@ -2,7 +2,7 @@ import { memo, useEffect, useState, type ButtonHTMLAttributes } from "react";
 import { useInk } from "../hooks/useInk";
 import { useSecondTap } from "../hooks/useSecondTap";
 import { colorProps } from "../lib/color";
-import { appIconUrl, holdMacro, pulseMacro, releaseMacro, switchMacro } from "../macros";
+import { appIconUrl, holdMacro, MEDIA_KEYS, pulseMacro, releaseMacro, switchMacro } from "../macros";
 import type { Macro, MacroShape } from "../types";
 
 const MACRO_FLASH_MS = 250;   // retour visuel d'un bouton à impulsion
@@ -15,10 +15,13 @@ export function AppIcon({ id }: { id: string }) {
   return <img className="app-icon" alt="" loading="lazy" draggable={false} src={appIconUrl(id)} onError={() => setMissing(true)} />;
 }
 
-// Un bouton qui ouvre une application porte l'icône de celle-ci, sauf émoji choisi.
+// Un bouton qui ouvre une application porte l'icône de celle-ci, et une touche multimédia
+// son symbole, sauf émoji choisi.
 export function MacroIcon({ macro }: { macro: MacroShape }) {
-  if (macro.kind === "app" && macro.app && !macro.icon) return <AppIcon key={macro.app} id={macro.app} />;
-  return macro.icon ?? "";
+  if (macro.icon) return macro.icon;
+  if (macro.kind === "app" && macro.app) return <AppIcon key={macro.app} id={macro.app} />;
+  if (macro.kind === "media" && macro.media) return MEDIA_KEYS[macro.media].icon;
+  return "";
 }
 
 interface FaceProps extends ButtonHTMLAttributes<HTMLButtonElement> {

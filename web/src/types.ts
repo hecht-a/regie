@@ -12,6 +12,7 @@ export interface Channel {
   solo: boolean;
   hidden: boolean;
   color: string;
+  icon?: string;        // émoji choisi dans la télécommande, affiché devant le nom
   routes?: boolean[];   // envois vers les sorties, pour une entrée
   routeGains?: number[];   // niveau de chaque lien d'une entrée, en dB (Potato seulement)
   sends?: number[];     // niveaux d'envoi vers les effets, pour une entrée matérielle
@@ -43,7 +44,9 @@ export interface Effect {
 }
 
 export type MacroMode = "pulse" | "toggle" | "hold";
-export type MacroKind = "" | "scene" | "mute" | "gain" | "app";
+export type MacroKind = "" | "scene" | "mute" | "gain" | "app" | "route" | "media";
+// Touches multimédia qu'un bouton peut presser sur le PC : la liste est fermée, côté PC aussi.
+export type MediaKey = "playPause" | "next" | "previous" | "stop";
 
 export interface ChannelRef {
   target: Target;
@@ -60,6 +63,9 @@ export interface MacroShape {
   channels?: ChannelRef[];
   gain?: number;
   app?: string;          // identifiant d'un raccourci du menu Démarrer du PC
+  route?: string;        // sortie du lien qu'ouvre et ferme le bouton (A1, B2…)
+  media?: MediaKey;      // touche multimédia à presser
+  invert?: boolean;      // coupure maintenue à l'envers : voies rétablies tant qu'on appuie
   color?: string;
   icon?: string;
   wide?: boolean;

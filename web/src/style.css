@@ -520,7 +520,36 @@ main {
   font-size: 26px;
   font-weight: 600;
 }
-.sheet-gain output { font-size: 30px; font-variant-numeric: tabular-nums; font-weight: 650; text-align: center; }
+.sheet-gain .sheet-gain-value, .sheet-gain input {
+  height: 56px;
+  min-width: 0;
+  border-radius: 12px;
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  text-align: center;
+}
+/* Le niveau se touche pour taper une valeur : un trait discret le dit. */
+.sheet-gain .sheet-gain-value { background: transparent; text-decoration: underline dotted var(--line); text-underline-offset: 8px; }
+.sheet-gain input { padding: 0 8px; border: 1px solid var(--accent); background: var(--groove); color: var(--text); font-family: inherit; user-select: text; -webkit-user-select: text; }
+.sheet-gain #sheet-gain-apply { font-size: 18px; }
+
+.sheet-name-form { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 8px; }
+.sheet-name-form input {
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--groove);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;   /* en dessous, iOS zoome sur le champ */
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sheet-name-form #sheet-icon { padding: 0; text-align: center; }
+.sheet-name-form button:disabled { opacity: 0.45; }
 
 .sheet-toggles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 .sheet .toggle { min-height: 52px; font-size: 14px; }
@@ -841,6 +870,7 @@ main {
   -webkit-user-select: text;
 }
 .field-row { display: grid; align-items: end; gap: 8px; }
+.field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .icon-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .icon-choices button { width: 40px; height: 40px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: var(--control); font-size: 20px; line-height: 1; }
 .icon-choices button[aria-pressed="true"] { border-color: var(--accent); background: var(--bg); }

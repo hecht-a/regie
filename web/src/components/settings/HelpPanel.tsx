@@ -10,6 +10,10 @@ export function HelpPanel() {
       <dd>Pendant le réglage, écarte le doigt sur le côté : le fader va cinq fois moins vite.</dd>
       <dt>Couleur, solo et sorties d'une voie</dt>
       <dd>Touche son nom pour ouvrir son panneau.</dd>
+      <dt>Renommer une voie</dt>
+      <dd>Dans son panneau : un émoji, un nom, puis « Renommer ». Le nom change aussi dans Voicemeeter ; un nom vide rend à la voie son nom d'origine.</dd>
+      <dt>Taper un niveau exact</dt>
+      <dd>Dans le panneau d'une voie, touche le niveau affiché et tape la valeur. Le bouton ± pose le signe moins.</dd>
       <dt>Routage</dt>
       <dd>Le bouton aux deux points reliés ouvre la vue des liens. Tire d'une entrée vers une sortie pour créer un lien ; refais le même glissé pour le retirer. Touche un lien pour ouvrir son panneau : son niveau, les effets de son entrée et de sa sortie, et « Retirer le lien ».</dd>
       <dt>Effets</dt>
@@ -20,6 +24,8 @@ export function HelpPanel() {
       <dd>Un appui sur le cadenas bloque les réglages. Maintiens-le une seconde pour déverrouiller.</dd>
       <dt>Boutons macro</dt>
       <dd>Un bouton maintenu reste actif tant que le doigt est posé. Le bouton aux quatre carrés, en haut, affiche les boutons en plein écran.</dd>
+      <dt>Tousser, s'entendre, piloter la musique</dt>
+      <dd>Rubrique Macros, « Ajouter un bouton » : « Couper ou rétablir des voies » avec « Tousser » coupe le micro tant que le doigt reste posé ; « Ouvrir ou fermer un lien » met ou retire ton micro du casque d'un appui ; « Presser une touche multimédia » fait lecture, pause, piste suivante ou précédente sur le PC.</dd>
       <dt>Ranger le pavé de boutons</dt>
       <dd>En plein écran, « Organiser » : glisse un bouton où tu veux, tire son coin pour l'agrandir. Le rangement est le même sur tous les appareils.</dd>
       <dt>Changer l'ordre des voies</dt>

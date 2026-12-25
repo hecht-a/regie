@@ -586,7 +586,7 @@ await tap("#macro-add");
 await page.type("#macro-label", "Silence");
 await chooseAction("mute");
 const shownFields = () => evaluate(`[...document.querySelectorAll("#macro-form [data-action-fields]")].filter(f => !f.hidden).map(f => f.dataset.actionFields).join("|")`);
-check("l'éditeur ne montre que les champs de l'action choisie", await shownFields() === "mute gain", await shownFields());
+check("l'éditeur ne montre que les champs de l'action choisie", await shownFields() === "mute gain|mute", await shownFields());
 await tap("#macro-submit");
 await sleep(300);
 check("une action sur les voies exige au moins une voie", (await texts("#toast"))[0] === "Choisis au moins une voie" && await visible("#macro-form"), await texts("#toast"));
@@ -946,6 +946,119 @@ check("application disparue : pas d'image cassée ; émoji choisi : il remplace 
 await tapMacro("Disparue");
 await sleep(500);
 check("ouvrir une application disparue est signalé", /introuvable/.test((await texts("#toast"))[0] ?? ""), await texts("#toast"));
+
+section("Touches multimédia, toux et lien");
+const stripMuted = index => evaluate(`document.querySelector('#strips .channel[data-index="${index}"] .mute').getAttribute("aria-pressed")`);
+const linkedToA1 = async () => (await evaluate(`document.querySelector('#strips .channel[data-index="0"] .channel-routes').textContent`)).includes("A1");
+const lastDescription = async () => (await texts("#settings-macros li small")).at(-1);
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='macros']");
+await tap("#macro-add");
+await page.type("#macro-label", "Suivant");
+await chooseAction("media");
+check("une touche multimédia n'a qu'un réglage : la touche", await shownFields() === "media", await shownFields());
+await page.fill("#macro-media", "next");
+check("l'aperçu porte le symbole de la touche", (await texts("#macro-preview .macro-icon"))[0] === "⏭️", await texts("#macro-preview .macro-icon"));
+await tap("#macro-submit");
+await sleep(400);
+check("le bouton est décrit par sa touche", await lastDescription() === "Touche « Piste suivante »", await lastDescription());
+
+await tap("#macro-add");
+await page.type("#macro-label", "Tousser");
+await chooseAction("mute");
+check("une coupure propose sa façon de couper", await shownFields() === "mute gain|mute", await shownFields());
+await page.fill("#macro-mute-style", "cough");
+check("tousser agit dès l'appui : rien à confirmer", await evaluate(`document.getElementById("macro-confirm").disabled`)
+  && /tant que le doigt reste posé/.test((await texts("#macro-form [data-action-hint='mute']"))[0]), await texts("#macro-form [data-action-hint='mute']"));
+await tap("#macro-channels .visibility", 0);
+await tap("#macro-submit");
+await sleep(400);
+check("le bouton « tousser » est décrit dans la liste", await lastDescription() === "Coupe 1 voie tant qu'on appuie", await lastDescription());
+
+await tap("#macro-add");
+await page.type("#macro-label", "Retour micro");
+await chooseAction("route");
+const linkChoice = await evaluate(`[document.querySelectorAll("#macro-link-strip option").length, document.querySelectorAll("#macro-link-route option").length,
+  document.getElementById("macro-link-strip").value, document.getElementById("macro-link-route").value].join("|")`);
+check("un bouton de lien choisit une entrée et une sortie de ce Voicemeeter", await shownFields() === "route" && linkChoice === "8|8|0|A1", linkChoice);
+await tap("#macro-submit");
+await sleep(400);
+check("le bouton de lien est décrit par ses deux bouts", /^Lien .+ → A1$/.test(await lastDescription()), await lastDescription());
+await tap("#settings-macros [data-action='edit']", await count("#settings-macros [data-action='edit']") - 2);   // Tousser
+check("l'éditeur rouvre un bouton « tousser » tel quel",
+  await evaluate(`document.getElementById("macro-mute-style").value + "|" + document.querySelectorAll('#macro-channels .visibility[aria-pressed="true"]').length`) === "cough|1");
+await tap("#macro-cancel");
+await tap("#settings-close");
+await sleep(400);
+
+await evaluate(`document.getElementById("toast").hidden = true`);
+await tapMacro("Suivant");
+await sleep(500);
+check("la touche multimédia part sans erreur", !(await visible("#toast")), await texts("#toast"));
+
+const coughIndex = (await texts("#macro-list .macro-label")).indexOf("Tousser");
+await evaluate(`document.querySelectorAll("#macro-list .macro")[${coughIndex}].scrollIntoView({ block: "nearest" })`);
+const coughButton = await box("#macro-list .macro", coughIndex);
+check("avant de tousser, le micro est ouvert", await stripMuted(0) === "false", await stripMuted(0));
+await page.touch("touchStart", coughButton.x, coughButton.y);
+await sleep(600);
+check("tousser coupe le micro tant que le doigt est posé", await stripMuted(0) === "true" && await macroPressed("Tousser") === "true", await stripMuted(0));
+await sleep(1800);
+check("la coupure tient au-delà du délai de sécurité du PC", await stripMuted(0) === "true", await stripMuted(0));
+await page.touch("touchEnd");
+await sleep(600);
+check("le micro revient quand le doigt se lève", await stripMuted(0) === "false" && await macroPressed("Tousser") === "false", await stripMuted(0));
+
+const linkedBefore = await linkedToA1();
+check("le bouton de lien s'allume quand le lien est ouvert", await macroPressed("Retour micro") === String(linkedBefore), await macroPressed("Retour micro"));
+await tapMacro("Retour micro");
+await sleep(600);
+check("un appui bascule le lien", await linkedToA1() === !linkedBefore && await macroPressed("Retour micro") === String(!linkedBefore), await linkedToA1());
+await tapMacro("Retour micro");
+await sleep(600);
+check("le suivant le remet comme avant", await linkedToA1() === linkedBefore && await macroPressed("Retour micro") === String(linkedBefore), await linkedToA1());
+
+section("Nom d'une voie et niveau exact");
+const renamedHead = `#strips .channel[data-index="2"] .channel-head`;
+const sheetOpen = () => evaluate(`document.getElementById("sheet").open`);
+await tap(renamedHead);
+const formerTitle = (await texts("#sheet-title"))[0];
+check("rien à enregistrer tant que le nom n'a pas changé", await evaluate(`document.getElementById("sheet-rename").disabled`));
+await page.fill("#sheet-icon", "🎮");
+await page.fill("#sheet-label", "Console");
+await tap("#sheet-rename");
+await sleep(700);
+check("renommer change le titre du panneau et la voie", (await texts("#sheet-title"))[0] === "🎮 Console" && (await texts(`${renamedHead} .channel-title`))[0] === "🎮 Console",
+  [await texts("#sheet-title"), await texts(`${renamedHead} .channel-title`)]);
+check("et le dit", (await texts("#toast"))[0] === "Voie renommée « Console »" && await evaluate(`document.getElementById("sheet-rename").disabled`), await texts("#toast"));
+check("le panneau renommé ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
+
+await tap("#sheet-gain");
+check("toucher le niveau ouvre un champ de saisie", await evaluate(`document.activeElement?.id`) === "sheet-gain-input", await evaluate(`document.activeElement?.id`));
+await page.fill("#sheet-gain-input", "7,5");
+await tap("#sheet-gain-sign");
+check("± pose le signe moins", await evaluate(`document.getElementById("sheet-gain-input").value`) === "−7,5", await evaluate(`document.getElementById("sheet-gain-input").value`));
+await tap("#sheet-gain-apply");
+await sleep(600);
+check("la valeur tapée devient le niveau de la voie", (await texts("#sheet-gain"))[0] === "−7,5 dB" && (await texts(`#strips .channel[data-index="2"] .gain-value`))[0].includes("7,5"), await texts("#sheet-gain"));
+await tap("#sheet-gain");
+await page.fill("#sheet-gain-input", "99");
+await tap("#sheet-gain-apply");
+check("un niveau hors limites est refusé", /^Un niveau va de/.test((await texts("#toast"))[0] ?? "") && await visible("#sheet-gain-input"), await texts("#toast"));
+await tap("#sheet-gain-input");
+await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+await sleep(300);
+check("Échap annule la saisie sans fermer le panneau", await sheetOpen() && await count("#sheet-gain-input") === 0 && (await texts("#sheet-gain"))[0] === "−7,5 dB", await texts("#sheet-gain"));
+
+await page.fill("#sheet-icon", "");
+await page.fill("#sheet-label", "");
+await tap("#sheet-rename");
+await sleep(700);
+check("un nom vide rend à la voie son nom d'origine", (await texts("#sheet-title"))[0] !== "🎮 Console" && !(await texts("#sheet-title"))[0].includes("🎮")
+  && (await texts("#toast"))[0] === "Voie rendue à son nom d'origine", [formerTitle, await texts("#sheet-title")]);
+await tap("#sheet-zero");
+await tap("#sheet-close");
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

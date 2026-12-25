@@ -1,15 +1,21 @@
 import { post } from "./api";
-import { formatGain } from "./lib/format";
+import { displayName, formatGain } from "./lib/format";
 import { patchServer } from "./mixer";
 import { sameCell } from "./lib/macroGrid";
 import { getState } from "./store";
-import type { Macro, MacroCell, MacroMode, MacroShape } from "./types";
+import type { Macro, MacroCell, MacroMode, MacroShape, MediaKey } from "./types";
 import { report } from "./ui";
 
 // Déclenchement des boutons macro.
 
 const MACRO_HOLD_RENEW_MS = 500;   // un bouton maintenu se redemande au PC, qui relâche seul au bout de 1,5 s de silence
 export const MACRO_MODES: Record<MacroMode, string> = { pulse: "impulsion", toggle: "deux positions", hold: "maintenu" };
+export const MEDIA_KEYS: Record<MediaKey, { caption: string; icon: string }> = {
+  playPause: { caption: "Lecture / pause", icon: "⏯️" },
+  next: { caption: "Piste suivante", icon: "⏭️" },
+  previous: { caption: "Piste précédente", icon: "⏮️" },
+  stop: { caption: "Arrêt", icon: "⏹️" },
+};
 
 const queues = new Map<number, Promise<void>>();   // envois en cours par bouton, pour qu'ils partent dans l'ordre
 const held = new Map<number, { timer: ReturnType<typeof setInterval>; onRelease: () => void }>();
@@ -93,7 +99,14 @@ export function describeMacro(macro: MacroShape) {
   const channels = `${count} voie${count > 1 ? "s" : ""}`;
   switch (macro.kind ?? "") {
     case "scene": return `Rappelle la scène « ${macro.scene} »`;
-    case "mute": return `Coupe ${channels}`;
+    case "mute":
+      if (macro.mode !== "hold") return `Coupe ${channels}`;
+      return `${macro.invert ? "Rétablit" : "Coupe"} ${channels} tant qu'on appuie`;
+    case "route": {
+      const strip = getState().view.strips[macro.channels?.[0]?.index ?? -1];
+      return `Lien ${strip ? displayName(strip) : "?"} → ${macro.route}`;
+    }
+    case "media": return `Touche « ${macro.media ? MEDIA_KEYS[macro.media].caption : "?"} »`;
     case "gain": return `Met ${channels} à ${formatGain(macro.gain ?? 0)}`;
     case "app": return `Ouvre ${appName(macro.app ?? "")}`;
     default: return `N° ${macro.index} · ${MACRO_MODES[macro.mode]}`;
