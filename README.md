@@ -66,8 +66,8 @@ runtime à installer.
   Voicemeeter n'a pas d'effet propre à un seul lien : Régie le dit plutôt que de le
   laisser croire. La liste suit l'édition de Voicemeeter (Potato a tout, Banana une
   partie, la version standard quelques-uns) ; un réglage que Voicemeeter refuse de lire
-  est simplement laissé de côté. Les réglages fins (bandes de l'égaliseur, détail du
-  compresseur) restent dans Voicemeeter. Les entrées virtuelles n'ont pas d'envoi vers
+  est simplement laissé de côté. Les réglages fins du compresseur et de la porte
+  restent dans Voicemeeter. Les entrées virtuelles n'ont pas d'envoi vers
   les effets partagés, et les effets externes demandent un pilote ASIO sur la sortie A1.
 - **Réglages** (bouton en haut à droite), en cinq rubriques : Voies (affichage et
   ordre), Scènes, Macros, Aide (rappel des gestes) et Régie (version, mise à jour,
@@ -75,6 +75,14 @@ runtime à installer.
 - **Messages** : chaque action des réglages est confirmée par un message bref, une
   erreur s'affiche en rouge. À la première ouverture, un message d'accueil renvoie vers
   l'aide ; il disparaît dès qu'une scène ou un bouton macro existe.
+- **Égaliseur bande par bande** : l'égaliseur d'une entrée matérielle (Potato) ou d'une
+  sortie (à partir de Banana) s'ouvre sur ses six bandes, posées sur une courbe. On glisse
+  le point d'une bande (fréquence de gauche à droite, gain de bas en haut), ou on la règle
+  par ses curseurs : filtre (cloche, réjecteur, passe-bande, passe-bas, passe-haut, plateau
+  grave ou aigu), fréquence, gain, largeur, marche ou arrêt. « Tout à plat » remet les
+  gains à zéro. La courbe est indicative : Régie la calcule, il ne la mesure pas. Les
+  réglages vont dans la mémoire en cours (A ou B), sur tous les canaux de la voie ; les
+  bandes sont lues à l'ouverture de l'éditeur et ne font pas partie des scènes.
 - **Pavé Intellipan** : dans le panneau d'une entrée, « Couleur de voix »,
   « Modulation » et « Position dans l'espace » ouvrent chacun un pavé à deux axes, dont
   le point se glisse au doigt (ou aux flèches du clavier). La position se règle sur toute
@@ -348,6 +356,7 @@ toujours du même état.
 | `controls.go` | Traitements des voies (liste fermée) et pavés d'Intellipan |
 | `presets.go` | Effets préfaits : fournis, ou enregistrés depuis une voie |
 | `devices.go` | Périphériques audio : liste du PC et branchement d'une voie |
+| `eq.go` | Égaliseur paramétrique : lecture et réglage des six bandes d'une voie |
 | `appvolume.go` | Volume par application d'une entrée virtuelle |
 | `system.go`, `system_windows.go` | Charge du processeur et de la mémoire du PC |
 | `qr.go` | Générateur de QR code, vérifié contre une implémentation de référence (`testdata/`) |
