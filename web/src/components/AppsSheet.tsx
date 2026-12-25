@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { errorMessage, getJSON, post } from "../api";
 import { createLatestSender } from "../lib/latest";
 import { useStore } from "../store";
@@ -7,10 +7,12 @@ import { closeApps, report } from "../ui";
 import { Dialog } from "./Dialog";
 
 // Volume des applications du PC : la liste du mélangeur de volume de Windows, détectée
-// toute seule. Elle est relue tant que la fenêtre est ouverte, car une application y
-// entre quand elle commence à jouer du son, et son volume peut changer sur le PC.
+// toute seule. Elle est relue plusieurs fois par seconde tant que la fenêtre est ouverte :
+// une application y entre quand elle commence à jouer du son, son volume peut changer sur
+// le PC, et chaque ligne montre le niveau de ce qu'elle joue.
 
-const REFRESH_MS = 2000;
+const REFRESH_MS = 300;
+const LEVEL_FLOOR_DB = -60;   // en dessous, la barre de niveau est vide
 const VOLUME_STEP = 5;      // pas du curseur, en pour cent
 const ECHO_MS = 1500;       // après un réglage, la valeur du doigt l'emporte sur celle relue
 
@@ -31,6 +33,13 @@ function Icon({ id }: { id: string }) {
   return <img className="apps-icon" alt="" loading="lazy" draggable={false} src={iconUrl(id)} onError={() => setMissing(true)} />;
 }
 
+// Le niveau arrive en amplitude, de 0 à 1 : la barre le montre en décibels, comme les
+// vumètres des voies.
+function levelShare(peak: number) {
+  if (peak <= 0) return 0;
+  return Math.min(1, Math.max(0, 1 - (20 * Math.log10(peak)) / LEVEL_FLOOR_DB));
+}
+
 function AppLine({ app, onChange }: { app: AppSound; onChange: (next: AppSound) => void }) {
   const percent = Math.round(app.volume * 100);
   return (
@@ -40,15 +49,19 @@ function AppLine({ app, onChange }: { app: AppSound; onChange: (next: AppSound) 
         <strong>{app.name}</strong>
         {!app.active && <small>en pause</small>}
       </span>
-      <input
-        type="range"
-        min={0}
-        max={100}
-        step={VOLUME_STEP}
-        aria-label={`Volume de ${app.name}`}
-        value={percent}
-        onChange={event => onChange({ ...app, volume: Number(event.target.value) / 100 })}
-      />
+      <span className="apps-slider">
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={VOLUME_STEP}
+          aria-label={`Volume de ${app.name}`}
+          value={percent}
+          onChange={event => onChange({ ...app, volume: Number(event.target.value) / 100 })}
+        />
+        {/* Ce que l'application joue en ce moment. */}
+        <span className="apps-level" aria-hidden="true" style={{ "--level": levelShare(app.peak) } as CSSProperties} />
+      </span>
       <output>{percent} %</output>
       <button type="button" className="toggle mute" aria-pressed={app.mute} aria-label={`Couper ${app.name}`} onClick={() => onChange({ ...app, mute: !app.mute })}>Mute</button>
     </li>
@@ -112,7 +125,7 @@ export function AppsSheet() {
           {apps.map(app => <AppLine key={app.id} app={app} onChange={change} />)}
         </ul>
       )}
-      <p className="sheet-hint">C'est le mélangeur de volume de Windows : une application y apparaît quand elle commence à jouer du son. Son volume est réglé avant d'arriver dans Voicemeeter.</p>
+      <p className="sheet-hint">C'est le mélangeur de volume de Windows : une application y apparaît quand elle commence à jouer du son. Son volume est réglé avant d'arriver dans Voicemeeter. La barre sous chaque curseur montre ce que l'application joue.</p>
     </Dialog>
   );
 }

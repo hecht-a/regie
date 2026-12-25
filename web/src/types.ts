@@ -96,6 +96,15 @@ export interface AppSound {
   volume: number;        // de 0 à 1
   mute: boolean;
   active: boolean;       // elle joue du son en ce moment
+  peak: number;          // niveau instantané, de 0 à 1
+}
+
+// Résultat d'un essai du diagnostic.
+export interface Check {
+  group: string;
+  name: string;
+  status: "ok" | "warn" | "fail";
+  detail?: string;
 }
 
 // Charge du PC, en pourcentages.

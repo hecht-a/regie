@@ -1199,6 +1199,9 @@ check("les applications sont détectées toutes seules, sans rien saisir", (awai
 check("chacune montre son vrai volume", (await texts("#apps-list output")).join("|") === "100 %|80 %|100 %|60 %", await texts("#apps-list output"));
 check("une application qui ne joue rien est dite en pause", (await texts(`${appLine("navigateur.exe")} small`))[0] === "en pause" && await count(`${appLine("spotify.exe")} small`) === 0);
 check("chaque application a son icône", await evaluate(`[...document.querySelectorAll("#apps-list img")].filter(image => image.complete && image.naturalWidth === 96).length`) === 4);
+const appLevel = id => evaluate(`Number(document.querySelector('#apps-list .apps-line[data-app="${id}"] .apps-level').style.getPropertyValue("--level"))`);
+check("une application qui joue a sa barre de niveau, une application en pause une barre vide", await appLevel("spotify.exe") > 0 && await appLevel("navigateur.exe") === 0,
+  [await appLevel("spotify.exe"), await appLevel("navigateur.exe")]);
 await page.fill(`${appLine("spotify.exe")} input`, "40");
 await sleep(600);
 check("le curseur suit le doigt tout de suite", (await texts(`${appLine("spotify.exe")} output`))[0] === "40 %", await texts(`${appLine("spotify.exe")} output`));
@@ -1312,6 +1315,24 @@ await tap("#patch-toggle");
 await sleep(700);
 const consoleLevel = await evaluate(`Number(document.querySelector('#strips .channel[data-index="0"] .fader').style.getPropertyValue("--level"))`);
 check("le fader de la console garde son propre vumètre", consoleLevel > 0, consoleLevel);
+
+section("Diagnostic");
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='app']");
+await tap("#diagnostic-run");
+await sleep(1800);
+const diagnosticSummary = (await texts("#diagnostic-summary"))[0] ?? "";
+check("le diagnostic essaie chaque fonction sur le PC", await count("#diagnostic-list li") >= 18 && /^\d+ réussis, 0 à savoir, 0 en échec\.$/.test(diagnosticSummary), [await count("#diagnostic-list li"), diagnosticSummary]);
+check("chaque essai dit ce qu'il a trouvé", (await texts('#diagnostic-list li[data-status="ok"] .diagnostic-detail')).includes("Voicemeeter Potato")
+  && (await texts("#diagnostic-list h4")).join("|") === "Voicemeeter|Réglages réécrits à l'identique|Le PC", await texts("#diagnostic-list h4"));
+await tap("#log-show");
+await sleep(600);
+const logText = (await texts("#log-text"))[0] ?? "";
+check("le journal du PC se lit dans l'application, sans code d'accès", /à l'écoute sur/.test(logText) && !/k=[A-Za-z0-9]{6}/.test(logText), logText.slice(0, 120));
+check("la rubrique ne glisse pas de côté avec le diagnostic et le journal", (await slidesSideways()).length === 0, await slidesSideways());
+await tap("#log-show");
+check("« Masquer le journal » le referme", await count("#log-text") === 0);
+await tap("#settings-close");
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

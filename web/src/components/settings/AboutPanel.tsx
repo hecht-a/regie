@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { errorMessage, getJSON, post, postForJSON } from "../../api";
 import { useSecondTap } from "../../hooks/useSecondTap";
 import { useStore } from "../../store";
-import type { UpdateStatus } from "../../types";
+import type { Check, UpdateStatus } from "../../types";
 import { report, showToast } from "../../ui";
 
 function describeUpdate(update: UpdateStatus) {
@@ -13,7 +13,78 @@ function describeUpdate(update: UpdateStatus) {
   return `${current}, à jour.`;
 }
 
-// Rubrique « Régie » : version installée, mise à jour, relance du moteur audio.
+const CHECK_MARKS: Record<Check["status"], string> = { ok: "✓", warn: "!", fail: "✕" };
+const CHECK_LABELS: Record<Check["status"], string> = { ok: "réussi", warn: "à savoir", fail: "en échec" };
+
+// Diagnostic : ce que le Voicemeeter et le PC acceptent réellement, essai par essai, et
+// le journal du serveur.
+function Diagnostic() {
+  const [checks, setChecks] = useState<Check[] | null>(null);
+  const [running, setRunning] = useState(false);
+  const [log, setLog] = useState<string | null>(null);
+  const run = async () => {
+    setRunning(true);
+    try {
+      const { checks: results } = await postForJSON<{ checks: Check[] }>("/api/diagnostic");
+      setChecks(results);
+    } catch (error) {
+      report(error);
+    } finally {
+      setRunning(false);
+    }
+  };
+  const showLog = () => {
+    fetch("/api/log")
+      .then(async response => {
+        if (!response.ok) throw new Error(await response.text());
+        return response.text();
+      })
+      .then(setLog)
+      .catch(report);
+  };
+  const count = (status: Check["status"]) => (checks ?? []).filter(check => check.status === status).length;
+  const groups = [...new Set((checks ?? []).map(check => check.group))];
+  return (
+    <>
+      <h3>Diagnostic</h3>
+      <p className="settings-hint">Essaie chaque fonction de Régie sur ton Voicemeeter et ton PC. Les essais d'écriture relisent un réglage et le réécrivent à l'identique : rien ne change dans ton mixage.</p>
+      <div className="settings-actions">
+        <button type="button" id="diagnostic-run" className="sheet-action" disabled={running} onClick={() => void run()}>
+          {running ? "Essais en cours…" : checks ? "Relancer le diagnostic" : "Lancer le diagnostic"}
+        </button>
+        <button type="button" id="log-show" className="sheet-action" onClick={log === null ? showLog : () => setLog(null)}>
+          {log === null ? "Voir le journal" : "Masquer le journal"}
+        </button>
+      </div>
+      {checks && (
+        <>
+          <p id="diagnostic-summary" className="settings-hint" role="status">
+            {count("ok")} réussis, {count("warn")} à savoir, {count("fail")} en échec.
+          </p>
+          <div id="diagnostic-list" className="diagnostic">
+            {groups.map(group => (
+              <section key={group}>
+                <h4>{group}</h4>
+                <ul>
+                  {checks.filter(check => check.group === group).map(check => (
+                    <li key={check.name} data-status={check.status}>
+                      <span className="diagnostic-mark" role="img" aria-label={CHECK_LABELS[check.status]}>{CHECK_MARKS[check.status]}</span>
+                      <strong>{check.name}</strong>
+                      <span className="diagnostic-detail">{check.detail}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </>
+      )}
+      {log !== null && <pre id="log-text" className="log-text" tabIndex={0}>{log || "Le journal est vide."}</pre>}
+    </>
+  );
+}
+
+// Rubrique « Régie » : version installée, mise à jour, relance du moteur audio, diagnostic.
 export function AboutPanel() {
   const open = useStore(state => state.settings.open);
   const [status, setStatus] = useState("Vérification de la version…");
@@ -92,6 +163,7 @@ export function AboutPanel() {
       >
         {restartArmed ? "Couper le son un instant ?" : "Redémarrer le moteur audio"}
       </button>
+      <Diagnostic />
     </>
   );
 }

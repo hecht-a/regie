@@ -587,10 +587,36 @@ main {
 .apps-name { grid-area: name; display: grid; min-width: 0; }
 .apps-name strong { overflow: hidden; font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
 .apps-name small { color: var(--muted); font-size: 11.5px; }
-.apps-line input { grid-area: slider; width: 100%; height: 32px; margin: 0; accent-color: var(--accent); }
+.apps-slider { grid-area: slider; display: grid; gap: 2px; min-width: 0; }
+.apps-line input { width: 100%; height: 30px; margin: 0; accent-color: var(--accent); }
+/* Niveau de ce que l'application joue : vert, jaune à partir de −12 dB, rouge près du maximum. */
+.apps-level {
+  --level: 0;
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--meter-low) 0 80%, var(--meter-mid) 80% 95%, var(--meter-high) 95%);
+}
+/* Un cache glisse vers la droite et découvre la barre jusqu'au niveau du moment. */
+.apps-level::after { content: ""; position: absolute; inset: 0; background: var(--groove); transform: translateX(calc(var(--level) * 100%)); transition: transform 280ms linear; }
+.apps-line[data-muted="true"] .apps-level { opacity: 0.45; }
 .apps-line output { grid-area: value; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 650; text-align: right; }
 .sheet .apps-line .toggle { grid-area: mute; min-height: 38px; padding: 0 12px; font-size: 12px; }
 .apps-line[data-muted="true"] input, .apps-line[data-muted="true"] output { opacity: 0.45; }
+
+/* Diagnostic : une ligne par essai, sa marque dit le résultat sans dépendre de la couleur. */
+.diagnostic { display: grid; gap: 12px; }
+.diagnostic h4 { margin: 0 0 4px; color: var(--muted); font-size: 12.5px; font-weight: 650; }
+.diagnostic ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.diagnostic li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0 8px; align-items: baseline; }
+.diagnostic-mark { grid-row: span 2; width: 22px; height: 22px; border-radius: 50%; background: var(--control); font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; }
+.diagnostic li[data-status="ok"] .diagnostic-mark { color: var(--meter-low); }
+.diagnostic li[data-status="warn"] .diagnostic-mark { color: var(--solo); }
+.diagnostic li[data-status="fail"] .diagnostic-mark { background: var(--mute); color: #fff; }
+.diagnostic strong { font-size: 14px; }
+.diagnostic-detail { grid-column: 2; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.log-text { margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--groove); font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 @media (min-width: 720px) {
   .apps-line { grid-template-columns: 30px minmax(90px, 30%) minmax(0, 1fr) 46px auto; grid-template-areas: "icon name slider value mute"; }
 }
@@ -1397,7 +1423,7 @@ main {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fader-meter-level, .fader-meter-peak, .patch-meter-level, .patch-meter-peak { transition: none; }
+  .fader-meter-level, .fader-meter-peak, .patch-meter-level, .patch-meter-peak, .apps-level::after { transition: none; }
   .sheet[open], .sheet[open]::backdrop, .toast, [data-settings-panel] { animation: none; }
 }
 
