@@ -53,7 +53,10 @@ runtime à installer.
   ruban de la couleur de son entrée par envoi. On tire d'une carte à une autre pour
   créer un lien ; refaire le même glissé le retire (le tracé passe alors au rouge).
   Toucher un lien, une entrée ou une sortie ouvre un panneau en bas de l'écran, et fait
-  ressortir les liens concernés.
+  ressortir les liens concernés. Chaque carte porte le niveau de sa voie : une barre
+  verticale verte, jaune puis rouge sur son bord intérieur, là où partent ou arrivent
+  ses liens (à droite pour une entrée, à gauche pour une sortie, dont le nom se cale à
+  droite). Une voie coupée garde sa barre, sans couleur.
 - **Effets** : des briques montrent ce qui est en place, sur la carte d'une entrée ou
   d'une sortie, et au bout d'un lien. Le panneau d'un lien les range dans l'ordre du
   signal, en disant ce que chaque réglage touche d'autre :
