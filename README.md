@@ -22,6 +22,18 @@ runtime à installer.
 - **Nom d'une voie** : dans son panneau, un champ la renomme et lui donne un émoji,
   affiché devant son nom. Le nom est celui de Voicemeeter (il change aussi sur le PC) ;
   l'émoji est gardé par Régie. Un nom vide rend à la voie son nom d'origine.
+- **Périphérique audio** : le panneau d'une entrée ou d'une sortie matérielle montre le
+  périphérique sur lequel elle est branchée. « Changer » liste ceux du PC, tels que
+  Voicemeeter les propose, rangés par pilote (WDM, MME, KS, et ASIO pour la sortie A1) ;
+  « Aucun périphérique » débranche la voie.
+- **Volume par application** (Voicemeeter Potato) : dans le panneau d'une entrée
+  virtuelle, on déclare une application par son nom, tel que Voicemeeter l'affiche sur
+  le PC, puis on règle son volume ou on la coupe sans toucher aux autres. L'API ne donne
+  ni la liste des applications ni leur volume réel : Régie montre le dernier réglage
+  qu'il a envoyé. Retirer une application lui rend son plein volume.
+- **État du PC** : sur tablette, la barre du haut affiche la charge du processeur et la
+  mémoire occupée, rafraîchies toutes les deux secondes ; elles passent à l'orange à
+  partir de 90 %.
 - **Niveau exact** : dans le panneau, toucher le niveau affiché ouvre un champ pour le
   taper au clavier (« −12,5 »). Le bouton ± pose le signe moins, absent du pavé
   numérique d'un téléphone.
@@ -217,7 +229,7 @@ jour » lui repose la question tout de suite.
 | `--install` / `--uninstall` | Ajoute ou retire le lancement à l'ouverture de session |
 
 Les données sont dans `%APPDATA%\regie\` : `token` (code d'accès), `config.json` (voies
-masquées, ordre, couleurs, émojis, scènes, effets enregistrés et boutons macro) et `server.log` (journal). Supprimer `token` en
+masquées, ordre, couleurs, émojis, scènes, effets enregistrés, applications et boutons macro) et `server.log` (journal). Supprimer `token` en
 génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
 
 ## Sécurité
@@ -230,6 +242,11 @@ génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
 - Le nom donné à une voie est le seul texte libre envoyé à Voicemeeter : il est limité à
   24 caractères, sans caractère de contrôle, et passe par la fonction qui écrit une
   valeur, jamais dans un script.
+- Un périphérique ne se choisit que dans la liste que Voicemeeter donne sur le PC : un
+  nom qui n'y figure pas est refusé.
+- Le nom d'une application dont on règle le volume part dans un script de Voicemeeter :
+  il n'admet que des lettres, des chiffres, des espaces et `. _ + -` (32 caractères au
+  plus), donc ni guillemet, ni parenthèse, ni point-virgule.
 - Une touche multimédia se choisit parmi quatre : l'interface n'envoie pas de code de
   touche, et aucune autre touche du clavier ne peut être pressée.
 - Un bouton n'ouvre qu'un raccourci que le PC trouve lui-même dans son menu Démarrer,
@@ -330,6 +347,9 @@ toujours du même état.
 | `media.go`, `media_windows.go` | Touches multimédia du PC |
 | `controls.go` | Traitements des voies (liste fermée) et pavés d'Intellipan |
 | `presets.go` | Effets préfaits : fournis, ou enregistrés depuis une voie |
+| `devices.go` | Périphériques audio : liste du PC et branchement d'une voie |
+| `appvolume.go` | Volume par application d'une entrée virtuelle |
+| `system.go`, `system_windows.go` | Charge du processeur et de la mémoire du PC |
 | `qr.go` | Générateur de QR code, vérifié contre une implémentation de référence (`testdata/`) |
 | `remote_windows.go` | Appels à la DLL Voicemeeter |
 | `platform_windows.go` | Lancement automatique, navigateur, boîtes de dialogue, relance |
