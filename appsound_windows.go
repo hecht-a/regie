@@ -66,6 +66,12 @@ type comObject struct {
 	methods *[sessionControlIsSystemSounds + 1]uintptr
 }
 
+// Les adresses passées en argument sont celles de variables de l'appelant. La directive
+// ci-dessous, la même que sur syscall.SyscallN, oblige Go à garder ces variables en vie
+// et à une adresse fixe le temps de l'appel ; sans elle, elles pourraient être déplacées
+// avant que Windows n'y écrive.
+//
+//go:uintptrescapes
 func (o *comObject) call(method int, arguments ...uintptr) int32 {
 	code, _, _ := syscall.SyscallN(o.methods[method], append([]uintptr{uintptr(unsafe.Pointer(o))}, arguments...)...)
 	return int32(code)
