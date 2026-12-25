@@ -19,6 +19,12 @@ runtime à installer.
   rien) ; double appui sur un fader pour revenir à 0 dB ; appui sur le nom d'une voie
   pour ouvrir son panneau (réglage au demi-dB, couleur, mute, solo, envoi vers chaque
   sortie).
+- **Nom d'une voie** : dans son panneau, un champ la renomme et lui donne un émoji,
+  affiché devant son nom. Le nom est celui de Voicemeeter (il change aussi sur le PC) ;
+  l'émoji est gardé par Régie. Un nom vide rend à la voie son nom d'origine.
+- **Niveau exact** : dans le panneau, toucher le niveau affiché ouvre un champ pour le
+  taper au clavier (« −12,5 »). Le bouton ± pose le signe moins, absent du pavé
+  numérique d'un téléphone.
 - **Confort des faders** : à moins de 0,7 dB de zéro, le fader se cale sur 0 dB
   (aimant) ; en écartant le doigt d'environ 70 px sur le côté pendant le réglage, il va
   cinq fois moins vite et l'aimant est désactivé (réglage fin) ; la valeur s'affiche en
@@ -82,12 +88,22 @@ runtime à installer.
   coupure réseau ne laisse donc jamais un bouton enfoncé. MacroButtons doit être
   lancé sur le PC.
 - **Boutons d'action** : un bouton peut aussi agir directement sur le mixeur, sans
-  passer par MacroButtons. Trois actions, choisies dans l'éditeur : **rappeler une
+  passer par MacroButtons. Les actions se choisissent dans l'éditeur : **rappeler une
   scène**, **couper ou rétablir plusieurs voies** d'un coup (le bouton s'allume quand
   elles sont toutes coupées, et s'éteint si l'une est rétablie à la main), **mettre
-  des voies à un niveau** donné. La liste est fermée : aucun script libre. Ces boutons
-  se colorent, se groupent et se rangent comme les autres.
-- **Ouvrir une application du PC** : quatrième action possible. L'éditeur propose les
+  des voies à un niveau** donné, **ouvrir ou fermer un lien** d'une entrée vers une
+  sortie (le bouton s'allume quand le lien est ouvert : de quoi s'entendre ou non dans
+  le casque d'un appui). La liste est fermée : aucun script libre. Ces boutons se
+  colorent, se groupent et se rangent comme les autres.
+- **Bouton « tousser »** : une coupure peut aussi ne durer que le temps de l'appui.
+  « Tousser » coupe ses voies tant que le doigt reste posé, « Parler » les rétablit
+  tant qu'il reste posé. Au relâchement, seules les voies que l'appui a changées
+  reviennent en arrière : une voie déjà coupée le reste. Comme pour un bouton maintenu,
+  le PC relâche de lui-même si la tablette se tait pendant 1,5 s.
+- **Touches multimédia** : un bouton peut presser lecture / pause, piste suivante, piste
+  précédente ou arrêt sur le PC, comme la touche du clavier ; c'est le lecteur en cours
+  qui y répond. Le bouton porte le symbole de la touche, sauf si un émoji est choisi.
+- **Ouvrir une application du PC** : autre action possible. L'éditeur propose les
   raccourcis du menu Démarrer du PC (celui du compte et celui commun à tous), relus à
   chaque ouverture, avec une recherche. Le bouton porte l'icône de l'application, sauf
   si un émoji est choisi. Si l'application est déjà ouverte, sa fenêtre revient à
@@ -116,7 +132,7 @@ runtime à installer.
 - **Reprise de connexion** : au réveil de l'appareil ou après une coupure du réseau,
   l'affichage est estompé et bloqué tant que l'état réel n'est pas revenu du PC.
 
-Voies masquées, ordre, couleurs, scènes et boutons macro sont enregistrés sur le PC et
+Voies masquées, ordre, couleurs, émojis, scènes et boutons macro sont enregistrés sur le PC et
 partagés par tous les appareils. Le verrou et la largeur des macros sont propres à
 chaque appareil.
 
@@ -188,7 +204,7 @@ jour » lui repose la question tout de suite.
 | `--install` / `--uninstall` | Ajoute ou retire le lancement à l'ouverture de session |
 
 Les données sont dans `%APPDATA%\regie\` : `token` (code d'accès), `config.json` (voies
-masquées, ordre, couleurs, scènes et boutons macro) et `server.log` (journal). Supprimer `token` en
+masquées, ordre, couleurs, émojis, scènes et boutons macro) et `server.log` (journal). Supprimer `token` en
 génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
 
 ## Sécurité
@@ -198,6 +214,11 @@ génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
 - Les commandes sont limitées à des listes fermées (gain, mute, solo, envois, scènes,
   boutons de MacroButtons par leur numéro, actions des boutons de Régie) ; le nom du
   paramètre Voicemeeter est construit par le serveur, jamais repris de la requête.
+- Le nom donné à une voie est le seul texte libre envoyé à Voicemeeter : il est limité à
+  24 caractères, sans caractère de contrôle, et passe par la fonction qui écrit une
+  valeur, jamais dans un script.
+- Une touche multimédia se choisit parmi quatre : l'interface n'envoie pas de code de
+  touche, et aucune autre touche du clavier ne peut être pressée.
 - Un bouton n'ouvre qu'un raccourci que le PC trouve lui-même dans son menu Démarrer,
   sans argument : l'interface ne transmet ni chemin ni commande. Avec le code d'accès on
   peut donc ouvrir une application déjà installée, rien d'autre.
@@ -293,6 +314,7 @@ toujours du même état.
 | `server.go` | Routes HTTP et contrôle d'accès |
 | `update.go` | Vérification et installation des mises à jour depuis GitHub |
 | `apps.go`, `apps_windows.go` | Applications du menu Démarrer : liste, ouverture, icône |
+| `media.go`, `media_windows.go` | Touches multimédia du PC |
 | `qr.go` | Générateur de QR code, vérifié contre une implémentation de référence (`testdata/`) |
 | `remote_windows.go` | Appels à la DLL Voicemeeter |
 | `platform_windows.go` | Lancement automatique, navigateur, boîtes de dialogue, relance |
