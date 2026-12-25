@@ -276,6 +276,12 @@ func isAppWindow(window uintptr) bool {
 func windowProgram(window uintptr) string {
 	var processID uint32
 	getWindowThreadProcessID.Call(window, uintptr(unsafe.Pointer(&processID)))
+	return processProgram(processID)
+}
+
+// processProgram rend le chemin du programme d'un processus, ou une chaîne vide si
+// Windows refuse de le dire (programme protégé).
+func processProgram(processID uint32) string {
 	const queryLimitedInformation = 0x1000
 	process, _, _ := openProcess.Call(queryLimitedInformation, 0, uintptr(processID))
 	if process == 0 {

@@ -104,7 +104,6 @@ type Layout struct {
 	StripControls  []ControlSpec
 	BusControls    []ControlSpec
 	RouteGains     bool
-	AppVolumes     bool // volume par application, sur les entrées virtuelles (Potato)
 }
 
 var layouts = map[Kind]Layout{
@@ -202,9 +201,8 @@ func (l Layout) readable(remote Remote) (Layout, []string) {
 type Channel struct {
 	Name       string             `json:"name"`
 	Label      string             `json:"label"`
-	Icon       string             `json:"icon,omitempty"`       // émoji choisi dans la télécommande
-	Device     string             `json:"device,omitempty"`     // périphérique d'une voie matérielle
-	AppControl bool               `json:"appControl,omitempty"` // l'entrée sait régler le volume d'une application
+	Icon       string             `json:"icon,omitempty"`   // émoji choisi dans la télécommande
+	Device     string             `json:"device,omitempty"` // périphérique d'une voie matérielle
 	Group      string             `json:"group"`
 	Gain       float64            `json:"gain"`
 	Mute       bool               `json:"mute"`
@@ -243,7 +241,6 @@ type State struct {
 	Controls   []ControlInfo `json:"controls"`
 	Scenes     []string      `json:"scenes"`
 	Presets    []PresetInfo  `json:"presets"`
-	AppVolumes []AppVolume   `json:"appVolumes"`
 	Macros     []MacroState  `json:"macros"`
 	Strips     []Channel     `json:"strips"`
 	Buses      []Channel     `json:"buses"`
@@ -341,7 +338,6 @@ func readStrip(remote Remote, layout Layout, index int, name string) (Channel, e
 		// Facultatif, comme le libellé : une version ancienne peut ne pas l'exposer.
 		strip.Device, _ = remote.String(prefix + ".device.name")
 	}
-	strip.AppControl = layout.appStrip(index) == nil
 	return strip, nil
 }
 

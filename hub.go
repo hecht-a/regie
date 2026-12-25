@@ -67,7 +67,7 @@ type Hub struct {
 	media         MediaKeys         // presse les touches multimédia du PC ; fixé avant Run
 	monitor       SystemMonitor     // mesure la charge du PC ; fixé avant Run
 	lastSystem    time.Time         // dernière mesure envoyée aux interfaces
-	unsaved       time.Time         // échéance d'écriture d'une configuration changée en mémoire seulement
+	appMixer      AppMixer          // règle le volume des applications du PC ; fixé avant Run
 	muteHolds     map[int]muteHold  // coupures tenues par un bouton « tousser », par identifiant de bouton
 }
 
@@ -96,6 +96,7 @@ func NewHub(remote Remote, store ConfigStore) (*Hub, error) {
 		launcher:      noLauncher{},
 		media:         noMediaKeys{},
 		monitor:       noMonitor{},
+		appMixer:      noAppMixer{},
 		muteHolds:     map[int]muteHold{},
 		macroOn:       map[int]bool{},
 		macroReleases: map[int]time.Time{},
@@ -109,7 +110,6 @@ func (h *Hub) Run(ctx context.Context) {
 	defer close(h.done)
 	defer h.logout()
 	defer h.releaseMacros(time.Time{}) // aucun bouton ne reste enfoncé à l'arrêt
-	defer h.flushConfig(time.Time{})   // ni aucun réglage en attente d'écriture
 
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
@@ -741,7 +741,7 @@ func (h *Hub) saveConfig(updated Config) error {
 	if err := h.store.Save(updated); err != nil {
 		return fmt.Errorf("enregistrement de la configuration : %w", err)
 	}
-	h.config, h.refresh, h.unsaved = updated, true, time.Time{}
+	h.config, h.refresh = updated, true
 	return nil
 }
 
@@ -763,7 +763,6 @@ func (h *Hub) failed(err error) error {
 
 func (h *Hub) tick(now time.Time) {
 	h.releaseMacros(now)
-	h.flushConfig(now)
 	if h.learning != nil && now.After(h.learning.deadline) {
 		h.stopLearning(-1)
 	}
@@ -884,7 +883,6 @@ func (h *Hub) decorate(state *State) {
 	state.Version = version
 	state.Scenes = h.config.sceneNames()
 	state.Presets = h.presetInfos()
-	state.AppVolumes = h.appVolumes()
 	state.Macros = make([]MacroState, len(h.config.Macros))
 	for i, macro := range h.config.Macros {
 		state.Macros[i] = MacroState{Macro: macro, On: h.macroOn[macro.Index]}

@@ -123,9 +123,9 @@ func run() error {
 		return err
 	}
 	// La démo n'ouvre aucune application : elle fait semblant, avec un faux menu Démarrer.
-	hub.launcher, hub.media, hub.monitor = newLauncher(), newMediaKeys(), newSystemMonitor()
+	hub.launcher, hub.media, hub.monitor, hub.appMixer = newLauncher(), newMediaKeys(), newSystemMonitor(), newAppMixer()
 	if *demo {
-		hub.launcher, hub.media, hub.monitor = &demoLauncher{}, &demoMediaKeys{}, &demoMonitor{started: time.Now()}
+		hub.launcher, hub.media, hub.monitor, hub.appMixer = &demoLauncher{}, &demoMediaKeys{}, &demoMonitor{started: time.Now()}, newDemoAppMixer()
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

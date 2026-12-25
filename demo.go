@@ -59,12 +59,17 @@ func (d *demoLauncher) Icon(id string) ([]byte, error) {
 	if position < 0 {
 		return nil, ErrUnknownApp
 	}
+	return demoIcon(demoIconColors[position%len(demoIconColors)])
+}
+
+// demoIcon dessine une pastille de couleur, en PNG.
+func demoIcon(fill color.NRGBA) ([]byte, error) {
 	const size, radius = 96, 44
 	picture := image.NewNRGBA(image.Rect(0, 0, size, size))
 	for y := range size {
 		for x := range size {
 			if dx, dy := x-size/2, y-size/2; dx*dx+dy*dy <= radius*radius {
-				picture.SetNRGBA(x, y, demoIconColors[position%len(demoIconColors)])
+				picture.SetNRGBA(x, y, fill)
 			}
 		}
 	}
@@ -84,11 +89,7 @@ type demoRemote struct {
 	macros     map[int]bool // boutons macro enfoncés
 	macroDirty bool
 	macroLog   []string // historique des appuis, pour les tests
-	appLog     []string // réglages de volume par application reçus, pour les tests
 }
-
-// Un réglage de volume par application : le seul paramètre dont la valeur porte un nom.
-var demoAppInstruction = regexp.MustCompile(`Strip\[(\d+)\]\.App(Gain|Mute)=\("([^"]*)", (\d+(?:\.\d+)?)\);`)
 
 // Périphériques d'un PC imaginaire, tels que Voicemeeter les énumère : le même sous
 // plusieurs pilotes.
@@ -312,12 +313,6 @@ func (d *demoRemote) SetString(param, value string) error {
 }
 
 func (d *demoRemote) Run(script string) error {
-	// Les réglages par application contiennent une virgule : on les retire avant de
-	// découper le reste du script.
-	for _, app := range demoAppInstruction.FindAllStringSubmatch(script, -1) {
-		d.appLog = append(d.appLog, fmt.Sprintf("%s:%s:%s=%s", app[1], app[3], app[2], app[4]))
-	}
-	script = demoAppInstruction.ReplaceAllString(script, "")
 	for _, instruction := range strings.FieldsFunc(script, func(r rune) bool { return r == ';' || r == ',' || r == '\n' }) {
 		if strings.TrimSpace(instruction) == strings.TrimSuffix(restartEngineScript, ";") {
 			d.restarts++

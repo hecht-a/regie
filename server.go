@@ -55,8 +55,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/device", s.protect(s.device))
 	mux.HandleFunc("GET /api/eq", s.protect(s.eq))
 	mux.HandleFunc("POST /api/eq", s.protect(s.setEQ))
+	mux.HandleFunc("GET /api/appvolumes", s.protect(s.appVolumes))
+	mux.HandleFunc("GET /api/appvolumes/icon", s.protect(s.appVolumeIcon))
 	mux.HandleFunc("POST /api/appvolume", s.protect(s.appVolume))
-	mux.HandleFunc("POST /api/appvolume/delete", s.protect(s.deleteAppVolume))
 	mux.HandleFunc("POST /api/engine/restart", s.protect(s.restartEngine))
 	mux.HandleFunc("GET /api/update", s.protect(s.updateStatus))
 	mux.HandleFunc("POST /api/update/check", s.protect(s.checkUpdate))
@@ -327,21 +328,50 @@ func (s *Server) setEQ(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) appVolume(w http.ResponseWriter, r *http.Request) {
-	var request AppVolume
-	if decode(w, r, &request) {
-		reply(w, s.hub.SetAppVolume(r.Context(), request.Strip, request.Name, request.Gain, request.Mute))
+// appVolumes donne les applications du mélangeur de volume de Windows, détectées à
+// chaque demande : celles qui jouent du son, ou viennent d'en jouer.
+func (s *Server) appVolumes(w http.ResponseWriter, r *http.Request) {
+	apps, err := s.hub.appMixer.Apps()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string][]AppSound{"apps": slices.Concat([]AppSound{}, apps)})
 }
 
-func (s *Server) deleteAppVolume(w http.ResponseWriter, r *http.Request) {
+// appVolume règle une application de la liste : son volume et sa coupure.
+func (s *Server) appVolume(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		Strip int    `json:"strip"`
-		Name  string `json:"name"`
+		ID     string  `json:"id"`
+		Volume float64 `json:"volume"`
+		Mute   bool    `json:"mute"`
 	}
-	if decode(w, r, &request) {
-		reply(w, s.hub.DeleteAppVolume(r.Context(), request.Strip, request.Name))
+	if !decode(w, r, &request) {
+		return
 	}
+	volume, err := appVolumeLevel(request.Volume)
+	if err == nil {
+		err = s.hub.appMixer.Set(request.ID, volume, request.Mute)
+	}
+	// Une application qui a quitté le mélangeur n'est pas une panne : la demande arrive trop tard.
+	if errors.Is(err, ErrAppSilent) {
+		err = invalid(err)
+	}
+	reply(w, err)
+}
+
+// appVolumeIcon sert l'icône d'une application du mélangeur, que la tablette garde une heure.
+func (s *Server) appVolumeIcon(w http.ResponseWriter, r *http.Request) {
+	icon, err := s.hub.appMixer.Icon(r.URL.Query().Get("id"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	_, _ = w.Write(icon)
 }
 
 func (s *Server) saveMacro(w http.ResponseWriter, r *http.Request) {

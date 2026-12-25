@@ -4,11 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
-	"time"
 )
 
 func listDevices(t *testing.T, server *httptest.Server, query string) (int, []Device) {
@@ -77,85 +74,6 @@ func TestDevicesAreListedAndAssignedFromThePCsOwnList(t *testing.T) {
 	// Un nom vide débranche la voie.
 	post(t, server, "/api/device", `{"target":"strip","index":2,"driver":"","name":""}`)
 	waitForState(t, stream, func(state State) bool { return state.Strips[2].Device == "" })
-}
-
-func TestAppVolumeIsSentRememberedAndWrittenLater(t *testing.T) {
-	store := ConfigStore{path: filepath.Join(t.TempDir(), "config.json")}
-	remote, server, stream, stop := startMacroServer(t, store)
-	saved := func() []AppVolume {
-		config, err := store.Load()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return config.AppVolumes
-	}
-	state := waitForStateAfterPing(t, server, stream)
-	if !state.Strips[5].AppControl || state.Strips[0].AppControl || state.AppVolumes == nil || len(state.AppVolumes) != 0 {
-		t.Errorf("volume par application : virtuelle %v, matérielle %v, liste %v", state.Strips[5].AppControl, state.Strips[0].AppControl, state.AppVolumes)
-	}
-
-	// Une application déclarée est écrite tout de suite ; son volume est arrondi au centième.
-	if status := post(t, server, "/api/appvolume", `{"strip":5,"name":"  Spotify ","gain":0.456,"mute":false}`); status != http.StatusNoContent {
-		t.Fatalf("déclaration : statut %d", status)
-	}
-	state = waitForState(t, stream, func(state State) bool { return len(state.AppVolumes) == 1 })
-	if want := (AppVolume{Strip: 5, Name: "Spotify", Gain: 0.46}); state.AppVolumes[0] != want || !slices.Equal(saved(), []AppVolume{want}) {
-		t.Errorf("application retenue : %+v, écrite : %+v", state.AppVolumes, saved())
-	}
-
-	// Un réglage de plus, sous une autre casse : même application, écrite un peu plus tard.
-	post(t, server, "/api/appvolume", `{"strip":5,"name":"spotify","gain":0.2,"mute":true}`)
-	waitForState(t, stream, func(state State) bool { return state.AppVolumes[0].Mute })
-	if written := saved(); written[0].Gain != 0.46 {
-		t.Errorf("un pas de curseur ne doit pas écrire le disque tout de suite : %+v", written)
-	}
-	time.Sleep(configSaveDelay + 300*time.Millisecond)
-	if want := (AppVolume{Strip: 5, Name: "Spotify", Gain: 0.2, Mute: true}); !slices.Equal(saved(), []AppVolume{want}) {
-		t.Errorf("réglage écrit après le délai : %+v ; attendu %+v", saved(), want)
-	}
-
-	// Le nom part dans un script : rien qui puisse en sortir n'est accepté.
-	for _, body := range []string{
-		`{"strip":5,"name":"","gain":1}`,
-		`{"strip":5,"name":"Spo\"tify","gain":1}`,
-		`{"strip":5,"name":"a\", 1);Strip[0].Mute=1;(\"","gain":1}`,
-		`{"strip":5,"name":"a;b","gain":1}`,
-		`{"strip":5,"name":"a,b","gain":1}`,
-		`{"strip":5,"name":"a(b)","gain":1}`,
-		`{"strip":5,"name":"deux\nlignes","gain":1}`,
-		`{"strip":5,"name":"` + strings.Repeat("a", 33) + `","gain":1}`,
-		`{"strip":0,"name":"Spotify","gain":1}`,
-		`{"strip":8,"name":"Spotify","gain":1}`,
-	} {
-		if status := post(t, server, "/api/appvolume", body); status != http.StatusBadRequest {
-			t.Errorf("%s : statut %d ; attendu 400", body, status)
-		}
-	}
-	if status := post(t, server, "/api/appvolume", `{"strip":6,"name":"Jeu de rôle 2.0_x+","gain":7}`); status != http.StatusNoContent {
-		t.Errorf("nom à espaces, accents et signes admis : statut %d", status)
-	}
-	waitForState(t, stream, func(state State) bool { return len(state.AppVolumes) == 2 && state.AppVolumes[1].Gain == 1 })
-
-	// Oublier une application lui rend son plein volume.
-	if status := post(t, server, "/api/appvolume/delete", `{"strip":5,"name":"SPOTIFY"}`); status != http.StatusNoContent {
-		t.Errorf("suppression : statut %d", status)
-	}
-	waitForState(t, stream, func(state State) bool { return len(state.AppVolumes) == 1 })
-	if status := post(t, server, "/api/appvolume/delete", `{"strip":5,"name":"Spotify"}`); status != http.StatusBadRequest {
-		t.Errorf("application déjà oubliée : statut %d ; attendu 400", status)
-	}
-
-	stop()
-	want := []string{
-		"5:Spotify:Gain=0.46", "5:Spotify:Mute=0", "5:Spotify:Gain=0.20", "5:Spotify:Mute=1",
-		"6:Jeu de rôle 2.0_x+:Gain=1.00", "6:Jeu de rôle 2.0_x+:Mute=0", "5:Spotify:Gain=1.00", "5:Spotify:Mute=0",
-	}
-	if !slices.Equal(remote.appLog, want) {
-		t.Errorf("réglages reçus par Voicemeeter : %v ; attendu %v", remote.appLog, want)
-	}
-	if layouts[KindBanana].appStrip(3) == nil {
-		t.Error("Banana ne règle pas le volume d'une application")
-	}
 }
 
 type fixedMonitor SystemUsage

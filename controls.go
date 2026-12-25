@@ -111,7 +111,6 @@ func init() {
 		layout.StripControls = controlsSince(stripControls, kind)
 		layout.BusControls = controlsSince(busControls, kind)
 		layout.RouteGains = kind == KindPotato
-		layout.AppVolumes = kind == KindPotato
 		layouts[kind] = layout
 	}
 }
