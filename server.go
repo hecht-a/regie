@@ -70,6 +70,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/macros/trigger", s.protect(s.triggerMacro))
 	mux.HandleFunc("POST /api/macros/order", s.protect(s.orderMacros))
 	mux.HandleFunc("POST /api/macros/layout", s.protect(s.arrangeMacros))
+	mux.HandleFunc("POST /api/macros/pages", s.protect(s.macroPages))
 	mux.HandleFunc("POST /api/macros/test", s.protect(s.testMacro))
 	mux.HandleFunc("POST /api/macros/learn", s.protect(s.learnMacro))
 	mux.HandleFunc("GET /api/apps", s.protect(s.apps))
@@ -438,10 +439,22 @@ func (s *Server) orderMacros(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) arrangeMacros(w http.ResponseWriter, r *http.Request) {
 	var request struct {
+		Page  string           `json:"page"`
 		Cells []MacroPlacement `json:"cells"`
 	}
 	if decode(w, r, &request) {
-		reply(w, s.hub.ArrangeMacros(r.Context(), request.Cells))
+		reply(w, s.hub.ArrangeMacros(r.Context(), request.Page, request.Cells))
+	}
+}
+
+func (s *Server) macroPages(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Action string `json:"action"`
+		Name   string `json:"name"`
+		To     string `json:"to"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.EditMacroPages(r.Context(), request.Action, request.Name, request.To))
 	}
 }
 

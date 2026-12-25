@@ -241,6 +241,12 @@ func (h *Hub) SetColor(ctx context.Context, target string, index int, color stri
 func (h *Hub) SaveMacro(ctx context.Context, macro Macro) error {
 	return h.do(ctx, func() error {
 		macro, err := normalizeMacro(macro)
+		if err == nil {
+			macro, err = h.config.withMacroPage(macro)
+		}
+		if err == nil {
+			err = h.config.checkLongPress(macro)
+		}
 		if err != nil {
 			return invalid(err)
 		}
@@ -260,7 +266,11 @@ func (h *Hub) SaveMacro(ctx context.Context, macro Macro) error {
 		default:
 			// Le bouton change peut-être de numéro : l'ancien ne doit pas rester enfoncé.
 			h.releaseDeclared(updated.Macros[position])
-			macro.Cell = updated.Macros[position].Cell // modifier un bouton ne le déplace pas
+			// Modifier un bouton ne le déplace pas, sauf s'il change de page : sa place
+			// d'avant n'y vaut plus.
+			if updated.macroPage(updated.Macros[position]) == updated.macroPage(macro) {
+				macro.Cell = updated.Macros[position].Cell
+			}
 			updated.Macros[position] = macro
 		}
 		return h.saveConfig(updated)
@@ -277,6 +287,12 @@ func (h *Hub) DeleteMacro(ctx context.Context, id int) error {
 		h.releaseDeclared(h.config.Macros[position])
 		updated := h.config
 		updated.Macros = slices.Delete(slices.Clone(h.config.Macros), position, position+1)
+		// Un appui long qui visait ce bouton n'a plus rien à déclencher.
+		for i := range updated.Macros {
+			if updated.Macros[i].LongPress == id {
+				updated.Macros[i].LongPress = 0
+			}
+		}
 		return h.saveConfig(updated)
 	})
 }
@@ -306,12 +322,23 @@ func (h *Hub) OrderMacros(ctx context.Context, order []int) error {
 // ArrangeMacros range les boutons sur la grille du pavé. La liste remplace tout le
 // rangement : un bouton qu'elle ne cite pas retourne au placement automatique, et une
 // liste vide remet donc tout le pavé en ordre automatique.
-func (h *Hub) ArrangeMacros(ctx context.Context, placements []MacroPlacement) error {
+func (h *Hub) ArrangeMacros(ctx context.Context, page string, placements []MacroPlacement) error {
 	return h.do(ctx, func() error {
+		// Le rangement vaut pour une page : les boutons des autres pages gardent leur place.
+		if page == "" && len(h.config.MacroPages) > 0 {
+			page = h.config.MacroPages[0]
+		} else if page != "" {
+			position := h.config.pageIndex(page)
+			if position < 0 {
+				return invalid(fmt.Errorf("page inconnue : %q", page))
+			}
+			page = h.config.MacroPages[position]
+		}
 		cells := map[int]MacroCell{}
 		for _, placement := range placements {
-			if _, repeated := cells[placement.ID]; repeated || h.config.macroPosition(placement.ID) < 0 {
-				return invalid(fmt.Errorf("bouton macro inconnu ou répété : %d", placement.ID))
+			position := h.config.macroPosition(placement.ID)
+			if _, repeated := cells[placement.ID]; repeated || position < 0 || h.config.macroPage(h.config.Macros[position]) != page {
+				return invalid(fmt.Errorf("bouton macro inconnu, répété ou d'une autre page : %d", placement.ID))
 			}
 			if !placement.fits() {
 				return invalid(fmt.Errorf("case hors de la grille pour le bouton %d", placement.ID))
@@ -321,7 +348,9 @@ func (h *Hub) ArrangeMacros(ctx context.Context, placements []MacroPlacement) er
 		updated := h.config
 		updated.Macros = slices.Clone(h.config.Macros)
 		for position, macro := range updated.Macros {
-			updated.Macros[position].Cell = cells[macro.ID]
+			if updated.macroPage(macro) == page {
+				updated.Macros[position].Cell = cells[macro.ID]
+			}
 		}
 		return h.saveConfig(updated)
 	})
@@ -345,6 +374,8 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 		}
 		macro := h.config.Macros[position]
 		switch macro.Kind {
+		case macroKindLabel:
+			return invalid(errors.New("un titre n'agit pas"))
 		case macroKindScene:
 			scene := h.config.sceneIndex(macro.Scene)
 			if scene < 0 {
@@ -884,6 +915,7 @@ func (h *Hub) decorate(state *State) {
 	state.Version = version
 	state.Scenes = h.config.sceneNames()
 	state.Presets = h.presetInfos()
+	state.MacroPages = append([]string{}, h.config.MacroPages...) // jamais nul : l'interface attend une liste
 	state.Macros = make([]MacroState, len(h.config.Macros))
 	for i, macro := range h.config.Macros {
 		state.Macros[i] = MacroState{Macro: macro, On: h.macroOn[macro.Index]}
@@ -895,7 +927,7 @@ func (h *Hub) decorate(state *State) {
 			}
 		case macroKindRoute:
 			state.Macros[i].On = len(macro.Channels) == 1 && routed(*state, macro.Channels[0].Index, macro.Route)
-		case macroKindScene, macroKindGain, macroKindApp, macroKindMedia:
+		case macroKindScene, macroKindGain, macroKindApp, macroKindMedia, macroKindLabel:
 			state.Macros[i].On = false
 		}
 	}

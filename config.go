@@ -40,6 +40,7 @@ const (
 	macroKindApp    = "app"   // ouvre une application du PC
 	macroKindRoute  = "route" // ouvre ou ferme le lien d'une entrée vers une sortie
 	macroKindMedia  = "media" // presse une touche multimédia du PC
+	macroKindLabel  = "label" // n'agit pas : un titre posé sur le pavé pour séparer des zones
 
 	maxChannelLabelLen = 24 // nom donné à une voie depuis la télécommande
 
@@ -136,6 +137,10 @@ type Macro struct {
 	Display  string       `json:"display,omitempty"` // ce que montre le bouton : tout (vide), « icon » ou « label »
 	Size     string       `json:"size,omitempty"`    // taille de l'icône et du texte : normale (vide), « small », « large », « fit »
 	ColorOn  string       `json:"colorOn,omitempty"` // couleur du bouton quand il est allumé ; vide : la même
+	Page     string       `json:"page,omitempty"`    // page du pavé où il se trouve ; vide : la première
+	// LongPress est l'identifiant d'un autre bouton, déclenché par un appui long sur celui-ci.
+	LongPress int  `json:"longPress,omitempty"`
+	Hidden    bool `json:"hidden,omitempty"` // pas affiché : il ne sert qu'à l'appui long d'un autre
 	// Cell place le bouton sur la grille du pavé. Elle ne vient jamais de l'éditeur de
 	// bouton : seul le rangement du pavé la pose (voir Hub.ArrangeMacros).
 	Cell MacroCell `json:"cell,omitzero"`
@@ -196,8 +201,15 @@ func normalizeMacro(macro Macro) (Macro, error) {
 			return macro, fmt.Errorf("groupe : %w", err)
 		}
 	}
-	// Un bouton maintenu agit dès que le doigt se pose : rien à confirmer.
-	macro.Confirm = macro.Confirm && macro.Mode != macroHold
+	// Un bouton maintenu agit dès que le doigt se pose : rien à confirmer, et pas d'appui
+	// long possible. Un titre n'agit pas du tout.
+	macro.Confirm = macro.Confirm && macro.Mode != macroHold && macro.Kind != macroKindLabel
+	if macro.Mode == macroHold || macro.Kind == macroKindLabel || macro.LongPress < 0 {
+		macro.LongPress = 0
+	}
+	if macro.Kind == macroKindLabel {
+		macro.Hidden = false
+	}
 	macro.Toggle = false
 	macro.Cell = MacroCell{}
 	return macro, nil
@@ -263,6 +275,8 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 			return macro, fmt.Errorf("touche multimédia inconnue : %q", macro.Media)
 		}
 		action.Media, action.Mode = macro.Media, macroPulse
+	case macroKindLabel:
+		action.Mode = macroPulse
 	default:
 		return macro, fmt.Errorf("action inconnue : %q", macro.Kind)
 	}
@@ -353,6 +367,7 @@ type Config struct {
 	Scenes       []Scene        `json:"scenes"`
 	Presets      []Preset       `json:"presets,omitempty"` // effets enregistrés depuis une voie
 	Macros       []Macro        `json:"macros"`
+	MacroPages   []string       `json:"macroPages,omitempty"` // pages du pavé ; vide : une seule grille
 }
 
 // normalizeOrder valide un ordre d'affichage : des index de voies, sans doublon.

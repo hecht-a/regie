@@ -1,0 +1,154 @@
+package main
+
+import (
+	"net/http"
+	"slices"
+	"testing"
+)
+
+func macroByLabel(t *testing.T, state State, label string) MacroState {
+	t.Helper()
+	position := slices.IndexFunc(state.Macros, func(macro MacroState) bool { return macro.Label == label })
+	if position < 0 {
+		t.Fatalf("bouton absent : %q", label)
+	}
+	return state.Macros[position]
+}
+
+func TestPadPagesHoldTheirOwnButtonsAndLayout(t *testing.T) {
+	server, stream := startHubServer(t, ConfigStore{}, nil)
+	page := func(body string) int { return post(t, server, "/api/macros/pages", body) }
+	for _, body := range []string{`{"index":1,"label":"Un","mode":"pulse"}`, `{"index":2,"label":"Deux","mode":"pulse"}`} {
+		post(t, server, "/api/macros/save", body)
+	}
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 2 })
+	if state.MacroPages == nil || len(state.MacroPages) != 0 {
+		t.Errorf("sans page déclarée, la liste est vide : %v", state.MacroPages)
+	}
+
+	// La première page ajoutée donne aussi un nom à la grille d'origine.
+	if status := page(`{"action":"add","name":" Musique "}`); status != http.StatusNoContent {
+		t.Fatalf("ajout d'une page : statut %d", status)
+	}
+	page(`{"action":"add","name":"Guitare"}`)
+	state = waitForState(t, stream, func(state State) bool { return len(state.MacroPages) == 3 })
+	if !slices.Equal(state.MacroPages, []string{defaultFirstPage, "Musique", "Guitare"}) {
+		t.Errorf("pages : %v", state.MacroPages)
+	}
+
+	// Un bouton range sa page ; la première se note par un champ vide.
+	post(t, server, "/api/macros/save", `{"index":3,"label":"Trois","mode":"pulse","page":"musique"}`)
+	post(t, server, "/api/macros/save", `{"index":4,"label":"Quatre","mode":"pulse","page":"Principale"}`)
+	state = waitForState(t, stream, func(state State) bool { return len(state.Macros) == 4 })
+	if macroByLabel(t, state, "Trois").Page != "Musique" || macroByLabel(t, state, "Quatre").Page != "" {
+		t.Errorf("pages des boutons : %q et %q", macroByLabel(t, state, "Trois").Page, macroByLabel(t, state, "Quatre").Page)
+	}
+
+	// Ranger une page ne touche pas aux autres ; un bouton d'une autre page y est refusé.
+	post(t, server, "/api/macros/layout", `{"page":"","cells":[{"id":1,"x":0,"y":0,"w":2,"h":2},{"id":2,"x":4,"y":0,"w":2,"h":2}]}`)
+	post(t, server, "/api/macros/layout", `{"page":"Musique","cells":[{"id":3,"x":6,"y":2,"w":3,"h":2}]}`)
+	state = waitForState(t, stream, func(state State) bool { return macroByLabel(t, state, "Trois").Cell.X == 6 })
+	if macroByLabel(t, state, "Un").Cell.W != 2 || macroByLabel(t, state, "Deux").Cell.X != 4 {
+		t.Errorf("ranger la page Musique a déplacé la première : %+v", state.Macros)
+	}
+	if status := post(t, server, "/api/macros/layout", `{"page":"Musique","cells":[{"id":1,"x":0,"y":0,"w":2,"h":2}]}`); status != http.StatusBadRequest {
+		t.Errorf("bouton d'une autre page : statut %d ; attendu 400", status)
+	}
+	// Changer un bouton de page lui fait perdre sa place ; le modifier sans changer de page, non.
+	post(t, server, "/api/macros/save", `{"id":2,"index":2,"label":"Deux","mode":"pulse","page":"Guitare"}`)
+	post(t, server, "/api/macros/save", `{"id":1,"index":1,"label":"Un bis","mode":"pulse"}`)
+	state = waitForState(t, stream, func(state State) bool {
+		return macroByLabel(t, state, "Deux").Page == "Guitare" && state.Macros[0].Label == "Un bis"
+	})
+	if macroByLabel(t, state, "Deux").Cell != (MacroCell{}) || state.Macros[0].Cell.W != 2 {
+		t.Errorf("places après changement de page : %+v", state.Macros)
+	}
+
+	// Renommer suit les boutons ; supprimer les renvoie sur la première page.
+	page(`{"action":"rename","name":"Musique","to":"Écoute"}`)
+	state = waitForState(t, stream, func(state State) bool { return slices.Contains(state.MacroPages, "Écoute") })
+	if macroByLabel(t, state, "Trois").Page != "Écoute" {
+		t.Errorf("le bouton n'a pas suivi sa page renommée : %q", macroByLabel(t, state, "Trois").Page)
+	}
+	page(`{"action":"delete","name":"Écoute"}`)
+	state = waitForState(t, stream, func(state State) bool { return len(state.MacroPages) == 2 })
+	if moved := macroByLabel(t, state, "Trois"); moved.Page != "" || moved.Cell != (MacroCell{}) {
+		t.Errorf("bouton d'une page supprimée : %+v", moved)
+	}
+	// Supprimer la première page : la suivante prend sa place, avec ses boutons à leur place.
+	page(`{"action":"delete","name":"Principale"}`)
+	state = waitForState(t, stream, func(state State) bool { return len(state.MacroPages) == 0 })
+	if kept := macroByLabel(t, state, "Deux"); kept.Page != "" {
+		t.Errorf("une seule page restante : plus d'onglets, bouton %+v", kept)
+	}
+
+	for _, body := range []string{
+		`{"action":"add","name":""}`,
+		`{"action":"add","name":"Un nom de page bien trop long"}`,
+		`{"action":"rename","name":"Inconnue","to":"x"}`,
+		`{"action":"delete","name":"Inconnue"}`,
+		`{"action":"vider","name":"x"}`,
+	} {
+		if status := page(body); status != http.StatusBadRequest {
+			t.Errorf("%s : statut %d ; attendu 400", body, status)
+		}
+	}
+	if status := post(t, server, "/api/macros/save", `{"index":5,"label":"x","mode":"pulse","page":"Inconnue"}`); status != http.StatusBadRequest {
+		t.Errorf("bouton sur une page inconnue : statut %d ; attendu 400", status)
+	}
+	page(`{"action":"add","name":"A"}`)
+	for _, name := range []string{"B", "C", "D", "E", "F", "G"} {
+		page(`{"action":"add","name":"` + name + `"}`)
+	}
+	if status := page(`{"action":"add","name":"H"}`); status != http.StatusBadRequest {
+		t.Errorf("neuvième page : statut %d ; attendu 400", status)
+	}
+	if status := page(`{"action":"add","name":"a"}`); status != http.StatusBadRequest {
+		t.Errorf("page en double : statut %d ; attendu 400", status)
+	}
+}
+
+func TestTitlesLongPressAndHiddenButtons(t *testing.T) {
+	server, stream := startHubServer(t, ConfigStore{}, nil)
+	for _, body := range []string{
+		`{"label":"Voix","kind":"label","index":9,"mode":"hold","confirm":true,"hidden":true,"longPress":2}`,
+		`{"label":"Silence","kind":"mute","channels":[{"target":"strip","index":0}],"hidden":true}`,
+		`{"label":"Micro","index":3,"mode":"pulse","longPress":2}`,
+		`{"label":"Tenu","index":4,"mode":"hold","longPress":2}`,
+	} {
+		if status := post(t, server, "/api/macros/save", body); status != http.StatusNoContent {
+			t.Fatalf("déclaration %s : statut %d", body, status)
+		}
+	}
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 4 })
+	// Un titre n'agit pas : ni mode maintenu, ni confirmation, ni appui long, et il reste visible.
+	if title := state.Macros[0]; title.Kind != macroKindLabel || title.Mode != macroPulse || title.Confirm || title.Hidden || title.LongPress != 0 || title.Index != 0 {
+		t.Errorf("titre inattendu : %+v", title)
+	}
+	if !state.Macros[1].Hidden || state.Macros[2].LongPress != 2 || state.Macros[3].LongPress != 0 {
+		t.Errorf("bouton masqué, appui long, bouton maintenu : %+v", state.Macros[1:])
+	}
+	if status := post(t, server, "/api/macros/trigger", `{"id":1,"on":true}`); status != http.StatusBadRequest {
+		t.Errorf("un titre ne se déclenche pas : statut %d", status)
+	}
+	// L'appui long déclenche l'autre bouton, par son identifiant : rien de nouveau côté serveur.
+	post(t, server, "/api/macros/trigger", `{"id":2,"on":true}`)
+	waitForState(t, stream, func(state State) bool { return state.Strips[0].Mute && state.Macros[1].On })
+
+	for _, body := range []string{
+		`{"id":3,"label":"Micro","index":3,"mode":"pulse","longPress":3}`,
+		`{"id":3,"label":"Micro","index":3,"mode":"pulse","longPress":99}`,
+		`{"id":3,"label":"Micro","index":3,"mode":"pulse","longPress":1}`,
+		`{"id":3,"label":"Micro","index":3,"mode":"pulse","longPress":4}`,
+	} {
+		if status := post(t, server, "/api/macros/save", body); status != http.StatusBadRequest {
+			t.Errorf("%s : statut %d ; attendu 400", body, status)
+		}
+	}
+	// Le bouton visé disparaît : l'appui long n'a plus rien à déclencher.
+	post(t, server, "/api/macros/delete", `{"id":2}`)
+	state = waitForState(t, stream, func(state State) bool { return len(state.Macros) == 3 })
+	if macroByLabel(t, state, "Micro").LongPress != 0 {
+		t.Errorf("appui long vers un bouton supprimé : %+v", macroByLabel(t, state, "Micro"))
+	}
+}

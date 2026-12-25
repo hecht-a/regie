@@ -244,6 +244,7 @@ type State struct {
 	Scenes     []string      `json:"scenes"`
 	Presets    []PresetInfo  `json:"presets"`
 	Macros     []MacroState  `json:"macros"`
+	MacroPages []string      `json:"macroPages"`
 	Strips     []Channel     `json:"strips"`
 	Buses      []Channel     `json:"buses"`
 }
