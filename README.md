@@ -175,6 +175,17 @@ runtime à installer.
   l'éditeur sans passer par les réglages, et toucher un bouton sans le glisser ouvre le
   sien, d'où on peut aussi le **dupliquer** ou le **supprimer**. « Rangement automatique » remet les boutons à la suite,
   dans l'ordre de la liste. Les intertitres de groupe ne servent que dans la colonne.
+- **Pages du pavé** : pendant le rangement, « Ajouter une page » crée un onglet ; chaque
+  page a sa propre grille. Une page se renomme et se supprime au même endroit (ses boutons
+  rejoignent alors la première). « Sélectionner » permet de colorer, de changer de page ou
+  de supprimer plusieurs boutons d'un coup. Dans la colonne et sur téléphone, les pages
+  se suivent, chacune sous son nom.
+- **Titre de zone** : une action de bouton qui n'agit pas. Elle pose une étiquette sur la
+  grille du pavé pour séparer des groupes ; dans la colonne, elle devient un intertitre.
+- **Appui long** : un bouton peut avoir une seconde action, déclenchée en laissant le
+  doigt posé une demi-seconde. C'est celle d'un autre bouton déclaré, qu'on peut
+  **masquer** s'il ne sert qu'à cela. Trois points marquent un bouton à appui long. Un
+  bouton maintenu n'en a pas : il agit déjà tant que le doigt reste posé.
 - **Poignée des macros** : entre les voies et les macros, une poignée se glisse pour
   répartir la largeur. Élargie, la colonne aligne plusieurs boutons par rangée.
 - **Alerte de solo** : dès qu'une entrée est en solo, même masquée, un bouton orange le
@@ -369,6 +380,7 @@ toujours du même état.
 | `mixer.go` | Modèle : éditions de Voicemeeter, lecture de l'état et des niveaux, commandes |
 | `hub.go` | Connexion à Voicemeeter et diffusion en direct (Server-Sent Events) |
 | `config.go` | Voies masquées, scènes et boutons macro, enregistrés dans `config.json` |
+| `macropages.go` | Pages du pavé de boutons et appui long |
 | `server.go` | Routes HTTP et contrôle d'accès |
 | `update.go` | Vérification et installation des mises à jour depuis GitHub |
 | `apps.go`, `apps_windows.go` | Applications du menu Démarrer : liste, ouverture, icône |
