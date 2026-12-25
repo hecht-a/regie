@@ -28,6 +28,7 @@ export interface AppState {
   settings: { open: boolean; tab: SettingsTab };
   apps: boolean;                      // fenêtre du volume des applications du PC
   macroEditor: MacroEditorRequest | null;   // bouton en cours de création ou de modification
+  padPage: string;                    // page du pavé affichée ; vide : la première
 }
 
 // Demande d'ouverture de l'éditeur de bouton. `id` nul : un nouveau bouton. `from` dit où
@@ -57,6 +58,7 @@ let state: AppState = {
   settings: { open: false, tab: "channels" },
   apps: false,
   macroEditor: null,
+  padPage: "",
 };
 
 const listeners = new Set<() => void>();

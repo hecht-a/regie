@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage, getJSON, post, postForJSON } from "../../api";
 import { displayName, searchKey } from "../../lib/format";
+import { pageOf } from "../../lib/macroGrid";
 import { appName, MEDIA_KEYS } from "../../macros";
 import { getState } from "../../store";
 import {
@@ -53,6 +54,7 @@ const ACTIONS: Options<MacroKind> = [
   ["route", "Ouvrir ou fermer un lien"],
   ["media", "Presser une touche multimédia du PC"],
   ["app", "Ouvrir une application du PC"],
+  ["label", "Titre de zone (n'agit pas)"],
 ];
 // Façons de couper des voies : d'un appui sur deux, ou le temps de l'appui.
 type MuteStyle = "toggle" | "cough" | "talk";
@@ -102,6 +104,9 @@ interface Fields {
   group: string;
   wide: boolean;
   confirm: boolean;
+  page: string;
+  longPress: string;        // identifiant du bouton déclenché par un appui long ; vide : aucun
+  hidden: boolean;
 }
 
 type SetField = <K extends keyof Fields>(name: K, value: Fields[K]) => void;
@@ -117,6 +122,9 @@ interface Surroundings {
   groups: string[];
   view: Record<Bank, Channel[]>;
   routes: string[];   // sorties de ce Voicemeeter, dans l'ordre des voies de sortie
+  pages: string[];    // pages du pavé
+  padPage: string;    // celle qui est ouverte : un nouveau bouton y va
+  others: Macro[];    // les autres boutons qu'un appui long peut déclencher
 }
 
 interface MacroDraft extends MacroShape {
@@ -124,8 +132,12 @@ interface MacroDraft extends MacroShape {
 }
 
 function readSurroundings(macro: Macro | null): Surroundings {
-  const { server, view } = getState();
+  const { server, view, padPage } = getState();
   return {
+    pages: server?.macroPages ?? [],
+    padPage,
+    // Ni lui-même, ni un bouton maintenu, ni un titre : un appui long déclenche d'un coup.
+    others: (server?.macros ?? []).filter(other => other.id !== macro?.id && other.mode !== "hold" && other.kind !== "label"),
     // La scène d'un bouton reste proposée même si elle a été supprimée depuis.
     scenes: [...new Set([...(server?.scenes ?? []), ...(macro?.scene ? [macro.scene] : [])])],
     groups: [...new Set((server?.macros ?? []).flatMap(other => (other.group ? [other.group] : [])))],
@@ -139,7 +151,7 @@ function muteStyleOf(macro: Macro | null): MuteStyle {
   return macro.invert ? "talk" : "cough";
 }
 
-function initialFields(macro: Macro | null, { scenes, routes }: Surroundings): Fields {
+function initialFields(macro: Macro | null, { scenes, routes, pages, padPage }: Surroundings): Fields {
   const action = macro?.kind ?? "";
   const linked = action === "route";
   const ownsButton = action === "";   // seul un bouton de MacroButtons a un numéro et un type
@@ -165,6 +177,10 @@ function initialFields(macro: Macro | null, { scenes, routes }: Surroundings): F
     group: macro?.group ?? "",
     wide: Boolean(macro?.wide),
     confirm: Boolean(macro?.confirm),
+    // Un nouveau bouton va sur la page ouverte du pavé.
+    page: macro ? pageOf(macro, pages) : pages.includes(padPage) ? padPage : pages[0] ?? "",
+    longPress: macro?.longPress ? String(macro.longPress) : "",
+    hidden: Boolean(macro?.hidden),
   };
 }
 
@@ -196,6 +212,9 @@ function toDraft(id: number, fields: Fields): MacroDraft {
     group: fields.group.trim(),
     // Un bouton maintenu agit dès que le doigt se pose : il n'y a rien à confirmer.
     confirm: fields.confirm && mode !== "hold",
+    page: fields.page,
+    ...(fields.longPress && mode !== "hold" && kind !== "label" && { longPress: Number(fields.longPress) }),
+    hidden: fields.hidden && kind !== "label",
   };
 }
 
@@ -545,6 +564,31 @@ function IconChoices({ value, onPick }: { value: string; onPick: (icon: string) 
   );
 }
 
+// Où se trouve le bouton, et ce que fait un appui long dessus.
+function PlaceFields({ fields, set, around, holds }: FieldsProps & { around: Surroundings; holds: boolean }) {
+  const acts = fields.action !== "label";
+  return (
+    <>
+      {around.pages.length > 0 && (
+        <Field label="Page du pavé">
+          <select id="macro-page" value={fields.page} onChange={event => set("page", event.target.value)}>
+            {around.pages.map(page => <option key={page}>{page}</option>)}
+          </select>
+        </Field>
+      )}
+      {acts && (
+        <Field label="Appui long (facultatif)">
+          <select id="macro-long-press" value={fields.longPress} disabled={holds} onChange={event => set("longPress", event.target.value)}>
+            <option value="">Aucune seconde action</option>
+            {around.others.map(other => <option key={other.id} value={other.id}>Comme le bouton « {other.label} »</option>)}
+          </select>
+        </Field>
+      )}
+      {acts && <Check id="macro-hidden" label="Ne pas afficher ce bouton (réservé à l'appui long d'un autre)" checked={fields.hidden} onChange={hidden => set("hidden", hidden)} />}
+    </>
+  );
+}
+
 function LookFields({ fields, set, groups, holds }: FieldsProps & { groups: string[]; holds: boolean }) {
   return (
     <>
@@ -683,6 +727,7 @@ export function MacroEditor({ macro, hidden, onClose }: Props) {
       <LinkFields fields={fields} set={set} view={around.view} routes={around.routes} />
       <MediaFields fields={fields} set={set} />
       <GainFields fields={fields} set={set} />
+      <PlaceFields fields={fields} set={set} around={around} holds={draft.mode === "hold"} />
       <LookFields fields={fields} set={set} groups={around.groups} holds={draft.mode === "hold"} />
       <div className="editor-actions">
         {macro && <button type="button" id="macro-delete" data-armed={removeArmed} onClick={remove}>{removeArmed ? "Supprimer ?" : "Supprimer"}</button>}

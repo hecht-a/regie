@@ -35,6 +35,7 @@ export function setScreen(screen: Screen) {
 export const selectTab = (tab: ShownTab) => setState({ tab });
 export const setReordering = (reordering: boolean) => setState({ reordering });
 export const setArranging = (arranging: boolean) => setState({ arranging });
+export const setPadPage = (padPage: string) => setState({ padPage });
 
 export const openSheet = (bank: Bank, index: number) => setState({ sheet: { bank, index } });
 export const closeSheet = () => setState({ sheet: null });

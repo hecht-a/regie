@@ -1,20 +1,23 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import ReactGridLayout, { noCompactor, type Compactor, type Layout } from "react-grid-layout";
 import { GridBackground } from "react-grid-layout/extras";
+import { post } from "../api";
 import { useElementSize } from "../hooks/useElementSize";
 import { useSecondTap } from "../hooks/useSecondTap";
 import { useTap } from "../hooks/useTap";
-import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, placeMacros, placementKey } from "../lib/macroGrid";
-import { arrangeMacros } from "../macros";
+import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, pageOf, placeMacros, placementKey } from "../lib/macroGrid";
+import { arrangeMacros, saveMacro } from "../macros";
 import { useStore } from "../store";
 import type { Macro } from "../types";
-import { editMacro, setArranging } from "../ui";
+import { editMacro, notify, report, setArranging, setPadPage, showToast } from "../ui";
 import { MacroButton, MacroFace } from "./MacroButton";
+import { Swatches } from "./Swatches";
 
 // Le pavé : les boutons macro en plein écran, sur une grille libre. « Organiser » permet
 // de glisser chaque bouton où l'on veut et de l'agrandir par son coin ; le rangement est
 // enregistré sur le PC, donc le même sur tous les appareils. Le glissé, le
-// redimensionnement et les collisions sont ceux de react-grid-layout.
+// redimensionnement et les collisions sont ceux de react-grid-layout. Le pavé peut avoir
+// plusieurs pages, en onglets : chacune a sa grille.
 
 // Placement libre : rien ne se tasse, et un bouton ne bouscule pas ses voisins. Il ne se
 // pose ou ne s'étend que là où la place est libre, les autres restent où on les a mis.
@@ -30,18 +33,28 @@ const GAP = 10;
 const PADDING = 4;          // place du halo d'un bouton allumé, au bord de la grille
 const SPARE_ROWS = 2;       // rangées vides gardées sous le dernier bouton, pour y déposer
 const DRAG_THRESHOLD_PX = 4;
+const PAGE_NAME_MAX = 16;
 
 const MARGIN: [number, number] = [GAP, GAP];
 const CONTAINER_PADDING: [number, number] = [PADDING, PADDING];
 const GRID = { cols: MACRO_GRID_COLUMNS, rowHeight: ROW_HEIGHT, margin: MARGIN, containerPadding: CONTAINER_PADDING, maxRows: MACRO_GRID_ROWS };
+const NO_PAGES: string[] = [];
 
 const gridHeight = (rows: number) => rows * (ROW_HEIGHT + GAP) - GAP + 2 * PADDING;
+const editPages = (body: { action: "add" | "rename" | "delete"; name: string; to?: string }) => post("/api/macros/pages", body);
 
-function saveLayout(layout: Layout) {
-  arrangeMacros(layout.map(({ i, x, y, w, h }) => ({ id: Number(i), x, y, w, h })));
+// ───────────── Barre du pavé ─────────────
+
+interface BarProps {
+  arranging: boolean;
+  selecting: boolean;
+  selected: number;
+  onSelecting: (selecting: boolean) => void;
+  onAuto: () => void;
+  onAddPage?: () => void;   // présent tant que le pavé n'a pas de page : les onglets n'existent pas encore
 }
 
-function ArrangeBar({ arranging }: { arranging: boolean }) {
+function ArrangeBar({ arranging, selecting, selected, onSelecting, onAuto, onAddPage }: BarProps) {
   const blocked = useStore(state => state.stale || state.locked);
   const [armed, confirm] = useSecondTap();
   if (!arranging) {
@@ -52,11 +65,21 @@ function ArrangeBar({ arranging }: { arranging: boolean }) {
       </div>
     );
   }
+  if (selecting) {
+    return (
+      <div className="macro-grid-bar" data-arranging="true">
+        <p id="pad-selected">{selected === 0 ? "Touche les boutons à sélectionner." : `${selected} bouton${selected > 1 ? "s" : ""} sélectionné${selected > 1 ? "s" : ""}.`}</p>
+        <button type="button" id="pad-select-done" className="primary" onClick={() => onSelecting(false)}>Fin de la sélection</button>
+      </div>
+    );
+  }
   return (
     <div className="macro-grid-bar" data-arranging="true">
       <p>Glisse un bouton pour le déplacer, tire son coin pour l'agrandir, touche-le pour le modifier.</p>
       <button type="button" id="pad-add" onClick={() => editMacro(null, "pad")}>Ajouter un bouton</button>
-      <button type="button" id="pad-auto" data-armed={armed} onClick={() => { if (confirm()) arrangeMacros([]); }}>
+      {onAddPage && <button type="button" id="pad-page-add" onClick={onAddPage}>Ajouter une page</button>}
+      <button type="button" id="pad-select" onClick={() => onSelecting(true)}>Sélectionner</button>
+      <button type="button" id="pad-auto" data-armed={armed} onClick={() => { if (confirm()) onAuto(); }}>
         {armed ? "Tout ranger ?" : "Rangement automatique"}
       </button>
       <button type="button" id="pad-arrange-done" className="primary" onClick={() => setArranging(false)}>Terminé</button>
@@ -64,12 +87,146 @@ function ArrangeBar({ arranging }: { arranging: boolean }) {
   );
 }
 
-// Pendant le rangement, un bouton se déplace mais n'agit pas : le toucher sans le glisser
-// ouvre son éditeur.
-function ArrangedMacro({ macro }: { macro: Macro }) {
-  const tap = useTap(() => editMacro(macro.id, "pad"), DRAG_THRESHOLD_PX);
+// ───────────── Pages ─────────────
+
+// Nom de page en cours de saisie : pour une page à ajouter, ou pour renommer celle qui est ouverte.
+interface PageNaming {
+  adding: boolean;
+  text: string;
+}
+
+interface PageTabsProps {
+  pages: string[];
+  page: string;
+  arranging: boolean;
+  naming: PageNaming | null;
+  setNaming: (naming: PageNaming | null) => void;
+}
+
+// Les onglets des pages. Pendant le rangement, on en ajoute, on renomme ou on supprime
+// celle qui est ouverte ; ses boutons rejoignent alors la première page. Sans page, la
+// rangée n'existe pas : entrer en rangement ne décale pas la grille.
+function PageTabs({ pages, page, arranging, naming, setNaming }: PageTabsProps) {
+  const [armed, confirm] = useSecondTap();
+  if (pages.length === 0 && naming === null) return null;
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const name = naming?.text.trim() ?? "";
+    if (!naming || !name) return;
+    const request = naming.adding ? editPages({ action: "add", name }) : editPages({ action: "rename", name: page, to: name });
+    request.then(() => {
+      setNaming(null);
+      setPadPage(name);
+    }).catch(report);
+  };
+  const remove = () => {
+    if (!confirm()) return;
+    editPages({ action: "delete", name: page }).then(notify(`Page « ${page} » supprimée ; ses boutons sont sur la première page`)).catch(report);
+  };
   return (
-    <div className="macro-cell-face" {...tap}>
+    <div className="pad-pages">
+      <div id="pad-pages" className="pad-page-tabs" role="tablist" aria-label="Pages de boutons">
+        {pages.map(name => (
+          <button key={name} type="button" role="tab" data-page={name} aria-selected={name === page} onClick={() => setPadPage(name)}>{name}</button>
+        ))}
+      </div>
+      {arranging && naming === null && (
+        <div className="pad-page-actions">
+          <button type="button" id="pad-page-add" onClick={() => setNaming({ adding: true, text: "" })}>Ajouter une page</button>
+          {pages.length > 0 && <button type="button" id="pad-page-rename" onClick={() => setNaming({ adding: false, text: page })}>Renommer</button>}
+          {pages.length > 0 && <button type="button" id="pad-page-delete" data-armed={armed} onClick={remove}>{armed ? "Supprimer cette page ?" : "Supprimer la page"}</button>}
+        </div>
+      )}
+      {arranging && naming !== null && (
+        <form className="pad-page-actions" onSubmit={submit}>
+          <input
+            id="pad-page-name"
+            type="text"
+            maxLength={PAGE_NAME_MAX}
+            autoComplete="off"
+            enterKeyHint="done"
+            placeholder="Nom de la page"
+            aria-label={naming.adding ? "Nom de la nouvelle page" : "Nouveau nom de la page"}
+            required
+            autoFocus
+            value={naming.text}
+            onChange={event => setNaming({ ...naming, text: event.target.value })}
+          />
+          <button type="submit" id="pad-page-save" className="primary">{naming.adding ? "Ajouter" : "Renommer"}</button>
+          <button type="button" onClick={() => setNaming(null)}>Annuler</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+// ───────────── Sélection de plusieurs boutons ─────────────
+
+interface SelectionProps {
+  macros: Macro[];       // les boutons sélectionnés
+  pages: string[];
+  page: string;
+  onDone: () => void;
+}
+
+// Ce qu'on peut faire à plusieurs boutons d'un coup : les colorer, les changer de page,
+// les supprimer. Les demandes partent l'une après l'autre.
+function SelectionBar({ macros, pages, page, onDone }: SelectionProps) {
+  const [armed, confirm] = useSecondTap();
+  const each = (send: (macro: Macro) => Promise<void>, done: string) => {
+    macros.reduce((queue, macro) => queue.then(() => send(macro)), Promise.resolve()).then(() => {
+      onDone();
+      showToast(done);
+    }).catch(report);
+  };
+  const count = `${macros.length} bouton${macros.length > 1 ? "s" : ""}`;
+  // La barre est là dès le début de la sélection, inactive tant que rien n'est choisi :
+  // la grille ne saute pas sous le doigt au premier bouton touché.
+  return (
+    <div id="pad-selection" className="pad-selection" inert={macros.length === 0}>
+      <Swatches id="pad-selection-color" label="Couleur des boutons sélectionnés" value="" onPick={(color, sliding) => { if (!sliding) each(macro => saveMacro({ ...macro, color }), `${count} colorés`); }} />
+      {pages.length > 1 && (
+        <select
+          id="pad-selection-page"
+          aria-label="Déplacer vers une page"
+          value=""
+          onChange={event => {
+            const target = event.target.value;
+            if (target) each(macro => saveMacro({ ...macro, page: target }), `${count} déplacés vers « ${target} »`);
+          }}
+        >
+          <option value="">Déplacer vers…</option>
+          {pages.filter(name => name !== page).map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
+      )}
+      <button
+        type="button"
+        id="pad-selection-delete"
+        data-armed={armed}
+        onClick={() => { if (confirm()) each(macro => post("/api/macros/delete", { id: macro.id }), `${count} supprimés`); }}
+      >
+        {armed ? `Supprimer ${count} ?` : "Supprimer"}
+      </button>
+    </div>
+  );
+}
+
+// ───────────── Grille ─────────────
+
+interface ArrangedProps {
+  macro: Macro;
+  selecting: boolean;
+  selected: boolean;
+  onToggle: (id: number) => void;
+}
+
+// Pendant le rangement, un bouton se déplace mais n'agit pas : le toucher sans le glisser
+// ouvre son éditeur, ou le sélectionne quand la sélection est en cours.
+function ArrangedMacro({ macro, selecting, selected, onToggle }: ArrangedProps) {
+  const tap = useTap(() => (selecting ? onToggle(macro.id) : editMacro(macro.id, "pad")), DRAG_THRESHOLD_PX);
+  return (
+    <div className="macro-cell-face" data-selected={selected} {...tap}>
       <MacroFace macro={macro} tabIndex={-1} />
     </div>
   );
@@ -78,29 +235,63 @@ function ArrangedMacro({ macro }: { macro: Macro }) {
 export function MacroGrid({ macros }: { macros: Macro[] }) {
   const arranging = useStore(state => state.arranging);
   const editable = useStore(state => state.arranging && !state.stale && !state.locked);
+  const pages = useStore(state => state.server?.macroPages) ?? NO_PAGES;
+  const wantedPage = useStore(state => state.padPage);
+  const page = pages.includes(wantedPage) ? wantedPage : pages[0] ?? "";
   const frame = useRef<HTMLDivElement>(null);
   const size = useElementSize(frame);
+  const [selecting, setSelecting] = useState(false);
+  const [selection, setSelection] = useState<number[]>([]);
+  const [naming, setNaming] = useState<PageNaming | null>(null);
+
+  // Un bouton masqué ne sert qu'à l'appui long d'un autre : il n'a pas de case.
+  const shown = useMemo(() => macros.filter(macro => !macro.hidden && pageOf(macro, pages) === page), [macros, pages, page]);
+  const members = useMemo(() => shown.map(macro => macro.id), [shown]);
+  const picked = shown.filter(macro => selection.includes(macro.id));
+
+  // La sélection ne survit ni à la fin du rangement ni à un changement de page.
+  useEffect(() => {
+    setSelection([]);
+    if (!arranging) {
+      setSelecting(false);
+      setNaming(null);
+    }
+  }, [arranging, page]);
 
   // La grille ne dépend que des cases : elle garde son identité quand un bouton s'allume.
-  const key = placementKey(macros);
+  const key = `${page}|${placementKey(shown)}`;
   const layout = useMemo<Layout>(() => {
-    const cells = placeMacros(macros);
-    return macros.map(macro => ({ i: String(macro.id), ...cells.get(macro.id)! }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` résume ce que `macros` apporte ici
+    const cells = placeMacros(shown);
+    return shown.map(macro => ({ i: String(macro.id), ...cells.get(macro.id)! }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` résume ce que `shown` apporte ici
   }, [key]);
   const usedRows = layout.reduce((bottom, item) => Math.max(bottom, item.y + item.h), 0);
   // Pendant le rangement, le quadrillage couvre l'écran et dépasse le dernier bouton.
   const rows = Math.min(MACRO_GRID_ROWS, Math.max(usedRows + SPARE_ROWS, Math.floor((size.height - 2 * PADDING + GAP) / (ROW_HEIGHT + GAP))));
 
-  const children = useMemo(() => macros.map(macro => (
+  const saveLayout = (next: Layout) => arrangeMacros(page, members, next.map(({ i, x, y, w, h }) => ({ id: Number(i), x, y, w, h })));
+  const toggle = (id: number) => setSelection(current => (current.includes(id) ? current.filter(other => other !== id) : [...current, id]));
+
+  const children = useMemo(() => shown.map(macro => (
     <div key={macro.id} className="macro-cell" data-id={macro.id}>
-      {arranging ? <ArrangedMacro macro={macro} /> : <MacroButton macro={macro} />}
+      {arranging
+        ? <ArrangedMacro macro={macro} selecting={selecting} selected={selection.includes(macro.id)} onToggle={toggle} />
+        : <MacroButton macro={macro} />}
     </div>
-  )), [macros, arranging]);
+  )), [shown, arranging, selecting, selection]);
 
   return (
-    <section className="macro-pad" data-arranging={arranging}>
-      <ArrangeBar arranging={arranging} />
+    <section className="macro-pad" data-arranging={arranging} data-selecting={selecting}>
+      <ArrangeBar
+        arranging={arranging}
+        selecting={selecting}
+        selected={picked.length}
+        onSelecting={setSelecting}
+        onAuto={() => arrangeMacros(page, members, [])}
+        onAddPage={pages.length === 0 && naming === null ? () => setNaming({ adding: true, text: "" }) : undefined}
+      />
+      {arranging && selecting && <SelectionBar macros={picked} pages={pages} page={page} onDone={() => setSelection([])} />}
+      <PageTabs pages={pages} page={page} arranging={arranging && !selecting} naming={naming} setNaming={setNaming} />
       <div ref={frame} id="macro-list" className="macro-grid">
         {size.width > 0 && (
           <div className="macro-grid-board">
@@ -117,6 +308,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
               />
             )}
             <ReactGridLayout
+              key={page}
               width={size.width}
               layout={layout}
               gridConfig={GRID}

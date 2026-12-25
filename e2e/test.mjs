@@ -1406,6 +1406,99 @@ check("éteint, il reprend la première", await padColor() === colorOff && await
 await tap("#pad-toggle");
 await sleep(500);
 
+section("Pages du pavé, titre de zone, appui long, sélection");
+const pageTabs = async () => (await texts("#pad-pages [role='tab']")).join("|");
+const openPage_ = name => tap(`#pad-pages [data-page="${name}"]`);
+const padLabels = () => texts("#macro-list .macro-cell .macro-label");
+const padButtonAt = async label => `#macro-list .macro-cell:nth-child(${(await padLabels()).indexOf(label) + 1}) .macro`;
+await tap("#pad-toggle");
+await sleep(700);
+const firstPageCells = await padCells();
+const micId = await evaluate(`Number(document.querySelector(${JSON.stringify(padButton("Micro pavé"))}).closest(".macro-cell").dataset.id)`);
+check("sans page déclarée, le pavé n'a pas d'onglets", await count("#pad-pages [role='tab']") === 0);
+await tap("#pad-arrange");
+await sleep(300);
+await tap("#pad-page-add");
+await page.type("#pad-page-name", "Musique");
+await tap("#pad-page-save");
+await sleep(800);
+check("ajouter une page donne deux onglets et ouvre la nouvelle, vide", await pageTabs() === "Principale|Musique"
+  && await evaluate(`document.querySelector('#pad-pages [aria-selected="true"]').textContent`) === "Musique" && await padCells() === 0, await pageTabs());
+await tap("#pad-add");
+await sleep(500);
+check("un nouveau bouton va sur la page ouverte", await evaluate(`document.getElementById("macro-page").value`) === "Musique");
+await page.type("#macro-label", "Zone musique");
+await chooseAction("label");
+await tap("#macro-submit");
+await sleep(800);
+check("un titre de zone se pose sur la grille, sans être un bouton qui agit", await count("#macro-list .macro-cell .macro-title") === 1 && await padCells() === 1
+  && await evaluate(`getComputedStyle(document.querySelector("#macro-list .macro-title")).pointerEvents`) === "none");
+await api("/api/macros/save", { label: "Suivant long", kind: "media", media: "next", page: "Musique", longPress: micId });
+await api("/api/macros/save", { label: "Réserve", index: 30, mode: "pulse", page: "Musique", hidden: true });
+await sleep(700);
+check("un bouton masqué n'a pas de case ; l'appui long se signale sur le bouton", await padCells() === 2 && await count('#macro-list .macro[data-long-press="true"]') === 1, await padLabels());
+await tap("#pad-arrange-done");
+await sleep(300);
+
+// Appui long : le doigt reste posé, l'autre bouton est déclenché ; un appui bref garde son rôle.
+const longButton = await box(await padButtonAt("Suivant long"));
+await evaluate(`document.getElementById("toast").hidden = true`);
+await page.touch("touchStart", longButton.x, longButton.y);
+await sleep(900);
+await page.touch("touchEnd");
+await sleep(800);
+check("un appui long déclenche l'autre bouton", await stripMuted(0) === "true" && (await texts("#toast"))[0] === "Appui long : Micro pavé", [await stripMuted(0), await texts("#toast")]);
+await tap(await padButtonAt("Suivant long"));
+await sleep(600);
+check("un appui bref ne le déclenche pas", await stripMuted(0) === "true", await stripMuted(0));
+await page.touch("touchStart", longButton.x, longButton.y);
+await sleep(900);
+await page.touch("touchEnd");
+await sleep(800);
+check("un second appui long le remet comme avant", await stripMuted(0) === "false", await stripMuted(0));
+
+await openPage_("Principale");
+await sleep(500);
+check("chaque page garde ses boutons", await padCells() === firstPageCells && !(await padLabels()).includes("Suivant long"), await padCells());
+await tap("#pad-arrange");
+await tap("#pad-select");
+await tap("#macro-list .macro-cell", 0);
+await tap("#macro-list .macro-cell", 1);
+check("la sélection compte les boutons touchés, sans ouvrir leur éditeur", (await texts("#pad-selected"))[0] === "2 boutons sélectionnés." && !(await settingsOpened())
+  && await count('#macro-list .macro-cell-face[data-selected="true"]') === 2, await texts("#pad-selected"));
+await page.fill("#pad-selection-page", "Musique");
+await sleep(1200);
+check("plusieurs boutons changent de page d'un coup", await padCells() === firstPageCells - 2 && (await texts("#toast"))[0] === "2 boutons déplacés vers « Musique »", [await padCells(), await texts("#toast")]);
+await tap("#pad-select-done");
+await openPage_("Musique");
+await sleep(500);
+check("ils arrivent sur l'autre page", await padCells() === 4, await padCells());
+await tap("#pad-select");
+await tap(`#macro-list .macro-cell:nth-child(${(await padLabels()).indexOf("Suivant long") + 1})`);
+await tap("#pad-selection-delete");
+check("supprimer une sélection demande un second appui", (await texts("#pad-selection-delete"))[0] === "Supprimer 1 bouton ?" && await padCells() === 4, await texts("#pad-selection-delete"));
+await tap("#pad-selection-delete");
+await sleep(900);
+check("puis retire les boutons sélectionnés", await padCells() === 3 && !(await padLabels()).includes("Suivant long"), await padLabels());
+await tap("#pad-select-done");
+
+await tap("#pad-page-rename");
+await page.fill("#pad-page-name", "Écoute");
+await tap("#pad-page-save");
+await sleep(800);
+check("une page se renomme, ses boutons la suivent", await pageTabs() === "Principale|Écoute" && await padCells() === 3, await pageTabs());
+check("le pavé à onglets ne glisse pas de côté", await evaluate(`document.documentElement.scrollWidth <= window.innerWidth`));
+await tap("#pad-page-delete");
+check("supprimer une page demande un second appui", (await texts("#pad-page-delete"))[0] === "Supprimer cette page ?" && await pageTabs() === "Principale|Écoute");
+await tap("#pad-page-delete");
+await sleep(900);
+check("puis ses boutons rejoignent la première page, et les onglets disparaissent", await count("#pad-pages [role='tab']") === 0 && await padCells() === firstPageCells + 1, await padCells());
+await tap("#pad-arrange-done");
+await tap("#pad-toggle");
+await sleep(600);
+check("dans la colonne, le titre de zone devient un intertitre et le bouton masqué reste caché",
+  (await texts('#macro-list .macro-group[data-title="true"]')).includes("Zone musique") && !(await texts("#macro-list .macro-label")).includes("Réserve"), await texts("#macro-list .macro-group"));
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

@@ -56,5 +56,8 @@ export const placementKey = (macros: Macro[]) => macros
   .map(({ id, cell, wide }) => `${id}:${cell ? `${cell.x},${cell.y},${cell.w},${cell.h}` : wide ? "wide" : "auto"}`)
   .join(" ");
 
+// La page où se trouve un bouton : la sienne si elle existe encore, sinon la première.
+export const pageOf = (macro: Macro, pages: readonly string[]) => (macro.page && pages.includes(macro.page) ? macro.page : pages[0] ?? "");
+
 export const sameCell = (a: MacroCell | undefined, b: MacroCell | undefined) =>
   a?.x === b?.x && a?.y === b?.y && a?.w === b?.w && a?.h === b?.h;

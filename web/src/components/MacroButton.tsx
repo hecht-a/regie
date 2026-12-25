@@ -1,12 +1,14 @@
-import { memo, useEffect, useState, type ButtonHTMLAttributes } from "react";
+import { memo, useEffect, useRef, useState, type ButtonHTMLAttributes } from "react";
 import { useInk } from "../hooks/useInk";
 import { useSecondTap } from "../hooks/useSecondTap";
 import { colorProps } from "../lib/color";
-import { appIconUrl, holdMacro, MEDIA_KEYS, pulseMacro, releaseMacro, switchMacro } from "../macros";
+import { appIconUrl, holdMacro, MEDIA_KEYS, pulseMacro, releaseMacro, switchMacro, triggerLongPress } from "../macros";
 import type { Macro, MacroShape } from "../types";
+import { showToast } from "../ui";
 
 const MACRO_FLASH_MS = 250;   // retour visuel d'un bouton à impulsion
 const MACRO_LONG_WORD = 11;   // au-delà, un mot ne tient plus dans une case étroite de la colonne
+const LONG_PRESS_MS = 550;    // doigt posé au moins ce temps : c'est un appui long
 
 // Icône d'une application du PC. Application retirée du PC : pas d'icône, le libellé suffit.
 export function AppIcon({ id }: { id: string }) {
@@ -40,6 +42,15 @@ export function MacroFace({ macro, label, active, ...attributes }: FaceProps) {
   const color = active && macro.colorOn ? macro.colorOn : macro.color;
   const ref = useInk<HTMLButtonElement>(color);
   const display = macro.display === "icon" && !hasIcon(macro) ? "" : macro.display ?? "";
+  // Un titre de zone n'agit pas : il a l'allure d'un bouton plat, sans être pressable.
+  if (macro.kind === "label") {
+    return (
+      <button ref={ref} type="button" className="toggle macro macro-title" data-size={macro.size || undefined} tabIndex={-1} aria-disabled="true" {...colorProps(color)} {...attributes}>
+        <span className="macro-icon"><MacroIcon macro={macro} /></span>
+        <span className="macro-label">{macro.label}</span>
+      </button>
+    );
+  }
   return (
     <button
       ref={ref}
@@ -49,6 +60,7 @@ export function MacroFace({ macro, label, active, ...attributes }: FaceProps) {
       data-wide={Boolean(macro.wide)}
       data-display={display || undefined}
       data-size={macro.size || undefined}
+      data-long-press={macro.longPress ? "true" : undefined}
       // Sans libellé à l'écran, le bouton garde son nom pour qui ne le voit pas.
       aria-label={display === "icon" ? macro.label : undefined}
       // Un mot trop long pour une case étroite s'écrit plus petit plutôt que d'être coupé.
@@ -68,6 +80,13 @@ export const MacroButton = memo(function MacroButton({ macro }: { macro: Macro }
   const [held, setHeld] = useState(false);
   // Un bouton qui quitte l'écran ne reste pas enfoncé.
   useEffect(() => () => releaseMacro(macro.id), [macro.id]);
+  // Appui long : le doigt posé assez longtemps déclenche l'autre bouton, et l'appui
+  // ordinaire qui suit le relâchement est ignoré.
+  const longTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const longFired = useRef(false);
+  useEffect(() => () => clearTimeout(longTimer.current), []);
+
+  if (macro.kind === "label") return <MacroFace macro={macro} />;
 
   if (macro.mode === "hold") {
     const release = () => releaseMacro(macro.id);
@@ -91,7 +110,21 @@ export const MacroButton = memo(function MacroButton({ macro }: { macro: Macro }
     );
   }
 
+  const startLongPress = () => {
+    longFired.current = false;
+    if (!macro.longPress) return;
+    longTimer.current = setTimeout(() => {
+      longFired.current = true;
+      const label = triggerLongPress(macro);
+      if (label) showToast(`Appui long : ${label}`);
+    }, LONG_PRESS_MS);
+  };
+  const endLongPress = () => clearTimeout(longTimer.current);
   const trigger = () => {
+    if (longFired.current) {
+      longFired.current = false;
+      return;
+    }
     if (macro.confirm && !confirm()) return;
     if (macro.mode === "toggle") {
       switchMacro(macro);
@@ -110,6 +143,12 @@ export const MacroButton = memo(function MacroButton({ macro }: { macro: Macro }
       data-flash={flash}
       aria-pressed={macro.mode === "toggle" ? macro.on : undefined}
       onClick={trigger}
+      onPointerDown={startLongPress}
+      onPointerUp={endLongPress}
+      onPointerLeave={endLongPress}
+      onPointerCancel={endLongPress}
+      // L'appui long ne doit pas ouvrir le menu du navigateur.
+      onContextMenu={macro.longPress ? event => event.preventDefault() : undefined}
     />
   );
 });

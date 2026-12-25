@@ -48,7 +48,7 @@ export type MacroMode = "pulse" | "toggle" | "hold";
 // Ce qu'un bouton montre, et à quelle taille ; une valeur vide est le réglage d'origine.
 export type MacroDisplay = "" | "icon" | "label";
 export type MacroSize = "" | "small" | "large" | "fit";
-export type MacroKind = "" | "scene" | "mute" | "gain" | "app" | "route" | "media";
+export type MacroKind = "" | "scene" | "mute" | "gain" | "app" | "route" | "media" | "label";
 // Touches multimédia qu'un bouton peut presser sur le PC : la liste est fermée, côté PC aussi.
 export type MediaKey = "playPause" | "next" | "previous" | "stop";
 
@@ -78,6 +78,9 @@ export interface MacroShape {
   display?: MacroDisplay;
   size?: MacroSize;
   colorOn?: string;      // couleur du bouton quand il est allumé ; absente : la même
+  page?: string;         // page du pavé où il se trouve ; absente : la première
+  longPress?: number;    // identifiant d'un autre bouton, déclenché par un appui long
+  hidden?: boolean;      // pas affiché : il ne sert qu'à l'appui long d'un autre
 }
 
 // Place d'un bouton sur la grille du pavé, en cases.
@@ -140,6 +143,7 @@ export interface MixerState {
   scenes: string[];
   presets: PresetInfo[];
   macros: Macro[];
+  macroPages: string[];  // pages du pavé ; vide : une seule grille
   strips: Channel[];
   buses: Channel[];
 }

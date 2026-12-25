@@ -72,16 +72,18 @@ export function releaseHeldMacros() {
 
 // ───────────── Rangement du pavé ─────────────
 
-// Range les boutons sur la grille du pavé. La liste remplace tout le rangement : un bouton
-// absent retourne au placement automatique. L'affichage suit sans attendre le serveur.
-export function arrangeMacros(cells: Array<MacroCell & { id: number }>) {
+// Range les boutons d'une page du pavé (`members`) sur sa grille. La liste remplace le
+// rangement de cette page : un de ses boutons absent retourne au placement automatique.
+// Les autres pages ne bougent pas. L'affichage suit sans attendre le serveur.
+export function arrangeMacros(page: string, members: number[], cells: Array<MacroCell & { id: number }>) {
   const wanted = new Map(cells.map(({ id, ...cell }) => [id, cell]));
+  const onPage = new Set(members);
   const macros = getState().server?.macros ?? [];
-  if (macros.every(macro => sameCell(macro.cell, wanted.get(macro.id)))) return;
+  if (macros.every(macro => !onPage.has(macro.id) || sameCell(macro.cell, wanted.get(macro.id)))) return;
   const revert = patchServer(server => ({
-    macros: server.macros.map(macro => ({ ...macro, cell: wanted.get(macro.id) })),
+    macros: server.macros.map(macro => (onPage.has(macro.id) ? { ...macro, cell: wanted.get(macro.id) } : macro)),
   }));
-  post("/api/macros/layout", { cells }).catch(error => {
+  post("/api/macros/layout", { page, cells }).catch(error => {
     revert();
     report(error);
   });
@@ -92,6 +94,22 @@ export function arrangeMacros(cells: Array<MacroCell & { id: number }>) {
 export const appIconUrl = (id: string) => `/api/apps/icon?id=${encodeURIComponent(id)}`;
 // « user:Jeux/Echecs.lnk » → « Echecs » : le nom du raccourci, sans dossier ni extension.
 export const appName = (id: string) => (id.slice(id.indexOf(":") + 1).split("/").at(-1) ?? "").replace(/\.[^.]+$/, "");
+
+// Enregistre un bouton existant tel qu'il est, avec ce qu'on y a changé. Son état allumé
+// ou éteint n'en fait pas partie.
+export function saveMacro({ on: _on, ...macro }: Macro) {
+  return post("/api/macros/save", macro);
+}
+
+// Appui long : déclenche l'autre bouton que celui-ci désigne. Rend son libellé, ou une
+// chaîne vide s'il n'existe plus.
+export function triggerLongPress(macro: Macro) {
+  const target = getState().server?.macros.find(other => other.id === macro.longPress);
+  if (!target) return "";
+  if (target.mode === "toggle") switchMacro(target);
+  else pulseMacro(target.id);
+  return target.label;
+}
 
 // Ce que fait un bouton, en clair, pour la liste des réglages.
 export function describeMacro(macro: MacroShape) {
@@ -107,6 +125,7 @@ export function describeMacro(macro: MacroShape) {
       return `Lien ${strip ? displayName(strip) : "?"} → ${macro.route}`;
     }
     case "media": return `Touche « ${macro.media ? MEDIA_KEYS[macro.media].caption : "?"} »`;
+    case "label": return "Titre de zone";
     case "gain": return `Met ${channels} à ${formatGain(macro.gain ?? 0)}`;
     case "app": return `Ouvre ${appName(macro.app ?? "")}`;
     default: return `N° ${macro.index} · ${MACRO_MODES[macro.mode]}`;

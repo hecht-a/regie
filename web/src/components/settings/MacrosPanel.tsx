@@ -48,7 +48,7 @@ const MacroRow = memo(function MacroRow({ macro, position, onEdit }: RowProps) {
       <span ref={chip} className="macro-chip" aria-hidden="true" {...colorProps(macro.color)}><MacroIcon macro={macro} /></span>
       <div className="macro-row-text">
         <strong>{macro.label}</strong>
-        <small>{[describeMacro(macro), macro.group].filter(Boolean).join(" · ")}</small>
+        <small>{[describeMacro(macro), macro.group, macro.page, macro.hidden && "masqué"].filter(Boolean).join(" · ")}</small>
       </div>
       <button type="button" data-action="edit" onClick={() => onEdit(macro)}>Modifier</button>
       <button type="button" data-action="delete" onClick={remove}>Supprimer</button>

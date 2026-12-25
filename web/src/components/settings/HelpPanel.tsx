@@ -40,6 +40,12 @@ export function HelpPanel() {
       <dd>En plein écran, « Organiser » : glisse un bouton où tu veux, tire son coin pour l'agrandir. Le rangement est le même sur tous les appareils.</dd>
       <dt>Ajouter ou modifier un bouton depuis le pavé</dt>
       <dd>Toujours avec « Organiser » : « Ajouter un bouton » ouvre l'éditeur, et toucher un bouton sans le glisser ouvre le sien. L'éditeur permet aussi de le dupliquer ou de le supprimer.</dd>
+      <dt>Pages de boutons</dt>
+      <dd>Avec « Organiser », « Ajouter une page » crée un onglet (Jeu, Musique, Guitare…). Chaque page a sa grille ; on la renomme ou on la supprime au même endroit, ses boutons rejoignent alors la première.</dd>
+      <dt>Plusieurs boutons à la fois</dt>
+      <dd>Toujours avec « Organiser » : « Sélectionner », touche les boutons voulus, puis colore-les, change-les de page ou supprime-les d'un coup.</dd>
+      <dt>Titre de zone et appui long</dt>
+      <dd>Dans l'éditeur, l'action « Titre de zone » pose une étiquette sur la grille pour séparer des groupes. « Appui long » donne une seconde action au bouton : celle d'un autre bouton, que tu peux masquer s'il ne sert qu'à ça. Trois petits points le signalent.</dd>
       <dt>Icône seule, taille, couleur allumé</dt>
       <dd>Dans l'éditeur d'un bouton : « Affichage » cache le libellé ou l'icône, « Taille » grossit l'icône et le texte ou les ajuste à la case, et une seconde couleur peut marquer le bouton quand il est allumé.</dd>
       <dt>Savoir ce qui marche chez toi</dt>
