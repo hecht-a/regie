@@ -26,11 +26,14 @@ runtime à installer.
   périphérique sur lequel elle est branchée. « Changer » liste ceux du PC, tels que
   Voicemeeter les propose, rangés par pilote (WDM, MME, KS, et ASIO pour la sortie A1) ;
   « Aucun périphérique » débranche la voie.
-- **Volume par application** (Voicemeeter Potato) : dans le panneau d'une entrée
-  virtuelle, on déclare une application par son nom, tel que Voicemeeter l'affiche sur
-  le PC, puis on règle son volume ou on la coupe sans toucher aux autres. L'API ne donne
-  ni la liste des applications ni leur volume réel : Régie montre le dernier réglage
-  qu'il a envoyé. Retirer une application lui rend son plein volume.
+- **Volume par application** (bouton au haut-parleur, en haut à droite) : la liste des
+  applications qui jouent du son sur le PC, détectée toute seule, avec pour chacune son
+  icône, son vrai volume et un Mute. C'est le mélangeur de volume de Windows : une
+  application y apparaît quand elle commence à jouer, et y reste « en pause » un moment
+  après. Son volume est réglé avant d'arriver dans Voicemeeter, donc avec toutes ses
+  éditions et sans toucher au reste de l'entrée. La liste est relue toutes les deux
+  secondes tant que la fenêtre est ouverte. Voicemeeter lui-même n'y figure pas : baisser
+  sa session baisserait tout le mixage.
 - **État du PC** : sur tablette, la barre du haut affiche la charge du processeur et la
   mémoire occupée, rafraîchies toutes les deux secondes ; elles passent à l'orange à
   partir de 90 %.
@@ -237,7 +240,7 @@ jour » lui repose la question tout de suite.
 | `--install` / `--uninstall` | Ajoute ou retire le lancement à l'ouverture de session |
 
 Les données sont dans `%APPDATA%\regie\` : `token` (code d'accès), `config.json` (voies
-masquées, ordre, couleurs, émojis, scènes, effets enregistrés, applications et boutons macro) et `server.log` (journal). Supprimer `token` en
+masquées, ordre, couleurs, émojis, scènes, effets enregistrés et boutons macro) et `server.log` (journal). Supprimer `token` en
 génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
 
 ## Sécurité
@@ -252,9 +255,10 @@ génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
   valeur, jamais dans un script.
 - Un périphérique ne se choisit que dans la liste que Voicemeeter donne sur le PC : un
   nom qui n'y figure pas est refusé.
-- Le nom d'une application dont on règle le volume part dans un script de Voicemeeter :
-  il n'admet que des lettres, des chiffres, des espaces et `. _ + -` (32 caractères au
-  plus), donc ni guillemet, ni parenthèse, ni point-virgule.
+- Le volume ne se règle que pour une application de la liste que Windows donne à cet
+  instant : l'interface renvoie l'identifiant reçu du PC, jamais un chemin ni un numéro
+  de processus. Avec le code d'accès, on voit donc quelles applications jouent du son
+  sur le PC.
 - Une touche multimédia se choisit parmi quatre : l'interface n'envoie pas de code de
   touche, et aucune autre touche du clavier ne peut être pressée.
 - Un bouton n'ouvre qu'un raccourci que le PC trouve lui-même dans son menu Démarrer,
@@ -357,7 +361,7 @@ toujours du même état.
 | `presets.go` | Effets préfaits : fournis, ou enregistrés depuis une voie |
 | `devices.go` | Périphériques audio : liste du PC et branchement d'une voie |
 | `eq.go` | Égaliseur paramétrique : lecture et réglage des six bandes d'une voie |
-| `appvolume.go` | Volume par application d'une entrée virtuelle |
+| `appsound.go`, `appsound_windows.go` | Volume par application : le mélangeur de volume de Windows |
 | `system.go`, `system_windows.go` | Charge du processeur et de la mémoire du PC |
 | `qr.go` | Générateur de QR code, vérifié contre une implémentation de référence (`testdata/`) |
 | `remote_windows.go` | Appels à la DLL Voicemeeter |
