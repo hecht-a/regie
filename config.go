@@ -332,7 +332,8 @@ type Config struct {
 	StripIcons   map[int]string `json:"stripIcons,omitempty"` // émoji affiché devant le nom d'une voie
 	BusIcons     map[int]string `json:"busIcons,omitempty"`
 	Scenes       []Scene        `json:"scenes"`
-	Presets      []Preset       `json:"presets,omitempty"` // effets enregistrés depuis une voie
+	Presets      []Preset       `json:"presets,omitempty"`    // effets enregistrés depuis une voie
+	AppVolumes   []AppVolume    `json:"appVolumes,omitempty"` // applications dont on règle le volume
 	Macros       []Macro        `json:"macros"`
 }
 

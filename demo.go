@@ -84,6 +84,34 @@ type demoRemote struct {
 	macros     map[int]bool // boutons macro enfoncés
 	macroDirty bool
 	macroLog   []string // historique des appuis, pour les tests
+	appLog     []string // réglages de volume par application reçus, pour les tests
+}
+
+// Un réglage de volume par application : le seul paramètre dont la valeur porte un nom.
+var demoAppInstruction = regexp.MustCompile(`Strip\[(\d+)\]\.App(Gain|Mute)=\("([^"]*)", (\d+(?:\.\d+)?)\);`)
+
+// Périphériques d'un PC imaginaire, tels que Voicemeeter les énumère : le même sous
+// plusieurs pilotes.
+var (
+	demoInputDevices = []Device{
+		{Driver: driverMME, Name: "Microphone (USB Audio)"}, {Driver: driverWDM, Name: "Microphone (USB Audio)"}, {Driver: driverKS, Name: "Microphone (USB Audio)"},
+		{Driver: driverMME, Name: "Entrée ligne (Carte son)"}, {Driver: driverWDM, Name: "Entrée ligne (Carte son)"},
+		{Driver: driverWDM, Name: "Webcam HD"},
+	}
+	demoOutputDevices = []Device{
+		{Driver: driverMME, Name: "Casque (USB Audio)"}, {Driver: driverWDM, Name: "Casque (USB Audio)"}, {Driver: driverKS, Name: "Casque (USB Audio)"},
+		{Driver: driverMME, Name: "Haut-parleurs (Carte son)"}, {Driver: driverWDM, Name: "Haut-parleurs (Carte son)"},
+		{Driver: driverWDM, Name: "Écran (HDMI)"},
+		{Driver: driverASIO, Name: "ASIO Carte son"},
+	}
+	demoDeviceParam = regexp.MustCompile(`^((?:Strip|Bus)\[\d+\])\.device\.(?:wdm|mme|ks|asio)$`)
+)
+
+func (d *demoRemote) Devices(output bool) ([]Device, error) {
+	if output {
+		return demoOutputDevices, nil
+	}
+	return demoInputDevices, nil
 }
 
 func newDemoRemote() *demoRemote { return newDemoRemoteOf(KindPotato) }
@@ -108,6 +136,15 @@ func newDemoRemoteOf(kind Kind) *demoRemote {
 			}
 		}
 	}
+	// Les voies matérielles sont branchées sur un périphérique ; deux entrées restent libres.
+	for i := range layout.PhysicalStrips {
+		demo.labels[fmt.Sprintf("Strip[%d].device.name", i)] = ""
+	}
+	for i := range layout.PhysicalBuses {
+		demo.labels[fmt.Sprintf("Bus[%d].device.name", i)] = ""
+	}
+	demo.labels["Strip[0].device.name"], demo.labels["Strip[1].device.name"] = "Microphone (USB Audio)", "Entrée ligne (Carte son)"
+	demo.labels["Bus[0].device.name"], demo.labels["Bus[1].device.name"] = "Casque (USB Audio)", "Haut-parleurs (Carte son)"
 	demo.values["Strip[4].Mute"] = 1
 	demo.values["Strip[0].B1"], demo.values["Strip[5].A2"], demo.values["Strip[7].B2"] = 1, 1, 1
 	for i := range layout.busNames() {
@@ -226,6 +263,10 @@ func (d *demoRemote) Level(levelType LevelType, channel int) (float32, error) {
 }
 
 func (d *demoRemote) SetString(param, value string) error {
+	// Brancher un périphérique s'écrit par pilote, et se relit sous un seul nom.
+	if device := demoDeviceParam.FindStringSubmatch(param); device != nil {
+		param = device[1] + ".device.name"
+	}
 	if _, known := d.labels[param]; !known {
 		return fmt.Errorf("paramètre inconnu : %s", param)
 	}
@@ -235,6 +276,12 @@ func (d *demoRemote) SetString(param, value string) error {
 }
 
 func (d *demoRemote) Run(script string) error {
+	// Les réglages par application contiennent une virgule : on les retire avant de
+	// découper le reste du script.
+	for _, app := range demoAppInstruction.FindAllStringSubmatch(script, -1) {
+		d.appLog = append(d.appLog, fmt.Sprintf("%s:%s:%s=%s", app[1], app[3], app[2], app[4]))
+	}
+	script = demoAppInstruction.ReplaceAllString(script, "")
 	for _, instruction := range strings.FieldsFunc(script, func(r rune) bool { return r == ';' || r == ',' || r == '\n' }) {
 		if strings.TrimSpace(instruction) == strings.TrimSuffix(restartEngineScript, ";") {
 			d.restarts++

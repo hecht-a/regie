@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,6 +24,7 @@ const (
 type dllRemote struct {
 	login, logout, kind, dirty, getFloat, getString, getLevel, setParameters *syscall.LazyProc
 	setString                                                                *syscall.LazyProc
+	inputDevices, inputDevice, outputDevices, outputDevice                   *syscall.LazyProc
 	macroDirty, macroStatus                                                  *syscall.LazyProc
 }
 
@@ -44,6 +46,10 @@ func openRemote(path string) (Remote, error) {
 		getLevel:      dll.NewProc("VBVMR_GetLevel"),
 		setParameters: dll.NewProc("VBVMR_SetParameters"),
 		setString:     dll.NewProc("VBVMR_SetParameterStringW"),
+		inputDevices:  dll.NewProc("VBVMR_Input_GetDeviceNumber"),
+		inputDevice:   dll.NewProc("VBVMR_Input_GetDeviceDescW"),
+		outputDevices: dll.NewProc("VBVMR_Output_GetDeviceNumber"),
+		outputDevice:  dll.NewProc("VBVMR_Output_GetDeviceDescW"),
 		macroDirty:    dll.NewProc("VBVMR_MacroButton_IsDirty"),
 		macroStatus:   dll.NewProc("VBVMR_MacroButton_GetStatus"),
 	}, nil
@@ -178,6 +184,36 @@ func (r *dllRemote) SetString(param, value string) error {
 	}
 	code, _, _ := r.setString.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(text)))
 	return result("VBVMR_SetParameterStringW", code)
+}
+
+// Types de périphérique de l'API (VBVMR_DEVTYPE_*), et le pilote qui leur correspond.
+var deviceDriverNames = map[int32]string{1: driverMME, 3: driverWDM, 4: driverKS, 5: driverASIO}
+
+const deviceNameSize = 512 // l'API demande au moins 256 caractères par nom
+
+// Devices énumère les périphériques comme le font les menus de Voicemeeter.
+func (r *dllRemote) Devices(output bool) ([]Device, error) {
+	count, describe := r.inputDevices, r.inputDevice
+	if output {
+		count, describe = r.outputDevices, r.outputDevice
+	}
+	if err := errors.Join(count.Find(), describe.Find()); err != nil {
+		return nil, fmt.Errorf("ce Voicemeeter ne donne pas la liste des périphériques : %w", err)
+	}
+	found, _, _ := count.Call()
+	if int32(found) < 0 {
+		return nil, result("VBVMR_GetDeviceNumber", found)
+	}
+	devices := make([]Device, 0, int32(found))
+	for index := range int(int32(found)) {
+		var kind int32
+		var name, hardware [deviceNameSize]uint16
+		code, _, _ := describe.Call(uintptr(index), uintptr(unsafe.Pointer(&kind)), uintptr(unsafe.Pointer(&name[0])), uintptr(unsafe.Pointer(&hardware[0])))
+		if driver, known := deviceDriverNames[kind]; int32(code) == 0 && known {
+			devices = append(devices, Device{Driver: driver, Name: syscall.UTF16ToString(name[:])})
+		}
+	}
+	return devices, nil
 }
 
 func (r *dllRemote) Run(script string) error {

@@ -18,6 +18,7 @@ func showMessage(title, text string)    { fmt.Printf("%s : %s\n", title, text) }
 func runTray(string, func())            {}
 func newLauncher() Launcher             { return noLauncher{} }
 func newMediaKeys() MediaKeys           { return noMediaKeys{} }
+func newSystemMonitor() SystemMonitor   { return noMonitor{} }
 
 // Hors Windows, pas de relance : la mise à jour automatique est désactivée.
 func newRestart(string, func()) func() error { return nil }

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -50,6 +51,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/order", s.protect(s.order))
 	mux.HandleFunc("POST /api/color", s.protect(s.color))
 	mux.HandleFunc("POST /api/name", s.protect(s.name))
+	mux.HandleFunc("GET /api/devices", s.protect(s.devices))
+	mux.HandleFunc("POST /api/device", s.protect(s.device))
+	mux.HandleFunc("POST /api/appvolume", s.protect(s.appVolume))
+	mux.HandleFunc("POST /api/appvolume/delete", s.protect(s.deleteAppVolume))
 	mux.HandleFunc("POST /api/engine/restart", s.protect(s.restartEngine))
 	mux.HandleFunc("GET /api/update", s.protect(s.updateStatus))
 	mux.HandleFunc("POST /api/update/check", s.protect(s.checkUpdate))
@@ -259,6 +264,52 @@ func (s *Server) name(w http.ResponseWriter, r *http.Request) {
 	}
 	if decode(w, r, &request) {
 		reply(w, s.hub.SetName(r.Context(), request.Target, request.Index, request.Label, request.Icon))
+	}
+}
+
+// devices donne les périphériques du PC qu'une voie matérielle peut prendre.
+func (s *Server) devices(w http.ResponseWriter, r *http.Request) {
+	index, err := strconv.Atoi(r.URL.Query().Get("index"))
+	if err != nil {
+		http.Error(w, "numéro de voie invalide", http.StatusBadRequest)
+		return
+	}
+	devices, err := s.hub.Devices(r.Context(), r.URL.Query().Get("target"), index)
+	if err != nil {
+		reply(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string][]Device{"devices": devices})
+}
+
+func (s *Server) device(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Target string `json:"target"`
+		Index  int    `json:"index"`
+		Driver string `json:"driver"`
+		Name   string `json:"name"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.SetDevice(r.Context(), request.Target, request.Index, request.Driver, request.Name))
+	}
+}
+
+func (s *Server) appVolume(w http.ResponseWriter, r *http.Request) {
+	var request AppVolume
+	if decode(w, r, &request) {
+		reply(w, s.hub.SetAppVolume(r.Context(), request.Strip, request.Name, request.Gain, request.Mute))
+	}
+}
+
+func (s *Server) deleteAppVolume(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Strip int    `json:"strip"`
+		Name  string `json:"name"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.DeleteAppVolume(r.Context(), request.Strip, request.Name))
 	}
 }
 

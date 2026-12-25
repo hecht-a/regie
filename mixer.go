@@ -22,8 +22,10 @@ type Remote interface {
 	String(param string) (string, error)
 	Level(levelType LevelType, channel int) (float32, error)
 	Run(script string) error
-	// SetString écrit un paramètre de texte (le nom d'une voie).
+	// SetString écrit un paramètre de texte (le nom d'une voie, son périphérique).
 	SetString(param, value string) error
+	// Devices liste les périphériques audio du PC, d'entrée ou de sortie.
+	Devices(output bool) ([]Device, error)
 	// MacroDirty et MacroStatus interrogent l'application MacroButtons.
 	MacroDirty() (bool, error)
 	MacroStatus(button int) (bool, error)
@@ -102,6 +104,7 @@ type Layout struct {
 	StripControls  []ControlSpec
 	BusControls    []ControlSpec
 	RouteGains     bool
+	AppVolumes     bool // volume par application, sur les entrées virtuelles (Potato)
 }
 
 var layouts = map[Kind]Layout{
@@ -199,7 +202,9 @@ func (l Layout) readable(remote Remote) (Layout, []string) {
 type Channel struct {
 	Name       string             `json:"name"`
 	Label      string             `json:"label"`
-	Icon       string             `json:"icon,omitempty"` // émoji choisi dans la télécommande
+	Icon       string             `json:"icon,omitempty"`       // émoji choisi dans la télécommande
+	Device     string             `json:"device,omitempty"`     // périphérique d'une voie matérielle
+	AppControl bool               `json:"appControl,omitempty"` // l'entrée sait régler le volume d'une application
 	Group      string             `json:"group"`
 	Gain       float64            `json:"gain"`
 	Mute       bool               `json:"mute"`
@@ -238,6 +243,7 @@ type State struct {
 	Controls   []ControlInfo `json:"controls"`
 	Scenes     []string      `json:"scenes"`
 	Presets    []PresetInfo  `json:"presets"`
+	AppVolumes []AppVolume   `json:"appVolumes"`
 	Macros     []MacroState  `json:"macros"`
 	Strips     []Channel     `json:"strips"`
 	Buses      []Channel     `json:"buses"`
@@ -331,6 +337,11 @@ func readStrip(remote Remote, layout Layout, index int, name string) (Channel, e
 	if strip.Controls, err = readControls(remote, layout.StripControls, index, len(layout.PhysicalStrips)); err != nil {
 		return Channel{}, err
 	}
+	if group == GroupPhysicalStrip {
+		// Facultatif, comme le libellé : une version ancienne peut ne pas l'exposer.
+		strip.Device, _ = remote.String(prefix + ".device.name")
+	}
+	strip.AppControl = layout.appStrip(index) == nil
 	return strip, nil
 }
 
@@ -380,6 +391,9 @@ func readState(remote Remote, layout Layout) (State, error) {
 		}
 		if bus.Controls, err = readControls(remote, layout.BusControls, i, len(layout.PhysicalBuses)); err != nil {
 			return State{}, err
+		}
+		if group == GroupPhysicalBus {
+			bus.Device, _ = remote.String(prefix + ".device.name")
 		}
 		state.Buses = append(state.Buses, bus)
 	}
