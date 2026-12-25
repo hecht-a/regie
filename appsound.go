@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Volume par application : le mélangeur de volume de Windows. Windows sait quelles
@@ -27,6 +28,7 @@ type AppSound struct {
 	Volume float64 `json:"volume"` // de 0 (silence) à 1 (plein volume)
 	Mute   bool    `json:"mute"`
 	Active bool    `json:"active"` // elle joue du son en ce moment
+	Peak   float64 `json:"peak"`   // niveau instantané, de 0 à 1, avant son réglage de volume
 }
 
 // AppMixer lit et règle le volume des applications du PC.
@@ -63,12 +65,13 @@ func (noAppMixer) Icon(string) ([]byte, error)     { return nil, ErrAppSilent }
 
 // demoAppMixer simule quelques applications : il ne touche pas au son du PC où tourne la démo.
 type demoAppMixer struct {
-	mu   sync.Mutex
-	apps []AppSound
+	mu      sync.Mutex
+	apps    []AppSound
+	started time.Time
 }
 
 func newDemoAppMixer() *demoAppMixer {
-	return &demoAppMixer{apps: []AppSound{
+	return &demoAppMixer{started: time.Now(), apps: []AppSound{
 		{ID: "discord.exe", Name: "Discord", Volume: 1, Active: true},
 		{ID: "jeu.exe", Name: "Jeu de course", Volume: 0.8, Active: true},
 		{ID: "navigateur.exe", Name: "Navigateur", Volume: 1},
@@ -76,10 +79,19 @@ func newDemoAppMixer() *demoAppMixer {
 	}}
 }
 
+// Apps fait respirer le niveau des applications qui jouent, chacune à son rythme.
 func (d *demoAppMixer) Apps() ([]AppSound, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return slices.Clone(d.apps), nil
+	apps := slices.Clone(d.apps)
+	elapsed := time.Since(d.started).Seconds()
+	for position := range apps {
+		if apps[position].Active {
+			wave := 0.5 + 0.5*math.Sin(elapsed*(1.7+float64(position)*0.6)+float64(position))
+			apps[position].Peak = math.Round((0.15+0.6*wave*wave)*100) / 100
+		}
+	}
+	return apps, nil
 }
 
 func (d *demoAppMixer) Set(id string, volume float64, mute bool) error {

@@ -26,6 +26,8 @@ type Remote interface {
 	SetString(param, value string) error
 	// Devices liste les périphériques audio du PC, d'entrée ou de sortie.
 	Devices(output bool) ([]Device, error)
+	// Missing nomme les fonctions que cette version de Voicemeeter n'a pas.
+	Missing() []string
 	// MacroDirty et MacroStatus interrogent l'application MacroButtons.
 	MacroDirty() (bool, error)
 	MacroStatus(button int) (bool, error)

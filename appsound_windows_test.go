@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"testing"
+	"time"
 )
 
 // Le mélangeur lu ici est celui du PC où tourne le test. Rien n'y est changé : le seul
@@ -21,8 +22,22 @@ func TestTheWindowsMixerIsReadAndSet(t *testing.T) {
 		t.Fatalf("lecture du mélangeur : %v", err)
 	}
 	t.Logf("%d application(s) dans le mélangeur de ce PC", len(apps))
+	// La liste est relue plusieurs fois par seconde quand la fenêtre est ouverte : elle
+	// doit rester légère pour le PC.
+	started := time.Now()
+	const readings = 20
+	for range readings {
+		if _, err := mixer.Apps(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	each := time.Since(started) / readings
+	t.Logf("une lecture du mélangeur : %s", each)
+	if each > 150*time.Millisecond {
+		t.Errorf("lecture du mélangeur trop lente pour un vumètre : %s", each)
+	}
 	for _, app := range apps {
-		if app.ID == "" || app.Name == "" || app.Volume < 0 || app.Volume > 1 || isMixerProgram(app.ID) {
+		if app.ID == "" || app.Name == "" || app.Volume < 0 || app.Volume > 1 || app.Peak < 0 || app.Peak > 1 || isMixerProgram(app.ID) {
 			t.Errorf("application mal décrite (identifiant de %d caractères, nom de %d, volume %v)", len(app.ID), len(app.Name), app.Volume)
 		}
 	}
@@ -41,6 +56,7 @@ func TestTheWindowsMixerIsReadAndSet(t *testing.T) {
 	}
 	again, err := mixer.Apps()
 	if err != nil || len(again) == 0 || again[0].ID != first.ID || again[0].Volume != first.Volume || again[0].Mute != first.Mute {
+		t.Logf("avant : %v %v, après : %d application(s)", first.Volume, first.Mute, len(again))
 		t.Errorf("le volume relu a changé alors qu'il ne devait pas (erreur : %v)", err)
 	}
 	icon, err := mixer.Icon(first.ID)

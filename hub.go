@@ -68,6 +68,7 @@ type Hub struct {
 	monitor       SystemMonitor     // mesure la charge du PC ; fixé avant Run
 	lastSystem    time.Time         // dernière mesure envoyée aux interfaces
 	appMixer      AppMixer          // règle le volume des applications du PC ; fixé avant Run
+	dropped       []string          // réglages que ce Voicemeeter n'a pas voulu lire, à la connexion
 	muteHolds     map[int]muteHold  // coupures tenues par un bouton « tousser », par identifiant de bouton
 }
 
@@ -812,7 +813,7 @@ func (h *Hub) connect() {
 	if len(unreadable) > 0 {
 		log.Printf("réglages illisibles sur ce Voicemeeter, laissés de côté : %s", strings.Join(unreadable, ", "))
 	}
-	h.layout, h.connected, h.refresh = layout, true, true
+	h.layout, h.dropped, h.connected, h.refresh = layout, unreadable, true, true
 	log.Printf("connecté à %s", layout.Name)
 }
 

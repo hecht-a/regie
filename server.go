@@ -35,7 +35,8 @@ type Server struct {
 	token   string
 	port    string
 	assets  fs.FS
-	ipLinks bool // liens de liaison par adresse IP plutôt que par nom en .local
+	ipLinks bool   // liens de liaison par adresse IP plutôt que par nom en .local
+	logPath string // journal du serveur ; vide en mode démo
 }
 
 func (s *Server) Handler() http.Handler {
@@ -55,6 +56,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/device", s.protect(s.device))
 	mux.HandleFunc("GET /api/eq", s.protect(s.eq))
 	mux.HandleFunc("POST /api/eq", s.protect(s.setEQ))
+	mux.HandleFunc("POST /api/diagnostic", s.protect(s.diagnostic))
+	mux.HandleFunc("GET /api/log", s.protect(s.log))
 	mux.HandleFunc("GET /api/appvolumes", s.protect(s.appVolumes))
 	mux.HandleFunc("GET /api/appvolumes/icon", s.protect(s.appVolumeIcon))
 	mux.HandleFunc("POST /api/appvolume", s.protect(s.appVolume))
@@ -326,6 +329,30 @@ func (s *Server) setEQ(w http.ResponseWriter, r *http.Request) {
 	if decode(w, r, &request) {
 		reply(w, s.hub.SetEQCell(r.Context(), request.Target, request.Index, request.Cell, request.EQCell))
 	}
+}
+
+// diagnostic essaie les fonctions de Régie sur ce Voicemeeter et ce PC.
+func (s *Server) diagnostic(w http.ResponseWriter, r *http.Request) {
+	checks, err := s.hub.Diagnose(r.Context())
+	if err != nil {
+		reply(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string][]Check{"checks": checks})
+}
+
+// log donne les dernières lignes du journal du serveur.
+func (s *Server) log(w http.ResponseWriter, r *http.Request) {
+	text, err := logTail(s.logPath)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte(text))
 }
 
 // appVolumes donne les applications du mélangeur de volume de Windows, détectées à

@@ -191,6 +191,21 @@ var deviceDriverNames = map[int32]string{1: driverMME, 3: driverWDM, 4: driverKS
 
 const deviceNameSize = 512 // l'API demande au moins 256 caractères par nom
 
+// Missing cherche dans la bibliothèque les fonctions dont Régie se sert : une version
+// ancienne de Voicemeeter peut ne pas les avoir toutes.
+func (r *dllRemote) Missing() []string {
+	var absent []string
+	for _, function := range []*syscall.LazyProc{
+		r.login, r.logout, r.kind, r.dirty, r.getFloat, r.getString, r.getLevel, r.setParameters, r.setString,
+		r.inputDevices, r.inputDevice, r.outputDevices, r.outputDevice, r.macroDirty, r.macroStatus,
+	} {
+		if function.Find() != nil {
+			absent = append(absent, function.Name)
+		}
+	}
+	return absent
+}
+
 // Devices énumère les périphériques comme le font les menus de Voicemeeter.
 func (r *dllRemote) Devices(output bool) ([]Device, error) {
 	count, describe := r.inputDevices, r.inputDevice

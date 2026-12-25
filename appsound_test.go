@@ -28,7 +28,7 @@ func listAppSounds(t *testing.T, server *httptest.Server) []AppSound {
 func TestApplicationsOfTheMixerAreListedAndSet(t *testing.T) {
 	server, _ := startHubServer(t, ConfigStore{}, func(hub *Hub) { hub.appMixer = newDemoAppMixer() })
 	apps := listAppSounds(t, server)
-	if len(apps) != 4 || apps[0].Name != "Discord" || apps[3] != (AppSound{ID: "spotify.exe", Name: "Spotify", Volume: 0.6, Active: true}) {
+	if len(apps) != 4 || apps[0].Name != "Discord" || apps[3].ID != "spotify.exe" || apps[3].Volume != 0.6 || !apps[3].Active || apps[3].Peak <= 0 || apps[2].Peak != 0 {
 		t.Fatalf("applications détectées : %+v", apps)
 	}
 

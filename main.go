@@ -67,7 +67,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if logFile, err := os.Create(filepath.Join(directory, "server.log")); err == nil {
+	logPath := filepath.Join(directory, "server.log")
+	if logFile, err := os.Create(logPath); err == nil {
 		defer logFile.Close()
 		log.SetOutput(logFile)
 	}
@@ -139,7 +140,7 @@ func run() error {
 	}
 
 	server := &http.Server{
-		Handler:           (&Server{hub: hub, updater: updater, token: token, port: port, assets: assets, ipLinks: *ipLinks}).Handler(),
+		Handler:           (&Server{hub: hub, updater: updater, token: token, port: port, assets: assets, ipLinks: *ipLinks, logPath: logPath}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {

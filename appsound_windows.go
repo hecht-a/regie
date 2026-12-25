@@ -39,6 +39,7 @@ const (
 	simpleVolumeGetMasterVolume   = 4
 	simpleVolumeSetMute           = 5
 	simpleVolumeGetMute           = 6
+	meterGetPeakValue             = 3 // IAudioMeterInformation
 )
 
 // comGUID met un identifiant COM, écrit comme dans la documentation, dans l'ordre des
@@ -57,6 +58,7 @@ var (
 	iidSessionManager2    = comGUID("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")
 	iidSessionControl2    = comGUID("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D")
 	iidSimpleAudioVolume  = comGUID("87CE5498-68D6-44E5-9215-6DA47EF883D8")
+	iidAudioMeter         = comGUID("C02216F6-8C67-4B5B-9D00-D008E73E0064")
 )
 
 // comObject est un objet COM : il commence par l'adresse de sa table de méthodes.
@@ -88,6 +90,7 @@ func (o *comObject) query(iid *[16]byte) *comObject {
 type audioSession struct {
 	program string     // chemin du programme
 	active  bool       // du son passe en ce moment
+	peak    float64    // niveau instantané, de 0 à 1
 	volume  *comObject // ISimpleAudioVolume, valable le temps de la visite
 }
 
@@ -173,7 +176,13 @@ func visitSession(control *comObject, visit func(session audioSession)) {
 		return
 	}
 	defer volume.release()
-	visit(audioSession{program: program, active: state == sessionStateActive, volume: volume})
+	// Le niveau instantané est facultatif : sans lui, la barre de l'application reste vide.
+	var peak float32
+	if meter := control.query(&iidAudioMeter); meter != nil {
+		meter.call(meterGetPeakValue, uintptr(unsafe.Pointer(&peak)))
+		meter.release()
+	}
+	visit(audioSession{program: program, active: state == sessionStateActive, peak: float64(min(1, max(0, peak))), volume: volume})
 }
 
 // appSoundID est l'identifiant d'une application : le nom de son programme, en minuscules.
@@ -214,10 +223,11 @@ func (m *sessionMixer) Apps() ([]AppSound, error) {
 					apps[position].Volume = max(apps[position].Volume, volume)
 					apps[position].Mute = apps[position].Mute && muted != 0
 					apps[position].Active = apps[position].Active || session.active
+					apps[position].Peak = max(apps[position].Peak, session.peak)
 					return
 				}
 			}
-			apps = append(apps, AppSound{ID: id, Name: m.programName(session.program), Volume: volume, Mute: muted != 0, Active: session.active})
+			apps = append(apps, AppSound{ID: id, Name: m.programName(session.program), Volume: volume, Mute: muted != 0, Active: session.active, Peak: session.peak})
 		})
 	})
 	sortAppSounds(apps)

@@ -108,6 +108,8 @@ var (
 	demoDeviceParam = regexp.MustCompile(`^((?:Strip|Bus)\[\d+\])\.device\.(?:wdm|mme|ks|asio)$`)
 )
 
+func (d *demoRemote) Missing() []string { return nil }
+
 func (d *demoRemote) Devices(output bool) ([]Device, error) {
 	if output {
 		return demoOutputDevices, nil
