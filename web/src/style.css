@@ -201,7 +201,11 @@ body[data-stale="true"] main, body[data-stale="true"] .scenes { opacity: 0.35; }
 .scene[data-armed="true"], .sheet-action[data-armed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
 
 /* En vue liste, seule la pastille reste visible : le texte ne tient pas à côté du titre. */
-.status { grid-area: status; width: 8px; overflow: hidden; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.status-zone { grid-area: status; display: flex; align-items: center; gap: 14px; min-width: 0; }
+.status { width: 8px; overflow: hidden; color: var(--muted); font-size: 13px; white-space: nowrap; }
+/* Charge du PC : sur tablette seulement, la barre d'un téléphone n'a pas la place. */
+.system { display: none; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.system[data-busy="true"] { color: var(--solo); font-weight: 650; }
 .status::before {
   content: "";
   display: inline-block;
@@ -552,6 +556,37 @@ main {
 .sheet-name-form button:disabled { opacity: 0.45; }
 
 .sheet-toggles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+
+/* Périphérique d'une voie matérielle, applications d'une entrée virtuelle. */
+.sheet-hint { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.sheet-device { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.sheet-device[data-open="true"] { grid-template-columns: minmax(0, 1fr) auto auto; }
+.sheet-device .sheet-hint { grid-column: 1 / -1; }
+.sheet-device-current { display: grid; min-width: 0; }
+.sheet-device-current small { color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; }
+.sheet-device-current strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-device select, .sheet-app-form input {
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--groove);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;   /* en dessous, iOS zoome sur le champ */
+}
+.sheet-app-form input { user-select: text; -webkit-user-select: text; }
+#sheet-apps { display: grid; gap: 8px; }
+#sheet-apps h3 { margin: 0; }
+.sheet-app { display: grid; grid-template-columns: minmax(70px, 26%) minmax(0, 1fr) 48px auto auto; align-items: center; gap: 8px; }
+.sheet-app strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-app input { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); }
+.sheet-app[data-muted="true"] input, .sheet-app[data-muted="true"] output { opacity: 0.45; }
+.sheet-app output { font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 650; text-align: right; }
+.sheet .sheet-app .toggle { min-height: 36px; padding: 0 10px; font-size: 12px; }
+.sheet-app-remove { min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.sheet-app-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .sheet .toggle { min-height: 52px; font-size: 14px; }
 
 .sheet h3 {
@@ -1027,6 +1062,7 @@ main {
   .welcome { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; }
   .solo-alert { min-height: 36px; }
   .status { width: auto; overflow: visible; }
+  .system { display: inline; }
   .scenes { padding-left: 12px; }
   .scene { min-height: 36px; }
   .pairing { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 24px; }

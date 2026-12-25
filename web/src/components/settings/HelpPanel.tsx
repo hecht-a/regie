@@ -12,6 +12,10 @@ export function HelpPanel() {
       <dd>Touche son nom pour ouvrir son panneau.</dd>
       <dt>Renommer une voie</dt>
       <dd>Dans son panneau : un émoji, un nom, puis « Renommer ». Le nom change aussi dans Voicemeeter ; un nom vide rend à la voie son nom d'origine.</dd>
+      <dt>Changer de casque ou de carte son</dt>
+      <dd>Dans le panneau d'une entrée ou d'une sortie matérielle, « Changer » liste les périphériques du PC. Choisis-en un, puis « Brancher ».</dd>
+      <dt>Baisser une seule application</dt>
+      <dd>Dans le panneau d'une entrée virtuelle (Voicemeeter Potato), tape le nom de l'application tel que Voicemeeter l'affiche, puis règle son curseur ou coupe-la.</dd>
       <dt>Taper un niveau exact</dt>
       <dd>Dans le panneau d'une voie, touche le niveau affiché et tape la valeur. Le bouton ± pose le signe moins.</dd>
       <dt>Routage</dt>

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { post } from "../api";
+import { getJSON, post } from "../api";
 import { classes, displayName, formatGain, formatNumber, GAIN_MAX, GAIN_MIN, originalName, roundGain } from "../lib/format";
-import { nudgeGain, toggle, toggleRoute } from "../mixer";
+import { nudgeGain, patchServer, toggle, toggleRoute } from "../mixer";
 import { useStore } from "../store";
-import { TARGETS, type Bank, type Channel } from "../types";
+import { TARGETS, type AppVolume, type Bank, type Channel, type Device } from "../types";
 import { closeSheet, notify, report, showToast } from "../ui";
 import { Dialog } from "./Dialog";
 import { Swatches } from "./Swatches";
@@ -12,6 +12,10 @@ const GAIN_STEP = 0.5;
 const COLOR_SEND_DELAY_MS = 200;   // le sélecteur de couleur émet en continu pendant qu'on y glisse
 const NAME_MAX = 24;
 const ICON_MAX = 8;
+const APP_NAME_MAX = 32;
+const APP_GAIN_STEP = 5;           // pas du curseur d'une application, en pour cent
+const APP_ECHO_MS = 1500;          // au-delà, le curseur d'une application reprend la valeur du PC
+const DRIVER_NAMES: Record<string, string> = { wdm: "WDM", mme: "MME", ks: "KS", asio: "ASIO" };
 
 interface ChannelProps {
   bank: Bank;
@@ -76,6 +80,154 @@ function GainField({ bank, index, channel }: ChannelProps) {
       />
       <button type="submit" id="sheet-gain-apply" aria-label="Appliquer ce niveau">OK</button>
     </form>
+  );
+}
+
+// ───────────── Périphérique d'une voie matérielle ─────────────
+
+const deviceKey = (device: Device) => `${device.driver}:${device.name}`;
+
+// Le périphérique sur lequel la voie est branchée, et de quoi en changer : la liste est
+// celle que Voicemeeter donne sur le PC, demandée à l'ouverture.
+function DeviceField({ bank, index, channel }: ChannelProps) {
+  const target = TARGETS[bank];
+  const [devices, setDevices] = useState<Device[] | null>(null);   // null : liste fermée
+  const [loading, setLoading] = useState(false);
+  const [chosen, setChosen] = useState("");                        // clé du périphérique choisi ; vide : aucun
+  const open = () => {
+    setLoading(true);
+    getJSON<{ devices: Device[] }>(`/api/devices?target=${target}&index=${index}`)
+      .then(({ devices: found }) => {
+        const current = found.find(device => device.name === channel.device);
+        setChosen(current ? deviceKey(current) : "");
+        setDevices(found);
+      })
+      .catch(report)
+      .finally(() => setLoading(false));
+  };
+  if (devices === null) {
+    return (
+      <div className="sheet-device">
+        <span className="sheet-device-current">
+          <small>Périphérique</small>
+          <strong id="sheet-device-name">{channel.device || "Aucun"}</strong>
+        </span>
+        <button type="button" id="sheet-device-change" className="sheet-action" disabled={loading} onClick={open}>{loading ? "Lecture…" : "Changer"}</button>
+      </div>
+    );
+  }
+  const apply = (event: FormEvent) => {
+    event.preventDefault();
+    const device = devices.find(candidate => deviceKey(candidate) === chosen);
+    post("/api/device", { target, index, driver: device?.driver ?? "", name: device?.name ?? "" })
+      .then(() => {
+        setDevices(null);
+        showToast(`Périphérique de ${displayName(channel)} : ${device?.name ?? "aucun"}`);
+      })
+      .catch(report);
+  };
+  const drivers = [...new Set(devices.map(device => device.driver))];
+  return (
+    <form className="sheet-device" data-open="true" onSubmit={apply}>
+      <select id="sheet-device" aria-label="Périphérique de la voie" value={chosen} onChange={event => setChosen(event.target.value)}>
+        <option value="">Aucun périphérique</option>
+        {drivers.map(driver => (
+          <optgroup key={driver} label={DRIVER_NAMES[driver] ?? driver}>
+            {devices.filter(device => device.driver === driver).map(device => <option key={deviceKey(device)} value={deviceKey(device)}>{device.name}</option>)}
+          </optgroup>
+        ))}
+      </select>
+      <button type="submit" id="sheet-device-apply" className="sheet-action">Brancher</button>
+      <button type="button" id="sheet-device-cancel" className="sheet-action" onClick={() => setDevices(null)}>Annuler</button>
+      <p className="sheet-hint">Le même périphérique apparaît sous plusieurs pilotes : WDM est le plus courant. Le son de la voie se coupe un instant au changement.</p>
+    </form>
+  );
+}
+
+// ───────────── Volume par application ─────────────
+
+// Les envois d'une même application partent l'un après l'autre, et seul le dernier
+// réglage attend : un curseur qui glisse n'inonde pas le PC.
+const appQueue = new Map<string, { latest: AppVolume }>();
+
+function sendAppVolume(app: AppVolume) {
+  const key = `${app.strip}:${app.name}`;
+  const queued = appQueue.get(key);
+  if (queued) {
+    queued.latest = app;
+    return;
+  }
+  const entry = { latest: app };
+  appQueue.set(key, entry);
+  const send = (sent: AppVolume) => {
+    post("/api/appvolume", sent).catch(report).finally(() => {
+      if (entry.latest !== sent) send(entry.latest);
+      else appQueue.delete(key);
+    });
+  };
+  send(app);
+}
+
+function AppRow({ app }: { app: AppVolume }) {
+  // Le curseur suit le doigt sans attendre l'écho du PC, qui peut arriver en retard.
+  const [moved, setMoved] = useState<number | null>(null);
+  useEffect(() => {
+    if (moved === null) return;
+    const timer = setTimeout(() => setMoved(null), APP_ECHO_MS);
+    return () => clearTimeout(timer);
+  }, [moved]);
+  const gain = moved ?? app.gain;
+  const percent = Math.round(gain * 100);
+  const change = (next: AppVolume) => {
+    patchServer(server => ({ appVolumes: server.appVolumes.map(other => (other.strip === app.strip && other.name === app.name ? next : other)) }));
+    sendAppVolume(next);
+  };
+  const forget = () => {
+    post("/api/appvolume/delete", { strip: app.strip, name: app.name }).then(notify(`${app.name} : plein volume, application retirée`)).catch(report);
+  };
+  return (
+    <div className="sheet-app" data-app={app.name} data-muted={app.mute}>
+      <strong>{app.name}</strong>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={APP_GAIN_STEP}
+        aria-label={`Volume de ${app.name}`}
+        value={percent}
+        onChange={event => {
+          const next = Number(event.target.value) / 100;
+          setMoved(next);
+          change({ ...app, gain: next });
+        }}
+      />
+      <output>{percent} %</output>
+      <button type="button" className="toggle mute" aria-pressed={app.mute} aria-label={`Couper ${app.name}`} onClick={() => change({ ...app, gain, mute: !app.mute })}>Mute</button>
+      <button type="button" className="sheet-app-remove" aria-label={`Retirer ${app.name}`} onClick={forget}>Retirer</button>
+    </div>
+  );
+}
+
+// Applications d'une entrée virtuelle dont on règle le volume à part (Voicemeeter Potato).
+function AppVolumes({ index }: { index: number }) {
+  const apps = useStore(state => state.server?.appVolumes);
+  const [name, setName] = useState("");
+  const add = (event: FormEvent) => {
+    event.preventDefault();
+    const wanted = name.trim();
+    if (!wanted) return;
+    post("/api/appvolume", { strip: index, name: wanted, gain: 1, mute: false }).then(() => setName("")).catch(report);
+  };
+  return (
+    <section id="sheet-apps" aria-labelledby="sheet-apps-title">
+      <h3 id="sheet-apps-title">Applications</h3>
+      {(apps ?? []).filter(app => app.strip === index).map(app => <AppRow key={app.name} app={app} />)}
+      <form className="sheet-app-form" onSubmit={add}>
+        <input id="sheet-app-name" type="text" maxLength={APP_NAME_MAX} autoComplete="off" enterKeyHint="done" placeholder="Nom de l'application (Spotify…)" aria-label="Nom de l'application" value={name} onChange={event => setName(event.target.value)} />
+        <button type="submit" id="sheet-app-add" className="sheet-action">Ajouter</button>
+      </form>
+      <p className="sheet-hint">Pour baisser une application sans toucher aux autres de cette entrée. Le nom est celui que Voicemeeter affiche pour elle sur le PC. Voicemeeter ne dit pas son volume : Régie montre le dernier qu'il a envoyé.</p>
+    </section>
   );
 }
 
@@ -147,6 +299,10 @@ export function ChannelSheet() {
               <button type="button" id="sheet-solo" className="toggle solo" aria-pressed={channel.solo} onClick={() => toggle(sheet.bank, sheet.index, "solo")}>Solo</button>
             )}
           </div>
+          {(channel.group === "in" || channel.group === "out") && (
+            <DeviceField key={`device:${sheet.bank}:${sheet.index}`} bank={sheet.bank} index={sheet.index} channel={channel} />
+          )}
+          {isStrip && channel.appControl && <AppVolumes key={`apps:${sheet.index}`} index={sheet.index} />}
           {isStrip && (
             <section id="sheet-routing" aria-labelledby="sheet-routing-title">
               <h3 id="sheet-routing-title">Envoyer vers</h3>

@@ -1131,6 +1131,64 @@ await tap("#link-close");
 await tap("#patch-toggle");
 await sleep(400);
 
+section("État du PC, périphériques et volume par application");
+const lastToast = async () => (await texts("#toast"))[0] ?? "";
+const sheetHead = (bank, index) => `#${bank} .channel[data-index="${index}"] .channel-head`;
+const deviceName = async () => (await texts("#sheet-device-name"))[0];
+const deviceGroups = () => evaluate(`[...document.querySelectorAll("#sheet-device optgroup")].map(group => group.label + ":" + group.children.length).join("|")`);
+check("la charge du PC s'affiche dans la barre", /^PC \d+ % · mém\. \d+ %$/.test((await texts("#system"))[0] ?? ""), await texts("#system"));
+
+await tap(sheetHead("strips", 2));
+check("une entrée matérielle montre son périphérique, sans volume par application", await deviceName() === "Aucun" && await count("#sheet-apps") === 0, await deviceName());
+await tap("#sheet-device-change");
+await sleep(600);
+check("la liste est celle du PC, rangée par pilote", await deviceGroups() === "WDM:3|MME:2|KS:1", await deviceGroups());
+check("le panneau ne glisse pas de côté avec la liste ouverte", (await slidesSideways()).length === 0, await slidesSideways());
+await page.fill("#sheet-device", "wdm:Webcam HD");
+await tap("#sheet-device-apply");
+await sleep(800);
+check("choisir un périphérique y branche la voie", await deviceName() === "Webcam HD" && /^Périphérique de .+ : Webcam HD$/.test(await lastToast()), [await deviceName(), await lastToast()]);
+await tap("#sheet-device-change");
+await sleep(600);
+check("la liste rouvre sur le périphérique en place", await evaluate(`document.getElementById("sheet-device").value`) === "wdm:Webcam HD");
+await page.fill("#sheet-device", "");
+await tap("#sheet-device-apply");
+await sleep(800);
+check("« Aucun périphérique » débranche la voie", await deviceName() === "Aucun" && /: aucun$/.test(await lastToast()), [await deviceName(), await lastToast()]);
+await tap("#sheet-close");
+
+await tap(sheetHead("buses", 0));
+check("une sortie matérielle montre le sien", await deviceName() === "Casque (USB Audio)", await deviceName());
+await tap("#sheet-device-change");
+await sleep(600);
+check("la première sortie se voit proposer l'ASIO", (await deviceGroups()).endsWith("|ASIO:1"), await deviceGroups());
+await tap("#sheet-device-cancel");
+check("« Annuler » ne change rien", await deviceName() === "Casque (USB Audio)", await deviceName());
+await tap("#sheet-close");
+
+await tap(sheetHead("strips", 5));
+const appRow = '#sheet-apps .sheet-app[data-app="Spotify"]';
+check("une entrée virtuelle règle ses applications, sans périphérique", await count("#sheet-apps") === 1 && await count("#sheet-device-name") === 0);
+await page.type("#sheet-app-name", "a;b");
+await tap("#sheet-app-add");
+await sleep(500);
+check("un nom qui pourrait sortir du script est refusé", /nom d'application invalide/.test(await lastToast()) && await count("#sheet-apps .sheet-app") === 0, await lastToast());
+await page.fill("#sheet-app-name", "Spotify");
+await tap("#sheet-app-add");
+await sleep(700);
+check("l'application déclarée apparaît à plein volume", (await texts(`${appRow} output`))[0] === "100 %" && await evaluate(`document.getElementById("sheet-app-name").value`) === "", await texts(`${appRow} output`));
+await page.fill(`${appRow} input`, "40");
+await sleep(2200);   // au-delà du délai où le curseur garde la valeur du doigt : c'est celle du PC
+check("son volume se règle, et le PC le retient", (await texts(`${appRow} output`))[0] === "40 %", await texts(`${appRow} output`));
+await tap(`${appRow} .mute`);
+await sleep(700);
+check("elle se coupe sans toucher à l'entrée", await pressed(`${appRow} .mute`) === "true" && await pressed("#sheet-mute") === "false", await pressed(`${appRow} .mute`));
+check("le panneau ne glisse pas de côté avec une application", (await slidesSideways()).length === 0, await slidesSideways());
+await tap(`${appRow} .sheet-app-remove`);
+await sleep(700);
+check("la retirer lui rend son plein volume", await count(appRow) === 0 && /plein volume/.test(await lastToast()), await lastToast());
+await tap("#sheet-close");
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

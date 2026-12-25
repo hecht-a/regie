@@ -13,6 +13,8 @@ export interface Channel {
   hidden: boolean;
   color: string;
   icon?: string;        // émoji choisi dans la télécommande, affiché devant le nom
+  device?: string;      // périphérique d'une voie matérielle ; absent : aucun
+  appControl?: boolean; // l'entrée sait régler le volume d'une application (virtuelle, Potato)
   routes?: boolean[];   // envois vers les sorties, pour une entrée
   routeGains?: number[];   // niveau de chaque lien d'une entrée, en dB (Potato seulement)
   sends?: number[];     // niveaux d'envoi vers les effets, pour une entrée matérielle
@@ -82,6 +84,27 @@ export interface Macro extends MacroShape {
   cell?: MacroCell;      // absente tant que le bouton n'a pas été rangé à la main
 }
 
+// Un périphérique audio du PC, tel que Voicemeeter le propose, avec son pilote.
+export interface Device {
+  driver: string;        // wdm, mme, ks ou asio
+  name: string;
+}
+
+// Dernier réglage envoyé pour une application d'une entrée virtuelle : Voicemeeter ne
+// dit pas son volume réel.
+export interface AppVolume {
+  strip: number;
+  name: string;
+  gain: number;          // de 0 à 1
+  mute: boolean;
+}
+
+// Charge du PC, en pourcentages.
+export interface SystemUsage {
+  cpu: number;
+  memory: number;
+}
+
 // Un effet préfait : un jeu de traitements appliqué d'un coup à une voie. `keys` dit
 // lesquels il règle, pour ne le proposer qu'aux voies qui en possèdent au moins un.
 export interface PresetInfo {
@@ -102,6 +125,7 @@ export interface MixerState {
   controls: ControlInfo[];
   scenes: string[];
   presets: PresetInfo[];
+  appVolumes: AppVolume[];
   macros: Macro[];
   strips: Channel[];
   buses: Channel[];

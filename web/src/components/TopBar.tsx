@@ -93,9 +93,22 @@ function SoloAlert() {
   );
 }
 
+const SYSTEM_BUSY = 90;   // au-delà, le PC peine : la mesure passe à l'orange
+
+// État de la connexion, et charge du PC quand il la mesure (sur tablette).
 function Status() {
   const status = useStore(state => state.status);
-  return <span id="status" className="status" role="status" data-state={status.state}>{status.text}</span>;
+  const system = useStore(state => state.system);
+  return (
+    <div className="status-zone">
+      {system && (
+        <span id="system" className="system" data-busy={system.cpu >= SYSTEM_BUSY || system.memory >= SYSTEM_BUSY} title="Processeur et mémoire du PC">
+          PC {system.cpu} % · mém. {system.memory} %
+        </span>
+      )}
+      <span id="status" className="status" role="status" data-state={status.state}>{status.text}</span>
+    </div>
+  );
 }
 
 // Verrou : un appui verrouille, un appui maintenu déverrouille (la barre montre l'attente).
