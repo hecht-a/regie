@@ -78,7 +78,7 @@ func TestControlsFollowTheEdition(t *testing.T) {
 		return keys
 	}
 	standard, banana, potato := layouts[KindStandard], layouts[KindBanana], layouts[KindPotato]
-	if got := keys(standard.StripControls); !slices.Equal(got, []string{"eqLow", "eqMid", "eqHigh", "mono"}) {
+	if got := keys(standard.StripControls); !slices.Equal(got, []string{"eqLow", "eqMid", "eqHigh", "mono", "panX", "panY", "colorX", "colorY"}) {
 		t.Errorf("réglages d'entrée de Voicemeeter : %v", got)
 	}
 	if got := keys(standard.BusControls); !slices.Equal(got, []string{"mono", "delay"}) {

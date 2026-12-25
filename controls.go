@@ -40,8 +40,9 @@ type ControlSpec struct {
 }
 
 const (
-	stepFine  = 0.1
-	stepWhole = 1
+	stepHundredth = 0.01 // les pavés d'Intellipan, qui vont de -0,5 à +0,5
+	stepFine      = 0.1
+	stepWhole     = 1
 )
 
 func knob(key, param string, scope Scope, since Kind) ControlSpec {
@@ -74,6 +75,14 @@ var stripControls = []ControlSpec{
 	ranged("karaoke", "Strip[%d].Karaoke", 0, 4, stepWhole, ScopeVirtual, KindBanana),
 	ranged("limit", "Strip[%d].Limit", -40, 12, stepFine, ScopeAll, KindBanana),
 	toggle("mono", "Strip[%d].Mono", ScopeAll, KindStandard),
+	// Intellipan : trois pavés à deux axes. La position se règle sur toute entrée, la
+	// couleur de voix et la modulation sur les entrées matérielles seulement.
+	ranged("panX", "Strip[%d].Pan_x", -0.5, 0.5, stepHundredth, ScopeAll, KindStandard),
+	ranged("panY", "Strip[%d].Pan_y", 0, 1, stepHundredth, ScopeAll, KindStandard),
+	ranged("colorX", "Strip[%d].Color_x", -0.5, 0.5, stepHundredth, ScopePhysical, KindStandard),
+	ranged("colorY", "Strip[%d].Color_y", 0, 1, stepHundredth, ScopePhysical, KindStandard),
+	ranged("fxX", "Strip[%d].fx_x", -0.5, 0.5, stepHundredth, ScopePhysical, KindBanana),
+	ranged("fxY", "Strip[%d].fx_y", 0, 1, stepHundredth, ScopePhysical, KindBanana),
 }
 
 var busControls = []ControlSpec{
@@ -175,10 +184,24 @@ func (s ControlSpec) read(remote Remote, index int) (float64, error) {
 
 func (s ControlSpec) clamp(value float64) float64 {
 	value = min(s.Max, max(s.Min, value))
-	if s.Step >= stepWhole {
+	switch {
+	case s.Step >= stepWhole:
 		return math.Round(value)
+	case s.Step < stepFine:
+		return math.Round(value*100) / 100
 	}
 	return roundTenth(value)
+}
+
+// decimals est le nombre de chiffres après la virgule qu'il faut pour écrire ce réglage.
+func (s ControlSpec) decimals() int {
+	switch {
+	case s.Step >= stepWhole:
+		return 0
+	case s.Step < stepFine:
+		return 2
+	}
+	return 1
 }
 
 // script écrit le réglage d'une voie. La valeur est bornée ici, quelle que soit la demande.
@@ -187,11 +210,7 @@ func (s ControlSpec) script(index int, value float64) string {
 	if len(s.Choices) > 0 {
 		return fmt.Sprintf(s.Choices[int(value)], index) + "=1;"
 	}
-	decimals := 1
-	if s.Step >= stepWhole {
-		decimals = 0
-	}
-	return fmt.Sprintf(s.Param, index) + "=" + strconv.FormatFloat(value, 'f', decimals, 64) + ";"
+	return fmt.Sprintf(s.Param, index) + "=" + strconv.FormatFloat(value, 'f', s.decimals(), 64) + ";"
 }
 
 func findControl(specs []ControlSpec, key string) (ControlSpec, bool) {

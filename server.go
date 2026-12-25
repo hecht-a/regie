@@ -66,6 +66,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/scenes/save", s.protect(s.scene(s.hub.SaveScene)))
 	mux.HandleFunc("POST /api/scenes/apply", s.protect(s.scene(s.hub.ApplyScene)))
 	mux.HandleFunc("POST /api/scenes/delete", s.protect(s.scene(s.hub.DeleteScene)))
+	mux.HandleFunc("POST /api/presets/apply", s.protect(s.preset(s.hub.ApplyPreset)))
+	mux.HandleFunc("POST /api/presets/save", s.protect(s.preset(s.hub.SavePreset)))
+	mux.HandleFunc("POST /api/presets/delete", s.protect(s.deletePreset))
 	return mux
 }
 
@@ -361,6 +364,30 @@ func (s *Server) scene(action func(context.Context, string) error) http.HandlerF
 		if decode(w, r, &request) {
 			reply(w, action(r.Context(), request.Name))
 		}
+	}
+}
+
+// preset adapte une action du hub portant sur un effet préfait et une voie.
+func (s *Server) preset(action func(context.Context, string, int, string) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Target string `json:"target"`
+			Index  int    `json:"index"`
+			Name   string `json:"name"`
+		}
+		if decode(w, r, &request) {
+			reply(w, action(r.Context(), request.Target, request.Index, request.Name))
+		}
+	}
+}
+
+func (s *Server) deletePreset(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Target string `json:"target"`
+		Name   string `json:"name"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.DeletePreset(r.Context(), request.Target, request.Name))
 	}
 }
 

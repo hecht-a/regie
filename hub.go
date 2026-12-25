@@ -870,6 +870,7 @@ func allMuted(state State, channels []ChannelRef) bool {
 func (h *Hub) decorate(state *State) {
 	state.Version = version
 	state.Scenes = h.config.sceneNames()
+	state.Presets = h.presetInfos()
 	state.Macros = make([]MacroState, len(h.config.Macros))
 	for i, macro := range h.config.Macros {
 		state.Macros[i] = MacroState{Macro: macro, On: h.macroOn[macro.Index]}

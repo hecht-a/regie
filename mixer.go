@@ -237,6 +237,7 @@ type State struct {
 	Effects    []Effect      `json:"effects"`
 	Controls   []ControlInfo `json:"controls"`
 	Scenes     []string      `json:"scenes"`
+	Presets    []PresetInfo  `json:"presets"`
 	Macros     []MacroState  `json:"macros"`
 	Strips     []Channel     `json:"strips"`
 	Buses      []Channel     `json:"buses"`
