@@ -1060,6 +1060,77 @@ check("un nom vide rend à la voie son nom d'origine", (await texts("#sheet-titl
 await tap("#sheet-zero");
 await tap("#sheet-close");
 
+section("Effets préfaits et pavé Intellipan");
+const presetList = async column => (await texts(`${column} [data-preset]`)).join("|");
+const insertBricks = async pad => (await brickList(pad)).split(",").filter(brick => brick && !brick.startsWith("fx-")).join();
+await tap("#patch-toggle");
+await sleep(500);
+await tap(stripPad(3));
+check("une entrée matérielle se voit proposer les effets de voix", await presetList(inStrip) === "Voix chaude|Anti-bruit|Voix radio|Neutre", await presetList(inStrip));
+await tap(`${inStrip} [data-preset="Neutre"]`);
+await settle();
+check("« Neutre » retire tous les effets de la voie", await insertBricks(stripPad(3)) === "", await insertBricks(stripPad(3)));
+await tap(`${inStrip} [data-preset="Anti-bruit"]`);
+await settle();
+check("un effet préfait pose ses traitements d'un coup", await insertBricks(stripPad(3)) === "gate,denoiser"
+  && await brickText(`${stripPad(3)} [data-brick="gate"]`) === "Porte 4,0", await insertBricks(stripPad(3)));
+check("et le dit", /^« Anti-bruit » appliqué à /.test((await texts("#toast"))[0] ?? ""), await texts("#toast"));
+
+await tap(`${inStrip} .link-add [data-add="color"]`);
+const colorPad = `${inStrip} .pad[data-pad="colorX"]`;
+const padDot = () => evaluate(`(() => { const dot = document.querySelector(${JSON.stringify(colorPad + " .pad-dot")}); return dot.style.left + "|" + dot.style.top; })()`);
+check("le pavé de couleur de voix s'ouvre, point au repos en bas au milieu", await padDot() === "50%|100%", await padDot());
+await evaluate(`document.querySelector(${JSON.stringify(colorPad)}).scrollIntoView({ block: "center" })`);
+await sleep(300);
+const padBox = await box(colorPad);
+await page.drag(padBox.x, padBox.y, padBox.left + padBox.width * 0.75, padBox.top + padBox.height * 0.25, 8);
+await settle();
+check("le point suit le doigt dans les deux sens", await padDot() === "75%|25%" && (await texts(`${colorPad} .pad-value`))[0] === "25 % · 75 %", [await padDot(), await texts(`${colorPad} .pad-value`)]);
+check("la couleur de voix a sa brique sur la carte", (await insertBricks(stripPad(3))).split(",").includes("color"), await insertBricks(stripPad(3)));
+check("le panneau ne glisse pas de côté avec un pavé", (await slidesSideways()).length === 0, await slidesSideways());
+
+await tap(`${inStrip} [data-preset-save]`);
+await page.type(`${inStrip} [data-preset-name]`, "Ma voix");
+await tap(`${inStrip} .link-preset-form button[type="submit"]`);
+await settle();
+check("les réglages d'une voie s'enregistrent sous un nom", (await presetList(inStrip)).endsWith("Neutre|Ma voix")
+  && /enregistrés sous « Ma voix »$/.test((await texts("#toast"))[0] ?? ""), [await presetList(inStrip), await texts("#toast")]);
+await tap(`${inStrip} .link-effect[data-insert="color"] .link-effect-remove`);
+await settle();
+check("retirer le pavé le remet au repos", !(await insertBricks(stripPad(3))).split(",").includes("color"), await insertBricks(stripPad(3)));
+await tap("#link-close");
+
+await tap(stripPad(2));
+await tap(`${inStrip} [data-preset="Neutre"]`);
+await settle();
+await tap(`${inStrip} [data-preset="Ma voix"]`);
+await settle();
+check("un effet enregistré se donne à une autre voie", await insertBricks(stripPad(2)) === "gate,denoiser,color", await insertBricks(stripPad(2)));
+await tap(`${inStrip} .link-preset-remove`);
+check("supprimer un effet enregistré demande un second appui", (await texts(`${inStrip} .link-preset-remove`))[0] === "Supprimer ?" && (await presetList(inStrip)).endsWith("Ma voix"), await texts(`${inStrip} .link-preset-remove`));
+await tap(`${inStrip} .link-preset-remove`);
+await settle();
+check("le second le supprime ; les effets fournis n'ont pas de croix", await presetList(inStrip) === "Voix chaude|Anti-bruit|Voix radio|Neutre" && await count(`${inStrip} .link-preset-remove`) === 0, await presetList(inStrip));
+await tap(`${inStrip} [data-preset="Neutre"]`);
+await settle();
+await tap("#link-close");
+await tap(stripPad(3));
+await tap(`${inStrip} [data-preset="Neutre"]`);
+await settle();
+await tap("#link-close");
+
+await tap(stripPad(6));
+check("une entrée virtuelle a ses propres effets préfaits", await presetList(inStrip) === "Basses renforcées|Voix en avant|Neutre", await presetList(inStrip));
+check("elle se place dans l'espace, sans couleur de voix ni modulation",
+  await count(`${inStrip} .link-add [data-add="position"]`) === 1 && await count(`${inStrip} .link-add [data-add="color"]`) === 0
+  && /Couleur de voix, Modulation/.test((await texts(`${inStrip} .link-note`)).join(" ")), await texts(`${inStrip} .link-note`));
+await tap("#link-close");
+await tap(busPad(2));
+check("une sortie n'a que « Neutre »", await presetList(inBus) === "Neutre", await presetList(inBus));
+await tap("#link-close");
+await tap("#patch-toggle");
+await sleep(400);
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

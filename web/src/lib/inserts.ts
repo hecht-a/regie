@@ -16,6 +16,16 @@ export interface InsertControl {
   choices?: string[];     // pour "choice", dans l'ordre des valeurs
 }
 
+// Un pavé d'Intellipan : deux réglages menés d'un seul doigt, avec ce qu'on trouve sur
+// ses bords. Au repos, le point est en bas au milieu.
+export interface InsertPad {
+  x: string;
+  y: string;
+  left: string;
+  right: string;
+  top: string;
+}
+
 export interface Insert {
   key: string;
   target: Target;
@@ -25,6 +35,7 @@ export interface Insert {
   idle: number;                  // valeur du réglage principal quand l'effet n'agit pas
   start?: number;                // valeur donnée en l'ajoutant ; absente : rien ne change
   controls: InsertControl[];     // ce qui se règle dans le panneau
+  pad?: InsertPad;               // à la place de curseurs : un pavé à deux axes
   note?: string;
 }
 
@@ -59,6 +70,21 @@ export const INSERTS: Insert[] = [
   },
   { key: "limit", target: "strip", name: "Limiteur", short: "Limiteur", main: "limit", idle: 12, start: 0, controls: [decibels("limit", "Seuil")] },
   { key: "mono", target: "strip", name: "Mono", short: "Mono", main: "mono", idle: 0, start: 1, controls: [] },
+  {
+    key: "color", target: "strip", name: "Couleur de voix", short: "Couleur", main: "colorX", idle: 0, controls: [],
+    pad: { x: "colorX", y: "colorY", left: "Grave", right: "Aigu", top: "Ambiance" },
+    note: "Vers la gauche la voix s'épaissit, vers la droite elle s'éclaircit ; la moitié haute ajoute une légère réverbération.",
+  },
+  {
+    key: "modulation", target: "strip", name: "Modulation", short: "Modul.", main: "fxX", idle: 0, controls: [],
+    pad: { x: "fxX", y: "fxY", left: "Réinjection", right: "Simple", top: "Modulation" },
+    note: "Chorus et phaser en bas, modulations en haut. À essayer au doigt : c'est fait pour.",
+  },
+  {
+    key: "position", target: "strip", name: "Position dans l'espace", short: "Position", main: "panX", idle: 0, controls: [],
+    pad: { x: "panX", y: "panY", left: "Gauche", right: "Droite", top: "Profondeur" },
+    note: "Place la voie à gauche ou à droite, avec un effet de pièce vers le haut. S'entend en stéréo.",
+  },
 
   {
     key: "eq", target: "bus", name: "Égaliseur", short: "Égal.", main: "eq", idle: 0, start: 1, controls: [MEMORY],
@@ -96,6 +122,7 @@ export const insertsMissing = (target: Target, channel: Channel, known: (key: st
 // Un effet agit quand son réglage principal a quitté sa valeur de repos ; l'égaliseur
 // 3 bandes, qui n'a pas d'interrupteur, dès qu'une de ses bandes n'est plus à zéro.
 export function insertActive(insert: Insert, channel: Channel) {
+  if (insert.pad) return (value(channel, insert.pad.x) ?? 0) !== 0 || (value(channel, insert.pad.y) ?? 0) !== 0;
   if (insert.start === undefined) return insert.controls.some(control => (value(channel, control.key) ?? 0) !== 0);
   return (value(channel, insert.main) ?? insert.idle) !== insert.idle;
 }

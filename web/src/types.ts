@@ -82,6 +82,15 @@ export interface Macro extends MacroShape {
   cell?: MacroCell;      // absente tant que le bouton n'a pas été rangé à la main
 }
 
+// Un effet préfait : un jeu de traitements appliqué d'un coup à une voie. `keys` dit
+// lesquels il règle, pour ne le proposer qu'aux voies qui en possèdent au moins un.
+export interface PresetInfo {
+  name: string;
+  target: Target;
+  keys: string[];
+  builtIn: boolean;      // fourni avec Régie : il ne se supprime pas
+}
+
 export interface MixerState {
   connected: boolean;
   title: string;
@@ -92,6 +101,7 @@ export interface MixerState {
   effects: Effect[];     // dans l'ordre de Channel.sends et Channel.returns ; vide hors Potato
   controls: ControlInfo[];
   scenes: string[];
+  presets: PresetInfo[];
   macros: Macro[];
   strips: Channel[];
   buses: Channel[];

@@ -196,7 +196,7 @@ export function setControl(bank: Bank, index: number, key: string, value: number
   const info = getState().server?.controls.find(known => known.target === TARGETS[bank] && known.key === key);
   const current = getState().view[bank][index]?.controls?.[key];
   if (!info || current === undefined) return;
-  const precision = info.step >= 1 ? 1 : 10;
+  const precision = Math.round(1 / info.step);   // 1 pour un pas entier, 10 au dixième, 100 pour un pavé
   const rounded = Math.round(clamp(value, info.min, info.max) * precision) / precision;
   if (rounded === current) return;
   patchChannel(bank, index, channel => ({ ...channel, controls: { ...channel.controls, [key]: rounded } }));

@@ -18,6 +18,10 @@ export function HelpPanel() {
       <dd>Le bouton aux deux points reliés ouvre la vue des liens. Tire d'une entrée vers une sortie pour créer un lien ; refais le même glissé pour le retirer. Touche un lien pour ouvrir son panneau : son niveau, les effets de son entrée et de sa sortie, et « Retirer le lien ».</dd>
       <dt>Effets</dt>
       <dd>Dans la vue des liens, les briques montrent les effets en place. Touche un lien, une entrée ou une sortie pour en ajouter, les régler ou les retirer. Un effet d'entrée vaut pour tous ses liens, un effet de sortie pour tout ce qui y arrive : Voicemeeter n'a pas d'effet propre à un seul lien, seul son niveau lui appartient. La réverbération, le délai et les FX sont partagés : une entrée matérielle y envoie, une sortie les reprend. La liste dépend de l'édition de Voicemeeter.</dd>
+      <dt>Effets préfaits</dt>
+      <dd>Dans la vue des liens, touche une entrée ou une sortie : la rangée « Effets préfaits » applique d'un coup un jeu de réglages (« Voix chaude », « Anti-bruit »…). « Enregistrer ces réglages » garde ceux de la voie sous un nom, pour les redonner à elle ou à une autre.</dd>
+      <dt>Couleur de voix, modulation, position</dt>
+      <dd>Dans le panneau d'une entrée, ces trois effets ouvrent un pavé : glisse le point dans les deux sens. « Retirer » le remet au repos.</dd>
       <dt>Scènes</dt>
       <dd>Un premier appui arme la scène, un second dans les trois secondes la rappelle.</dd>
       <dt>Verrouiller l'écran</dt>

@@ -1,11 +1,13 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { post } from "../api";
+import { useSecondTap } from "../hooks/useSecondTap";
 import { colorProps, stripColor } from "../lib/color";
-import { GAIN_MAX, GAIN_MIN, displayName, formatGain, formatLevel } from "../lib/format";
-import { formatControl, insertActive, insertsMissing, insertsOf, sharedEffects, type Insert, type InsertControl } from "../lib/inserts";
+import { GAIN_MAX, GAIN_MIN, clamp, displayName, formatGain, formatLevel } from "../lib/format";
+import { formatControl, insertActive, insertsMissing, insertsOf, sharedEffects, type Insert, type InsertControl, type InsertPad } from "../lib/inserts";
 import { setControl, setEffectLevel, setRouteGain, switchEffectOn, toggleEffect, toggleRoute, type EffectSide } from "../mixer";
 import { useStore } from "../store";
-import { EFFECT_LEVEL_MAX, TARGETS, effectName, type Bank, type Channel, type LinkSelection, type MixerState } from "../types";
-import { closeLinkSheet, showToast } from "../ui";
+import { EFFECT_LEVEL_MAX, TARGETS, effectName, type Bank, type Channel, type LinkSelection, type MixerState, type PresetInfo } from "../types";
+import { closeLinkSheet, notify, report, showToast } from "../ui";
 import { Dialog } from "./Dialog";
 
 // Panneau de la vue des liens, ouvert en bas de l'écran pour laisser voir le lien choisi.
@@ -17,6 +19,8 @@ import { Dialog } from "./Dialog";
 const LEVEL_STEP = 0.5;
 const NEW_LEVEL = 4;   // niveau donné à l'envoi et au retour d'un effet partagé qu'on ajoute
 const RANGE_STEPS: Record<string, number> = { dB: 0.5, "demi-tons": 0.5, "%": 5, ms: 5 };
+const PAD_KEY_STEP = 0.05;   // pas d'une flèche du clavier sur un pavé
+const PRESET_NAME_MAX = 24;
 
 interface Props {
   server: MixerState;
@@ -78,6 +82,133 @@ function ControlRow({ server, bank, index, control, value, label = control.label
   );
 }
 
+// ───────────── Pavé d'Intellipan ─────────────
+
+interface PadProps { server: MixerState; bank: Bank; index: number; channel: Channel; name: string; pad: InsertPad }
+
+// Un pavé à deux axes : le point suit le doigt, et règle ses deux valeurs d'un coup.
+function PadControl({ server, bank, index, channel, name, pad }: PadProps) {
+  const info = (key: string) => server.controls.find(known => known.target === TARGETS[bank] && known.key === key);
+  const [horizontal, vertical] = [info(pad.x), info(pad.y)];
+  const [x, y] = [channel.controls?.[pad.x], channel.controls?.[pad.y]];
+  if (!horizontal || !vertical || x === undefined || y === undefined) return null;
+  const across = (x - horizontal.min) / (horizontal.max - horizontal.min);
+  const up = (y - vertical.min) / (vertical.max - vertical.min);
+  const place = (toX: number, toY: number) => {
+    setControl(bank, index, pad.x, toX);
+    setControl(bank, index, pad.y, toY);
+  };
+  const follow = (event: PointerEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const right = clamp((event.clientX - box.left) / box.width, 0, 1);
+    const above = clamp(1 - (event.clientY - box.top) / box.height, 0, 1);
+    place(horizontal.min + right * (horizontal.max - horizontal.min), vertical.min + above * (vertical.max - vertical.min));
+  };
+  const nudge = (event: KeyboardEvent<HTMLDivElement>) => {
+    const moves: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+    const move = moves[event.key];
+    if (!move) return;
+    event.preventDefault();
+    place(x + move[0] * PAD_KEY_STEP, y + move[1] * PAD_KEY_STEP);
+  };
+  const shown = (share: number) => `${Math.round(share * 100)} %`.replace("-", "−");
+  return (
+    <div
+      className="pad"
+      data-pad={pad.x}
+      role="group"
+      tabIndex={0}
+      aria-label={`${name} : ${pad.left} à ${pad.right}, ${pad.top} vers le haut. Flèches pour déplacer le point.`}
+      onPointerDown={event => {
+        if (event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        follow(event);
+      }}
+      onPointerMove={event => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) follow(event);
+      }}
+      onKeyDown={nudge}
+    >
+      <span className="pad-label" data-edge="left">{pad.left}</span>
+      <span className="pad-label" data-edge="right">{pad.right}</span>
+      <span className="pad-label" data-edge="top">{pad.top}</span>
+      <span className="pad-dot" style={{ left: `${across * 100}%`, top: `${(1 - up) * 100}%` }} />
+      <output className="pad-value">{shown(across - 0.5)} · {shown(up)}</output>
+    </div>
+  );
+}
+
+// ───────────── Effets préfaits ─────────────
+
+function PresetChip({ preset, onApply, onRemove }: { preset: PresetInfo; onApply: () => void; onRemove: () => void }) {
+  const [armed, confirm] = useSecondTap();
+  return (
+    <span className="link-preset" data-builtin={preset.builtIn}>
+      <button type="button" data-preset={preset.name} onClick={onApply}>{preset.name}</button>
+      {!preset.builtIn && (
+        // Un effet enregistré se supprime en deux appuis : le premier pose la question.
+        <button type="button" className="link-preset-remove" data-armed={armed} aria-label={`Supprimer l'effet ${preset.name}`} onClick={() => confirm() && onRemove()}>
+          {armed ? "Supprimer ?" : "×"}
+        </button>
+      )}
+    </span>
+  );
+}
+
+interface PresetsProps { server: MixerState; bank: Bank; index: number; channel: Channel }
+
+// Effets préfaits d'une voie : ceux fournis, et ses propres réglages enregistrés sous un
+// nom. Seuls ceux qui règlent au moins un traitement de cette voie sont proposés.
+function Presets({ server, bank, index, channel }: PresetsProps) {
+  const target = TARGETS[bank];
+  const [naming, setNaming] = useState<string | null>(null);   // null : pas de nom en cours de saisie
+  if (!channel.controls) return null;
+  const offered = server.presets.filter(preset => preset.target === target && preset.keys.some(key => channel.controls?.[key] !== undefined));
+  const apply = (name: string) => {
+    post("/api/presets/apply", { target, index, name }).then(notify(`« ${name} » appliqué à ${displayName(channel)}`)).catch(report);
+  };
+  const remove = (name: string) => {
+    post("/api/presets/delete", { target, name }).then(notify(`Effet « ${name} » supprimé`)).catch(report);
+  };
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    const name = (naming ?? "").trim();
+    if (!name) return;
+    post("/api/presets/save", { target, index, name }).then(() => {
+      setNaming(null);
+      showToast(`Réglages de ${displayName(channel)} enregistrés sous « ${name} »`);
+    }).catch(report);
+  };
+  return (
+    <div className="link-presets" data-presets={bank}>
+      <h4>Effets préfaits</h4>
+      <div className="link-add" aria-label="Effets préfaits">
+        {offered.map(preset => <PresetChip key={preset.name} preset={preset} onApply={() => apply(preset.name)} onRemove={() => remove(preset.name)} />)}
+        {naming === null && <button type="button" data-preset-save="true" onClick={() => setNaming("")}>+ Enregistrer ces réglages</button>}
+      </div>
+      {naming !== null && (
+        <form className="link-preset-form" onSubmit={save}>
+          <input
+            type="text"
+            data-preset-name="true"
+            maxLength={PRESET_NAME_MAX}
+            autoComplete="off"
+            enterKeyHint="done"
+            placeholder="Nom de l'effet"
+            aria-label="Nom de l'effet à enregistrer"
+            required
+            autoFocus
+            value={naming}
+            onChange={event => setNaming(event.target.value)}
+          />
+          <button type="submit">Enregistrer</button>
+          <button type="button" onClick={() => setNaming(null)}>Annuler</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
 interface InsertsProps { server: MixerState; bank: Bank; index: number; channel: Channel; opened: Opened }
 
 function Inserts({ server, bank, index, channel, opened }: InsertsProps) {
@@ -97,7 +228,8 @@ function Inserts({ server, bank, index, channel, opened }: InsertsProps) {
   // Retirer un effet le ramène au repos : son réglage principal, ou toutes ses bandes.
   const remove = (insert: Insert) => {
     opened.close(openKey(insert));
-    if (insert.start !== undefined) setControl(bank, index, insert.main, insert.idle);
+    if (insert.pad) [insert.pad.x, insert.pad.y].forEach(key => setControl(bank, index, key, 0));
+    else if (insert.start !== undefined) setControl(bank, index, insert.main, insert.idle);
     else insert.controls.forEach(control => setControl(bank, index, control.key, 0));
   };
   return (
@@ -111,6 +243,15 @@ function Inserts({ server, bank, index, channel, opened }: InsertsProps) {
           const label = insert.controls.length === 1 ? insert.name : control.label;
           return value === undefined ? null : <ControlRow key={control.key} server={server} bank={bank} index={index} control={control} value={value} label={label} />;
         });
+        if (insert.pad) {
+          return (
+            <div key={insert.key} className="link-effect" data-insert={insert.key}>
+              <div className="link-effect-head"><strong>{insert.name}</strong>{removal}</div>
+              <PadControl server={server} bank={bank} index={index} channel={channel} name={insert.name} pad={insert.pad} />
+              {insert.note && <p className="link-note">{insert.note}</p>}
+            </div>
+          );
+        }
         return insert.controls.length === 1 ? (
           <div key={insert.key} className="link-effect" data-insert={insert.key} data-single="true">
             {rows}{removal}
@@ -273,6 +414,7 @@ function Panel({ server, strips, buses, selection }: Props) {
             <p className="link-scope">
               {linkedRoutes.length ? `Ses effets valent pour tous ses liens : ${linkedRoutes.join(", ")}.` : "Ses effets vaudront pour tous ses liens."}
             </p>
+            <Presets server={server} bank="strips" index={selection.strip} channel={strip} />
             <Inserts server={server} bank="strips" index={selection.strip} channel={strip} opened={opened} />
           </Column>
         )}
@@ -313,6 +455,7 @@ function Panel({ server, strips, buses, selection }: Props) {
             <p className="link-scope">
               {linkedStrips.length ? `Ses effets valent pour tout ce qui y arrive : ${names(linkedStrips)}.` : "Ses effets vaudront pour tout ce qui y arrivera."}
             </p>
+            <Presets server={server} bank="buses" index={selection.bus} channel={bus} />
             <Inserts server={server} bank="buses" index={selection.bus} channel={bus} opened={opened} />
           </Column>
         )}
