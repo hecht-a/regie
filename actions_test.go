@@ -220,3 +220,40 @@ func waitForStateAfterPing(t *testing.T, server *httptest.Server, stream *bufio.
 	post(t, server, "/api/set", `{"target":"strip","index":7,"param":"gain","value":-33}`)
 	return waitForState(t, stream, func(state State) bool { return state.Strips[7].Gain == -33 })
 }
+
+func TestButtonLookIsSavedFromClosedListsAndAButtonIsDuplicated(t *testing.T) {
+	server, stream := startHubServer(t, ConfigStore{}, nil)
+	original := `{"label":"Silence","kind":"mute","channels":[{"target":"strip","index":0}],"icon":"🔇","color":"red","colorOn":"#12ab9f","display":"icon","size":"fit"}`
+	if status := post(t, server, "/api/macros/save", original); status != http.StatusNoContent {
+		t.Fatalf("déclaration : statut %d", status)
+	}
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 1 })
+	if look := state.Macros[0]; look.Display != "icon" || look.Size != "fit" || look.ColorOn != "#12ab9f" || look.Color != "red" {
+		t.Errorf("apparence enregistrée : %+v", look)
+	}
+
+	// Dupliquer, c'est enregistrer le même bouton sans identifiant : il en reçoit un neuf.
+	post(t, server, "/api/macros/save", strings.Replace(original, `"label":"Silence"`, `"label":"Silence (copie)"`, 1))
+	state = waitForState(t, stream, func(state State) bool { return len(state.Macros) == 2 })
+	if copied := state.Macros[1]; copied.ID == state.Macros[0].ID || copied.Label != "Silence (copie)" || copied.Display != "icon" || copied.Kind != macroKindMute {
+		t.Errorf("copie inattendue : %+v", copied)
+	}
+
+	// Revenir au réglage d'origine : champs vides.
+	post(t, server, "/api/macros/save", `{"id":1,"label":"Silence","kind":"mute","channels":[{"target":"strip","index":0}]}`)
+	state = waitForState(t, stream, func(state State) bool { return state.Macros[0].Display == "" })
+	if plain := state.Macros[0]; plain.Size != "" || plain.ColorOn != "" {
+		t.Errorf("apparence d'origine : %+v", plain)
+	}
+
+	for _, body := range []string{
+		`{"index":1,"label":"x","display":"hidden"}`,
+		`{"index":1,"label":"x","size":"huge"}`,
+		`{"index":1,"label":"x","size":"40px"}`,
+		`{"index":1,"label":"x","colorOn":"url(x)"}`,
+	} {
+		if status := post(t, server, "/api/macros/save", body); status != http.StatusBadRequest {
+			t.Errorf("%s : statut %d ; attendu 400", body, status)
+		}
+	}
+}

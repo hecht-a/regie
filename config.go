@@ -46,6 +46,13 @@ const (
 	maxAppIDLen = 260 // longueur maximale d'un chemin sous Windows
 )
 
+// Ce qu'un bouton montre, et à quelle taille : des listes fermées, la première valeur
+// (vide) étant le réglage d'origine.
+var (
+	macroDisplays = []string{"", "icon", "label"}
+	macroSizes    = []string{"", "small", "large", "fit"}
+)
+
 // ChannelRef désigne une voie visée par un bouton d'action.
 type ChannelRef struct {
 	Target string `json:"target"` // "strip" ou "bus"
@@ -126,6 +133,9 @@ type Macro struct {
 	Wide     bool         `json:"wide,omitempty"`    // double largeur
 	Group    string       `json:"group,omitempty"`   // intertitre sous lequel ranger le bouton
 	Confirm  bool         `json:"confirm,omitempty"` // demande un second appui avant d'agir
+	Display  string       `json:"display,omitempty"` // ce que montre le bouton : tout (vide), « icon » ou « label »
+	Size     string       `json:"size,omitempty"`    // taille de l'icône et du texte : normale (vide), « small », « large », « fit »
+	ColorOn  string       `json:"colorOn,omitempty"` // couleur du bouton quand il est allumé ; vide : la même
 	// Cell place le bouton sur la grille du pavé. Elle ne vient jamais de l'éditeur de
 	// bouton : seul le rangement du pavé la pose (voir Hub.ArrangeMacros).
 	Cell MacroCell `json:"cell,omitzero"`
@@ -167,6 +177,15 @@ func normalizeMacro(macro Macro) (Macro, error) {
 	}
 	if macro.Color != "" && !validColor(macro.Color) {
 		return macro, fmt.Errorf("couleur inconnue : %q", macro.Color)
+	}
+	if macro.ColorOn != "" && !validColor(macro.ColorOn) {
+		return macro, fmt.Errorf("couleur inconnue : %q", macro.ColorOn)
+	}
+	if !slices.Contains(macroDisplays, macro.Display) {
+		return macro, fmt.Errorf("affichage inconnu : %q", macro.Display)
+	}
+	if !slices.Contains(macroSizes, macro.Size) {
+		return macro, fmt.Errorf("taille inconnue : %q", macro.Size)
 	}
 	macro.Icon = strings.TrimSpace(macro.Icon)
 	if utf8.RuneCountInString(macro.Icon) > maxMacroIconLen || strings.ContainsFunc(macro.Icon, unicode.IsControl) {
