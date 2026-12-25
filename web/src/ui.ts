@@ -46,10 +46,29 @@ export function openSettings(tab?: SettingsTab) {
   setState(current => ({ settings: { open: true, tab: tab ?? current.settings.tab } }));
 }
 
+// Ouvre l'éditeur de bouton, dans les réglages. Depuis le pavé, les réglages se referment
+// d'eux-mêmes une fois le bouton enregistré.
+let macroEditorOpenings = 0;   // chaque ouverture a son numéro, même après une fermeture
+
+export function editMacro(id: number | null, from: "settings" | "pad") {
+  macroEditorOpenings += 1;
+  setState({ settings: { open: true, tab: "macros" }, macroEditor: { id, from, opening: macroEditorOpenings } });
+}
+
+// Referme l'éditeur de bouton, et les réglages avec lui s'il venait du pavé.
+export function closeMacroEditor() {
+  setState(current => {
+    if (!current.macroEditor) return {};
+    const backToPad = current.macroEditor.from === "pad";
+    return { macroEditor: null, ...(backToPad && { settings: { ...current.settings, open: false } }) };
+  });
+}
+
 export const openApps = () => setState({ apps: true });
 export const closeApps = () => setState({ apps: false });
 
-export const closeSettings = () => setState(current => ({ settings: { ...current.settings, open: false } }));
+// Les réglages se rouvrent toujours sur une liste, jamais sur un éditeur laissé ouvert.
+export const closeSettings = () => setState(current => ({ settings: { ...current.settings, open: false }, macroEditor: null }));
 
 export function startReordering() {
   closeSettings();

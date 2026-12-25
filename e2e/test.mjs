@@ -678,8 +678,12 @@ const padNeighbour = await padCell(0);
 await tap("#pad-arrange");
 check("« Organiser » ouvre le rangement, avec son quadrillage", await arranging() === "true" && await count("#macro-list .macro-grid-cells") === 1);
 await tap("#macro-list .macro", 1);
+await sleep(500);
+check("pendant le rangement, un bouton n'agit pas : le toucher ouvre son éditeur",
+  await pressed("#macro-list .macro", 1) !== "true" && await evaluate(`document.getElementById("settings").open`) && await visible("#macro-form"));
+await tap("#macro-cancel");
 await sleep(400);
-check("pendant le rangement, un bouton n'agit pas", await pressed("#macro-list .macro", 1) !== "true");
+check("« Annuler » ramène au pavé, toujours en rangement", !(await evaluate(`document.getElementById("settings").open`)) && await arranging() === "true");
 // Le deuxième bouton descend dans une zone libre du pavé.
 await page.drag(padBefore.x, padBefore.y, padBefore.x + 320, padBefore.y + 380, 20);
 const padMoved = await padCell(1);
@@ -1333,6 +1337,74 @@ check("la rubrique ne glisse pas de côté avec le diagnostic et le journal", (a
 await tap("#log-show");
 check("« Masquer le journal » le referme", await count("#log-text") === 0);
 await tap("#settings-close");
+
+section("Page des macros : ajouter, modifier, apparence");
+const padCells = () => count("#macro-list .macro-cell");
+const padButton = label => `#macro-list .macro-cell .macro[aria-label="${label}"]`;
+const settingsOpened = () => evaluate(`document.getElementById("settings").open`);
+const editorTitle = async () => (await texts("#macro-editor-title"))[0];
+await tap("#pad-toggle");
+await sleep(700);
+await tap("#pad-arrange");
+await sleep(300);
+const cellsBefore = await padCells();
+await tap("#pad-add");
+await sleep(500);
+check("« Ajouter un bouton » ouvre l'éditeur depuis le pavé", await settingsOpened() && await editorTitle() === "Nouveau bouton" && await visible("#macro-form"), await editorTitle());
+await page.type("#macro-label", "Micro pavé");
+await chooseAction("mute");
+await tap("#macro-channels .visibility", 0);
+await tap("#macro-icons button", 0);
+await tap("#macro-swatches .swatch", 1);
+await tap("#macro-swatches-on .swatch", 4);
+await page.fill("#macro-display", "icon");
+await page.fill("#macro-size", "fit");
+const previewLook = await evaluate(`(() => {
+  const face = document.querySelector("#macro-preview .macro");
+  return face.dataset.display + "|" + face.dataset.size + "|" + getComputedStyle(face.querySelector(".macro-label")).display + "|" + face.querySelector(".macro-icon").textContent;
+})()`);
+check("l'aperçu montre l'icône seule, à la taille choisie", previewLook === "icon|fit|none|🎤", previewLook);
+check("la bibliothèque d'icônes est rangée par thème", (await texts("#macro-icons .icon-set-caption")).join("|") === "Son|Musique|Jeu et discussion|PC et écran|Divers" && await count("#macro-icons button") > 60, await count("#macro-icons button"));
+await tap("#macro-submit");
+await sleep(800);
+check("le bouton enregistré, on revient au pavé, toujours en rangement", !(await settingsOpened()) && await padCells() === cellsBefore + 1 && await visible("#pad-arrange-done"), await padCells());
+const addedLook = await evaluate(`(() => {
+  const face = document.querySelector(${JSON.stringify(padButton("Micro pavé"))});
+  if (!face) return "absent";
+  const icon = face.querySelector(".macro-icon").getBoundingClientRect();
+  return getComputedStyle(face.querySelector(".macro-label")).display + "|" + (icon.height > 30);
+})()`);
+check("il n'affiche que son icône, en grand, et garde son nom pour la lecture d'écran", addedLook === "none|true", addedLook);
+
+await tap(padButton("Micro pavé"));
+await sleep(600);
+check("toucher un bouton pendant le rangement ouvre son éditeur", await settingsOpened() && await editorTitle() === "Modifier « Micro pavé »"
+  && await evaluate(`document.getElementById("macro-display").value + "|" + document.getElementById("macro-size").value`) === "icon|fit", await editorTitle());
+check("l'éditeur ouvert depuis le pavé ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
+await tap("#macro-duplicate");
+await sleep(800);
+check("« Dupliquer » ajoute une copie du bouton", await padCells() === cellsBefore + 2 && !(await settingsOpened()) && (await texts("#toast"))[0] === "Bouton « Micro pavé (copie) » ajouté", await texts("#toast"));
+await tap(padButton("Micro pavé (copie)"));
+await sleep(600);
+await tap("#macro-delete");
+check("« Supprimer » demande un second appui", (await texts("#macro-delete"))[0] === "Supprimer ?" && await padCells() === cellsBefore + 2, await texts("#macro-delete"));
+await tap("#macro-delete");
+await sleep(800);
+check("le second retire le bouton et revient au pavé", await padCells() === cellsBefore + 1 && !(await settingsOpened()), await padCells());
+await tap("#pad-arrange-done");
+await sleep(300);
+
+const padColor = () => evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(padButton("Micro pavé"))})).backgroundColor`);
+const colorOff = await padColor();
+await tap(padButton("Micro pavé"));
+await sleep(800);
+const colorOn = await padColor();
+check("allumé, le bouton prend sa seconde couleur", colorOn !== colorOff && await pressed(padButton("Micro pavé")) === "true", [colorOff, colorOn]);
+await tap(padButton("Micro pavé"));
+await sleep(700);
+check("éteint, il reprend la première", await padColor() === colorOff && await pressed(padButton("Micro pavé")) === "false", await padColor());
+await tap("#pad-toggle");
+await sleep(500);
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

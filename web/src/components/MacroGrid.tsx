@@ -3,11 +3,12 @@ import ReactGridLayout, { noCompactor, type Compactor, type Layout } from "react
 import { GridBackground } from "react-grid-layout/extras";
 import { useElementSize } from "../hooks/useElementSize";
 import { useSecondTap } from "../hooks/useSecondTap";
+import { useTap } from "../hooks/useTap";
 import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, placeMacros, placementKey } from "../lib/macroGrid";
 import { arrangeMacros } from "../macros";
 import { useStore } from "../store";
 import type { Macro } from "../types";
-import { setArranging } from "../ui";
+import { editMacro, setArranging } from "../ui";
 import { MacroButton, MacroFace } from "./MacroButton";
 
 // Le pavé : les boutons macro en plein écran, sur une grille libre. « Organiser » permet
@@ -53,11 +54,23 @@ function ArrangeBar({ arranging }: { arranging: boolean }) {
   }
   return (
     <div className="macro-grid-bar" data-arranging="true">
-      <p>Glisse un bouton pour le déplacer, tire son coin pour l'agrandir.</p>
+      <p>Glisse un bouton pour le déplacer, tire son coin pour l'agrandir, touche-le pour le modifier.</p>
+      <button type="button" id="pad-add" onClick={() => editMacro(null, "pad")}>Ajouter un bouton</button>
       <button type="button" id="pad-auto" data-armed={armed} onClick={() => { if (confirm()) arrangeMacros([]); }}>
         {armed ? "Tout ranger ?" : "Rangement automatique"}
       </button>
       <button type="button" id="pad-arrange-done" className="primary" onClick={() => setArranging(false)}>Terminé</button>
+    </div>
+  );
+}
+
+// Pendant le rangement, un bouton se déplace mais n'agit pas : le toucher sans le glisser
+// ouvre son éditeur.
+function ArrangedMacro({ macro }: { macro: Macro }) {
+  const tap = useTap(() => editMacro(macro.id, "pad"), DRAG_THRESHOLD_PX);
+  return (
+    <div className="macro-cell-face" {...tap}>
+      <MacroFace macro={macro} tabIndex={-1} />
     </div>
   );
 }
@@ -81,8 +94,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
 
   const children = useMemo(() => macros.map(macro => (
     <div key={macro.id} className="macro-cell" data-id={macro.id}>
-      {/* Pendant le rangement, un bouton se déplace mais n'agit pas. */}
-      {arranging ? <MacroFace macro={macro} tabIndex={-1} /> : <MacroButton macro={macro} />}
+      {arranging ? <ArrangedMacro macro={macro} /> : <MacroButton macro={macro} />}
     </div>
   )), [macros, arranging]);
 

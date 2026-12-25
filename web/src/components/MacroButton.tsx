@@ -26,12 +26,20 @@ export function MacroIcon({ macro }: { macro: MacroShape }) {
 
 interface FaceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   macro: MacroShape;
-  label?: string;   // texte affiché à la place du libellé (demande de confirmation)
+  label?: string;     // texte affiché à la place du libellé (demande de confirmation)
+  active?: boolean;   // allumé ou tenu : le bouton prend sa couleur « allumé », s'il en a une
+}
+
+// Un bouton sans icône ne peut pas n'afficher que son icône : il garde son libellé.
+function hasIcon(macro: MacroShape) {
+  return Boolean(macro.icon) || (macro.kind === "app" && Boolean(macro.app)) || (macro.kind === "media" && Boolean(macro.media));
 }
 
 // L'apparence d'un bouton macro : icône, libellé, couleur et encre assortie.
-export function MacroFace({ macro, label, ...attributes }: FaceProps) {
-  const ref = useInk<HTMLButtonElement>(macro.color);
+export function MacroFace({ macro, label, active, ...attributes }: FaceProps) {
+  const color = active && macro.colorOn ? macro.colorOn : macro.color;
+  const ref = useInk<HTMLButtonElement>(color);
+  const display = macro.display === "icon" && !hasIcon(macro) ? "" : macro.display ?? "";
   return (
     <button
       ref={ref}
@@ -39,9 +47,13 @@ export function MacroFace({ macro, label, ...attributes }: FaceProps) {
       className="toggle macro"
       data-mode={macro.mode}
       data-wide={Boolean(macro.wide)}
+      data-display={display || undefined}
+      data-size={macro.size || undefined}
+      // Sans libellé à l'écran, le bouton garde son nom pour qui ne le voit pas.
+      aria-label={display === "icon" ? macro.label : undefined}
       // Un mot trop long pour une case étroite s'écrit plus petit plutôt que d'être coupé.
       data-long={macro.label.split(/\s+/).some(word => word.length > MACRO_LONG_WORD)}
-      {...colorProps(macro.color)}
+      {...colorProps(color)}
       {...attributes}
     >
       <span className="macro-icon"><MacroIcon macro={macro} /></span>
@@ -62,6 +74,7 @@ export const MacroButton = memo(function MacroButton({ macro }: { macro: Macro }
     return (
       <MacroFace
         macro={macro}
+        active={macro.on || held}
         data-held={held}
         aria-pressed={macro.on}
         onPointerDown={event => {
@@ -91,6 +104,7 @@ export const MacroButton = memo(function MacroButton({ macro }: { macro: Macro }
   return (
     <MacroFace
       macro={macro}
+      active={macro.mode === "toggle" && macro.on}
       label={armed ? "Confirmer ?" : undefined}
       data-armed={armed}
       data-flash={flash}

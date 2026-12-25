@@ -38,6 +38,10 @@ export function HelpPanel() {
       <dd>Rubrique Macros, « Ajouter un bouton » : « Couper ou rétablir des voies » avec « Tousser » coupe le micro tant que le doigt reste posé ; « Ouvrir ou fermer un lien » met ou retire ton micro du casque d'un appui ; « Presser une touche multimédia » fait lecture, pause, piste suivante ou précédente sur le PC.</dd>
       <dt>Ranger le pavé de boutons</dt>
       <dd>En plein écran, « Organiser » : glisse un bouton où tu veux, tire son coin pour l'agrandir. Le rangement est le même sur tous les appareils.</dd>
+      <dt>Ajouter ou modifier un bouton depuis le pavé</dt>
+      <dd>Toujours avec « Organiser » : « Ajouter un bouton » ouvre l'éditeur, et toucher un bouton sans le glisser ouvre le sien. L'éditeur permet aussi de le dupliquer ou de le supprimer.</dd>
+      <dt>Icône seule, taille, couleur allumé</dt>
+      <dd>Dans l'éditeur d'un bouton : « Affichage » cache le libellé ou l'icône, « Taille » grossit l'icône et le texte ou les ajuste à la case, et une seconde couleur peut marquer le bouton quand il est allumé.</dd>
       <dt>Savoir ce qui marche chez toi</dt>
       <dd>Rubrique Régie, « Lancer le diagnostic » : chaque fonction est essayée sur ton Voicemeeter et ton PC, sans rien changer à ton mixage. « Voir le journal » montre ce que Régie a noté sur le PC.</dd>
       <dt>Changer l'ordre des voies</dt>

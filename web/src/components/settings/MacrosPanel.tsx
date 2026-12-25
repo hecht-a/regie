@@ -1,7 +1,7 @@
 import { RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers";
 import { DragDropProvider } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { post } from "../../api";
 import { useInk } from "../../hooks/useInk";
 import { colorProps } from "../../lib/color";
@@ -11,7 +11,7 @@ import { describeMacro } from "../../macros";
 import { patchServer } from "../../mixer";
 import { useStore } from "../../store";
 import type { Macro } from "../../types";
-import { notify, report } from "../../ui";
+import { closeMacroEditor, editMacro, notify, report } from "../../ui";
 import { MacroIcon } from "../MacroButton";
 import { MacroEditor } from "./MacroEditor";
 
@@ -75,39 +75,32 @@ function MacroRows({ macros, onEdit }: { macros: Macro[]; onEdit: (macro: Macro)
   );
 }
 
-interface EditorState {
-  opening: number;        // change à chaque ouverture : l'éditeur repart alors de zéro
-  macro: Macro | null;    // le bouton à modifier, ou null pour en créer un
-  open: boolean;
-}
-
 const NO_MACROS: Macro[] = [];
 
 export function MacrosPanel() {
   const macros = useStore(state => state.server?.macros) ?? NO_MACROS;
-  const settingsOpen = useStore(state => state.settings.open);
-  const [editor, setEditor] = useState<EditorState>({ opening: 0, macro: null, open: false });
-
-  const edit = useCallback((macro: Macro | null) => {
-    setEditor(current => ({ opening: current.opening + 1, macro, open: true }));
-  }, []);
-  const close = useCallback(() => {
-    setEditor(current => (current.open ? { ...current, open: false } : current));
-  }, []);
-  // Les réglages se rouvrent toujours sur la liste, jamais sur un éditeur laissé ouvert.
-  useEffect(() => {
-    if (!settingsOpen) close();
-  }, [settingsOpen, close]);
+  // L'éditeur s'ouvre d'ici, ou depuis le pavé : la demande est dans l'état de l'application.
+  const request = useStore(state => state.macroEditor);
+  // Le dernier éditeur ouvert reste monté, caché, pour ne pas perdre sa place dans la page.
+  const [last, setLast] = useState(request);
+  if (request && request !== last) setLast(request);
+  const shown = request ?? last;
+  const edit = useCallback((macro: Macro | null) => editMacro(macro?.id ?? null, "settings"), []);
 
   return (
     <>
-      <div id="macro-browser" hidden={editor.open}>
+      <div id="macro-browser" hidden={request !== null}>
         <p className="settings-hint">Chaque bouton pilote un bouton de l'application MacroButtons, ou agit directement sur le mixeur. Glisse la poignée d'une ligne pour changer l'ordre.</p>
         <MacroRows macros={macros} onEdit={edit} />
         <p id="settings-macros-empty" className="settings-empty" hidden={macros.length > 0}>Aucun bouton déclaré pour l'instant.</p>
         <button type="button" id="macro-add" className="sheet-action" onClick={() => edit(null)}>Ajouter un bouton</button>
       </div>
-      <MacroEditor key={editor.opening} macro={editor.macro} hidden={!editor.open} onClose={close} />
+      <MacroEditor
+        key={shown?.opening ?? 0}
+        macro={macros.find(macro => macro.id === shown?.id) ?? null}
+        hidden={request === null}
+        onClose={closeMacroEditor}
+      />
     </>
   );
 }

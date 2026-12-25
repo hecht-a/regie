@@ -27,6 +27,15 @@ export interface AppState {
   linkSheet: LinkSelection | null;               // lien ou voie dont le panneau est ouvert (vue des liens)
   settings: { open: boolean; tab: SettingsTab };
   apps: boolean;                      // fenêtre du volume des applications du PC
+  macroEditor: MacroEditorRequest | null;   // bouton en cours de création ou de modification
+}
+
+// Demande d'ouverture de l'éditeur de bouton. `id` nul : un nouveau bouton. `from` dit où
+// revenir une fois le bouton enregistré : la liste des réglages, ou le pavé.
+export interface MacroEditorRequest {
+  id: number | null;
+  from: "settings" | "pad";
+  opening: number;   // change à chaque ouverture : l'éditeur repart alors de zéro
 }
 
 let state: AppState = {
@@ -47,6 +56,7 @@ let state: AppState = {
   linkSheet: null,
   settings: { open: false, tab: "channels" },
   apps: false,
+  macroEditor: null,
 };
 
 const listeners = new Set<() => void>();

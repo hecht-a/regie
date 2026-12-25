@@ -4,6 +4,7 @@ import {
 } from "@xyflow/react";
 import { createContext, useContext, useMemo, useRef } from "react";
 import { useElementSize, type Size } from "../hooks/useElementSize";
+import { useTap } from "../hooks/useTap";
 import { colorProps, stripColor } from "../lib/color";
 import { clamp, displayName, formatGain, formatLevel, originalName } from "../lib/format";
 import { effectShort, insertActive, insertBrick, insertsOf, sharedEffects } from "../lib/inserts";
@@ -160,26 +161,6 @@ function useDragRole(id: string, data: PadData): { source: boolean; target?: "ad
   return { source: false, target: link && hasRoute(link.strip, link.bus) ? "remove" : "add" };
 }
 
-// La poignée de lien recouvre la carte et reçoit les appuis : un appui sans glissé se
-// reconnaît ici, sur l'enveloppe, au relâchement. Le clic ne peut pas servir : juste après
-// un glissé, le navigateur n'en envoie pas pour l'appui suivant. Seul le clavier passe par lui.
-function useTap(onTap: () => void) {
-  const pressedAt = useRef<Point | null>(null);
-  return {
-    onPointerDown: (event: React.PointerEvent) => { pressedAt.current = { x: event.clientX, y: event.clientY }; },
-    onPointerUp: (event: React.PointerEvent) => {
-      const start = pressedAt.current;
-      pressedAt.current = null;
-      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) < PATCH_DRAG_PX) onTap();
-    },
-    onPointerCancel: () => { pressedAt.current = null; },
-    // Après un appui au doigt, le navigateur rejoue des événements de souris au même endroit :
-    // ils retomberaient sur le panneau que l'appui vient d'ouvrir. On les annule ici.
-    onTouchEnd: (event: React.TouchEvent) => { if (event.cancelable) event.preventDefault(); },
-    onClick: (event: React.MouseEvent) => { if (event.detail === 0) onTap(); },
-  };
-}
-
 function Pad({ id, data }: NodeProps<BoardNode>) {
   const { bank, index } = data;
   const channel = useStore(state => state.view[bank][index]);
@@ -191,8 +172,9 @@ function Pad({ id, data }: NodeProps<BoardNode>) {
   const { source, target } = useDragRole(id, data);
   const meter = useMemo(() => meterRef(bank, index), [bank, index]);
   const isStrip = bank === "strips";
-  // Simple appui : ouvre le panneau de la voie, avec ses effets.
-  const tap = useTap(() => openLinkSheet(isStrip ? { strip: index, bus: null } : { strip: null, bus: index }));
+  // Simple appui : ouvre le panneau de la voie, avec ses effets. La poignée de lien
+  // recouvre la carte et reçoit les appuis : c'est sur l'enveloppe qu'on les reconnaît.
+  const tap = useTap(() => openLinkSheet(isStrip ? { strip: index, bus: null } : { strip: null, bus: index }), PATCH_DRAG_PX);
   if (!channel) return null;
 
   // Un envoi vers une sortie masquée n'a pas de lien à l'écran : on le signale ici.
@@ -238,7 +220,7 @@ function Pad({ id, data }: NodeProps<BoardNode>) {
 function LinkPath({ data }: EdgeProps<LinkEdge>) {
   // Même détection d'appui que sur une carte : le « clic » du navigateur ne vient pas
   // toujours après un glissé, et rejouerait ses événements de souris sur le panneau ouvert.
-  const tap = useTap(() => { if (data) openLinkSheet({ strip: data.strip, bus: data.bus }); });
+  const tap = useTap(() => { if (data) openLinkSheet({ strip: data.strip, bus: data.bus }); }, PATCH_DRAG_PX);
   if (!data) return null;
   const { strip, bus, from, to, tail, color, muted, dim, bricks, compact } = data;
   const curve = linkCurve(from, to, tail);

@@ -5,8 +5,10 @@ import { appName, MEDIA_KEYS } from "../../macros";
 import { getState } from "../../store";
 import {
   BANK_CAPTIONS, TARGETS,
-  type Bank, type Channel, type ChannelRef, type Macro, type MacroKind, type MacroMode, type MacroShape, type MediaKey, type PcApp,
+  type Bank, type Channel, type ChannelRef, type Macro, type MacroDisplay, type MacroKind, type MacroMode, type MacroShape, type MacroSize,
+  type MediaKey, type PcApp,
 } from "../../types";
+import { useSecondTap } from "../../hooks/useSecondTap";
 import { notify, report, showToast } from "../../ui";
 import { AppIcon, MacroFace } from "../MacroButton";
 import { Swatches } from "../Swatches";
@@ -14,7 +16,25 @@ import { Swatches } from "../Swatches";
 // Éditeur de bouton macro. Le même formulaire sert à créer un bouton et à en modifier
 // un ; un aperçu montre le bouton tel qu'il sera, couleur et contraste compris.
 
-const MACRO_ICONS = ["🎤", "🔇", "🔊", "🎧", "🎵", "▶️", "⏸️", "⏹️", "⏺️", "🎬", "📷", "💬", "🎮", "⭐", "🔔", "⚡"];
+// Icônes proposées, par thème. N'importe quel autre émoji se tape dans le champ.
+const ICON_SETS: readonly (readonly [caption: string, icons: readonly string[]])[] = [
+  ["Son", ["🎤", "🎙️", "🔇", "🔈", "🔉", "🔊", "🎧", "📢", "🔔", "🔕", "🎚️", "🎛️"]],
+  ["Musique", ["🎵", "🎶", "🎸", "🎹", "🥁", "🎷", "🎺", "🎻", "📻", "💿", "▶️", "⏸️", "⏯️", "⏹️", "⏺️", "⏭️", "⏮️", "🔀", "🔁"]],
+  ["Jeu et discussion", ["🎮", "🕹️", "🎲", "🏆", "⚔️", "🚗", "💬", "🗨️", "📞", "📹", "👥", "🤫", "🤧"]],
+  ["PC et écran", ["🖥️", "💻", "⌨️", "🖱️", "🌐", "📁", "📷", "🎬", "📺", "🔒", "🔓", "⚙️", "🔌", "🔋", "💡", "🌙", "☀️"]],
+  ["Divers", ["⭐", "❤️", "⚡", "🔥", "✅", "❌", "⚠️", "⏰", "⏱️", "🏠", "☕", "🍿", "🚀", "🎯"]],
+];
+const DISPLAYS: Options<MacroDisplay> = [
+  ["", "Icône et libellé"],
+  ["icon", "Icône seule"],
+  ["label", "Libellé seul"],
+];
+const SIZES: Options<MacroSize> = [
+  ["", "Normale"],
+  ["small", "Petite"],
+  ["large", "Grande"],
+  ["fit", "Ajustée à la case"],
+];
 const APP_CHOICES_SHOWN = 60;   // au-delà, la recherche affine la liste des applications
 const LABEL_MAX = 24;
 const GROUP_MAX = 24;
@@ -23,6 +43,7 @@ const MACRO_INDEX_MAX = 79;     // MacroButtons compte 80 boutons, numérotés �
 const BANKS: Bank[] = ["strips", "buses"];
 
 type Options<T extends string> = readonly (readonly [value: T, caption: string])[];
+
 
 const ACTIONS: Options<MacroKind> = [
   ["", "Actionner un bouton de MacroButtons"],
@@ -75,6 +96,9 @@ interface Fields {
   app: string;              // identifiant de l'application à ouvrir
   icon: string;
   color: string;
+  colorOn: string;
+  display: MacroDisplay;
+  size: MacroSize;
   group: string;
   wide: boolean;
   confirm: boolean;
@@ -135,6 +159,9 @@ function initialFields(macro: Macro | null, { scenes, routes }: Surroundings): F
     app: macro?.app ?? "",
     icon: macro?.icon ?? "",
     color: macro?.color ?? "",
+    colorOn: macro?.colorOn ?? "",
+    display: macro?.display ?? "",
+    size: macro?.size ?? "",
     group: macro?.group ?? "",
     wide: Boolean(macro?.wide),
     confirm: Boolean(macro?.confirm),
@@ -161,6 +188,9 @@ function toDraft(id: number, fields: Fields): MacroDraft {
     label: fields.label.trim(),
     mode,
     color: fields.color,
+    colorOn: fields.colorOn,
+    display: fields.display,
+    size: fields.size,
     icon: fields.icon.trim(),
     wide: fields.wide,
     group: fields.group.trim(),
@@ -501,10 +531,15 @@ function GainFields({ fields, set }: FieldsProps) {
 
 function IconChoices({ value, onPick }: { value: string; onPick: (icon: string) => void }) {
   return (
-    <div id="macro-icons" className="icon-choices" role="group" aria-label="Icônes proposées">
-      {MACRO_ICONS.map(icon => (
-        // Toucher l'icône déjà choisie la retire.
-        <button key={icon} type="button" aria-pressed={icon === value} onClick={() => onPick(icon === value ? "" : icon)}>{icon}</button>
+    <div id="macro-icons" className="icon-sets">
+      {ICON_SETS.map(([caption, icons]) => (
+        <div key={caption} className="icon-choices" role="group" aria-label={`Icônes : ${caption}`}>
+          <span className="icon-set-caption">{caption}</span>
+          {icons.map(icon => (
+            // Toucher l'icône déjà choisie la retire.
+            <button key={icon} type="button" aria-pressed={icon === value} onClick={() => onPick(icon === value ? "" : icon)}>{icon}</button>
+          ))}
+        </div>
       ))}
     </div>
   );
@@ -520,6 +555,18 @@ function LookFields({ fields, set, groups, holds }: FieldsProps & { groups: stri
       <div className="field">
         <span>Couleur</span>
         <Swatches id="macro-swatches" label="Couleur du bouton" value={fields.color} onPick={color => set("color", color)} />
+      </div>
+      <div className="field">
+        <span>Couleur quand il est allumé (facultative)</span>
+        <Swatches id="macro-swatches-on" label="Couleur du bouton allumé" value={fields.colorOn} onPick={color => set("colorOn", color)} />
+      </div>
+      <div className="field-pair">
+        <Field label="Affichage">
+          <Select id="macro-display" value={fields.display} options={DISPLAYS} onChange={display => set("display", display)} />
+        </Field>
+        <Field label="Taille de l'icône et du texte">
+          <Select id="macro-size" value={fields.size} options={SIZES} onChange={size => set("size", size)} />
+        </Field>
       </div>
       <Field label="Groupe (facultatif)">
         <input
@@ -598,6 +645,23 @@ export function MacroEditor({ macro, hidden, onClose }: Props) {
     event.preventDefault();
     saveDraft(draft, onClose);
   };
+  // Dupliquer enregistre les réglages affichés comme un nouveau bouton ; l'original ne change pas.
+  const duplicate = () => {
+    if (!draft.label) return;
+    const copy = { ...draft, id: 0, label: `${draft.label} (copie)`.slice(0, LABEL_MAX) };
+    post("/api/macros/save", copy).then(() => {
+      onClose();
+      showToast(`Bouton « ${copy.label} » ajouté`);
+    }).catch(report);
+  };
+  const [removeArmed, pressRemove] = useSecondTap();
+  const remove = () => {
+    if (!macro || !pressRemove()) return;
+    post("/api/macros/delete", { id: macro.id }).then(() => {
+      onClose();
+      showToast(`Bouton « ${macro.label} » retiré`);
+    }).catch(report);
+  };
 
   return (
     <form ref={form} id="macro-form" className="macro-editor" hidden={hidden} onSubmit={save}>
@@ -621,6 +685,8 @@ export function MacroEditor({ macro, hidden, onClose }: Props) {
       <GainFields fields={fields} set={set} />
       <LookFields fields={fields} set={set} groups={around.groups} holds={draft.mode === "hold"} />
       <div className="editor-actions">
+        {macro && <button type="button" id="macro-delete" data-armed={removeArmed} onClick={remove}>{removeArmed ? "Supprimer ?" : "Supprimer"}</button>}
+        {macro && <button type="button" id="macro-duplicate" onClick={duplicate}>Dupliquer</button>}
         <button type="button" id="macro-cancel" onClick={onClose}>Annuler</button>
         <button type="submit" id="macro-submit">{macro ? "Enregistrer" : "Ajouter"}</button>
       </div>
