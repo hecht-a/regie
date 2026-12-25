@@ -5,7 +5,7 @@ import { displayName } from "../lib/format";
 import { toggle } from "../mixer";
 import { useStore, type ShownTab } from "../store";
 import { BANK_CAPTIONS } from "../types";
-import { notify, openSettings, report, selectTab, setLocked, setScreen, showToast } from "../ui";
+import { notify, openApps, openSettings, report, selectTab, setLocked, setScreen, showToast } from "../ui";
 
 const UNLOCK_HOLD_MS = 800;   // durée d'appui sur le cadenas pour déverrouiller
 
@@ -213,6 +213,12 @@ function Actions() {
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M7 7c6 0 4 10 10 10" />
           <circle cx="5" cy="7" r="2.5" /><circle cx="19" cy="17" r="2.5" />
+        </svg>
+      </button>
+      <button type="button" id="apps-open" className="icon-button" aria-label="Volume des applications du PC" disabled={blocked} onClick={openApps}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" />
+          <path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10" />
         </svg>
       </button>
       <LockButton />

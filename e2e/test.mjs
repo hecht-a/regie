@@ -1167,27 +1167,34 @@ check("« Annuler » ne change rien", await deviceName() === "Casque (USB Audio)
 await tap("#sheet-close");
 
 await tap(sheetHead("strips", 5));
-const appRow = '#sheet-apps .sheet-app[data-app="Spotify"]';
-check("une entrée virtuelle règle ses applications, sans périphérique", await count("#sheet-apps") === 1 && await count("#sheet-device-name") === 0);
-await page.type("#sheet-app-name", "a;b");
-await tap("#sheet-app-add");
-await sleep(500);
-check("un nom qui pourrait sortir du script est refusé", /nom d'application invalide/.test(await lastToast()) && await count("#sheet-apps .sheet-app") === 0, await lastToast());
-await page.fill("#sheet-app-name", "Spotify");
-await tap("#sheet-app-add");
-await sleep(700);
-check("l'application déclarée apparaît à plein volume", (await texts(`${appRow} output`))[0] === "100 %" && await evaluate(`document.getElementById("sheet-app-name").value`) === "", await texts(`${appRow} output`));
-await page.fill(`${appRow} input`, "40");
-await sleep(2200);   // au-delà du délai où le curseur garde la valeur du doigt : c'est celle du PC
-check("son volume se règle, et le PC le retient", (await texts(`${appRow} output`))[0] === "40 %", await texts(`${appRow} output`));
-await tap(`${appRow} .mute`);
-await sleep(700);
-check("elle se coupe sans toucher à l'entrée", await pressed(`${appRow} .mute`) === "true" && await pressed("#sheet-mute") === "false", await pressed(`${appRow} .mute`));
-check("le panneau ne glisse pas de côté avec une application", (await slidesSideways()).length === 0, await slidesSideways());
-await tap(`${appRow} .sheet-app-remove`);
-await sleep(700);
-check("la retirer lui rend son plein volume", await count(appRow) === 0 && /plein volume/.test(await lastToast()), await lastToast());
+check("une entrée virtuelle n'a ni périphérique ni liste d'applications à saisir", await count("#sheet-device-name") === 0 && await count("#sheet-apps") === 0);
 await tap("#sheet-close");
+
+section("Volume des applications du PC");
+const appLine = id => `#apps-list .apps-line[data-app="${id}"]`;
+const appsOnPC = () => evaluate(`fetch("/api/appvolumes").then(response => response.json()).then(body => body.apps)`);
+await tap("#apps-open");
+await sleep(900);
+check("le bouton de la barre ouvre la liste des applications du PC", await evaluate(`document.getElementById("apps").open`));
+check("les applications sont détectées toutes seules, sans rien saisir", (await texts("#apps-list .apps-name strong")).join("|") === "Discord|Jeu de course|Navigateur|Spotify"
+  && await count("#apps input[type='text']") === 0, await texts("#apps-list .apps-name strong"));
+check("chacune montre son vrai volume", (await texts("#apps-list output")).join("|") === "100 %|80 %|100 %|60 %", await texts("#apps-list output"));
+check("une application qui ne joue rien est dite en pause", (await texts(`${appLine("navigateur.exe")} small`))[0] === "en pause" && await count(`${appLine("spotify.exe")} small`) === 0);
+check("chaque application a son icône", await evaluate(`[...document.querySelectorAll("#apps-list img")].filter(image => image.complete && image.naturalWidth === 96).length`) === 4);
+await page.fill(`${appLine("spotify.exe")} input`, "40");
+await sleep(600);
+check("le curseur suit le doigt tout de suite", (await texts(`${appLine("spotify.exe")} output`))[0] === "40 %", await texts(`${appLine("spotify.exe")} output`));
+await sleep(2600);   // une relecture de la liste est passée : la valeur affichée est celle du PC
+const spotify = (await appsOnPC()).find(app => app.id === "spotify.exe");
+check("le volume est réglé sur le PC, et la liste relue le confirme", spotify.volume === 0.4 && (await texts(`${appLine("spotify.exe")} output`))[0] === "40 %", spotify);
+await tap(`${appLine("jeu.exe")} .mute`);
+await sleep(700);
+const game = (await appsOnPC()).find(app => app.id === "jeu.exe");
+check("une application se coupe sans toucher aux autres", game.mute === true && game.volume === 0.8 && await pressed(`${appLine("jeu.exe")} .mute`) === "true"
+  && await pressed(`${appLine("discord.exe")} .mute`) === "false", game);
+check("la fenêtre des applications ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
+await tap("#apps-close");
+check("« Fermer » referme la fenêtre", !(await evaluate(`document.getElementById("apps").open`)));
 
 section("Égaliseur bande par bande");
 const eqCells = (target, index) => evaluate(`fetch("/api/eq?target=${target}&index=${index}").then(response => response.json()).then(body => body.cells)`);

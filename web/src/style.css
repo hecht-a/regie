@@ -557,7 +557,7 @@ main {
 
 .sheet-toggles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 
-/* Périphérique d'une voie matérielle, applications d'une entrée virtuelle. */
+/* Périphérique d'une voie matérielle. */
 .sheet-hint { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
 .sheet-device { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .sheet-device[data-open="true"] { grid-template-columns: minmax(0, 1fr) auto auto; }
@@ -565,7 +565,7 @@ main {
 .sheet-device-current { display: grid; min-width: 0; }
 .sheet-device-current small { color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; }
 .sheet-device-current strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
-.sheet-device select, .sheet-app-form input {
+.sheet-device select {
   min-width: 0;
   min-height: 40px;
   padding: 0 12px;
@@ -576,18 +576,24 @@ main {
   font: inherit;
   font-size: 16px;   /* en dessous, iOS zoome sur le champ */
 }
-.sheet-app-form input { user-select: text; -webkit-user-select: text; }
-#sheet-apps { display: grid; gap: 8px; }
-#sheet-apps h3 { margin: 0; }
-.sheet-app { display: grid; grid-template-columns: minmax(70px, 26%) minmax(0, 1fr) 48px auto auto; align-items: center; gap: 8px; }
-.sheet-app strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.sheet-app input { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); }
-.sheet-app[data-muted="true"] input, .sheet-app[data-muted="true"] output { opacity: 0.45; }
-.sheet-app output { font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 650; text-align: right; }
-.sheet .sheet-app .toggle { min-height: 36px; padding: 0 10px; font-size: 12px; }
-.sheet-app-remove { min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 600; }
-.sheet-app-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .sheet .toggle { min-height: 52px; font-size: 14px; }
+
+
+/* Volume des applications du PC : une ligne par application ; sur un écran étroit, le
+   curseur passe sous le nom. */
+.apps-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.apps-line { display: grid; grid-template-columns: 30px minmax(0, 1fr) 46px auto; grid-template-areas: "icon name name mute" "slider slider value value"; align-items: center; gap: 6px 10px; }
+.apps-icon { grid-area: icon; width: 28px; height: 28px; border-radius: 6px; }
+.apps-name { grid-area: name; display: grid; min-width: 0; }
+.apps-name strong { overflow: hidden; font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
+.apps-name small { color: var(--muted); font-size: 11.5px; }
+.apps-line input { grid-area: slider; width: 100%; height: 32px; margin: 0; accent-color: var(--accent); }
+.apps-line output { grid-area: value; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 650; text-align: right; }
+.sheet .apps-line .toggle { grid-area: mute; min-height: 38px; padding: 0 12px; font-size: 12px; }
+.apps-line[data-muted="true"] input, .apps-line[data-muted="true"] output { opacity: 0.45; }
+@media (min-width: 720px) {
+  .apps-line { grid-template-columns: 30px minmax(90px, 30%) minmax(0, 1fr) 46px auto; grid-template-areas: "icon name slider value mute"; }
+}
 
 .sheet h3 {
   margin: 0 0 8px;

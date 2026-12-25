@@ -26,6 +26,7 @@ export interface AppState {
   sheet: { bank: Bank; index: number } | null;   // voie dont le panneau est ouvert
   linkSheet: LinkSelection | null;               // lien ou voie dont le panneau est ouvert (vue des liens)
   settings: { open: boolean; tab: SettingsTab };
+  apps: boolean;                      // fenêtre du volume des applications du PC
 }
 
 let state: AppState = {
@@ -45,6 +46,7 @@ let state: AppState = {
   sheet: null,
   linkSheet: null,
   settings: { open: false, tab: "channels" },
+  apps: false,
 };
 
 const listeners = new Set<() => void>();

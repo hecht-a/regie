@@ -15,7 +15,7 @@ export function HelpPanel() {
       <dt>Changer de casque ou de carte son</dt>
       <dd>Dans le panneau d'une entrée ou d'une sortie matérielle, « Changer » liste les périphériques du PC. Choisis-en un, puis « Brancher ».</dd>
       <dt>Baisser une seule application</dt>
-      <dd>Dans le panneau d'une entrée virtuelle (Voicemeeter Potato), tape le nom de l'application tel que Voicemeeter l'affiche, puis règle son curseur ou coupe-la.</dd>
+      <dd>Le bouton au haut-parleur, en haut, liste les applications qui jouent du son sur le PC. Chacune a son curseur et son Mute ; rien à saisir, une application apparaît dès qu'elle joue.</dd>
       <dt>Taper un niveau exact</dt>
       <dd>Dans le panneau d'une voie, touche le niveau affiché et tape la valeur. Le bouton ± pose le signe moins.</dd>
       <dt>Routage</dt>

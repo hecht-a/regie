@@ -14,7 +14,6 @@ export interface Channel {
   color: string;
   icon?: string;        // émoji choisi dans la télécommande, affiché devant le nom
   device?: string;      // périphérique d'une voie matérielle ; absent : aucun
-  appControl?: boolean; // l'entrée sait régler le volume d'une application (virtuelle, Potato)
   routes?: boolean[];   // envois vers les sorties, pour une entrée
   routeGains?: number[];   // niveau de chaque lien d'une entrée, en dB (Potato seulement)
   sends?: number[];     // niveaux d'envoi vers les effets, pour une entrée matérielle
@@ -90,13 +89,13 @@ export interface Device {
   name: string;
 }
 
-// Dernier réglage envoyé pour une application d'une entrée virtuelle : Voicemeeter ne
-// dit pas son volume réel.
-export interface AppVolume {
-  strip: number;
+// Une application du mélangeur de volume de Windows, détectée par le PC.
+export interface AppSound {
+  id: string;            // identifiant donné par le PC
   name: string;
-  gain: number;          // de 0 à 1
+  volume: number;        // de 0 à 1
   mute: boolean;
+  active: boolean;       // elle joue du son en ce moment
 }
 
 // Charge du PC, en pourcentages.
@@ -125,7 +124,6 @@ export interface MixerState {
   controls: ControlInfo[];
   scenes: string[];
   presets: PresetInfo[];
-  appVolumes: AppVolume[];
   macros: Macro[];
   strips: Channel[];
   buses: Channel[];

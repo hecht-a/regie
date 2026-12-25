@@ -46,6 +46,9 @@ export function openSettings(tab?: SettingsTab) {
   setState(current => ({ settings: { open: true, tab: tab ?? current.settings.tab } }));
 }
 
+export const openApps = () => setState({ apps: true });
+export const closeApps = () => setState({ apps: false });
+
 export const closeSettings = () => setState(current => ({ settings: { ...current.settings, open: false } }));
 
 export function startReordering() {

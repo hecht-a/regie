@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { getJSON, post } from "../api";
-import { createLatestSender } from "../lib/latest";
 import { classes, displayName, formatGain, formatNumber, GAIN_MAX, GAIN_MIN, originalName, roundGain } from "../lib/format";
-import { nudgeGain, patchServer, toggle, toggleRoute } from "../mixer";
+import { nudgeGain, toggle, toggleRoute } from "../mixer";
 import { useStore } from "../store";
-import { TARGETS, type AppVolume, type Bank, type Channel, type Device } from "../types";
+import { TARGETS, type Bank, type Channel, type Device } from "../types";
 import { closeSheet, notify, report, showToast } from "../ui";
 import { Dialog } from "./Dialog";
 import { Swatches } from "./Swatches";
@@ -13,9 +12,6 @@ const GAIN_STEP = 0.5;
 const COLOR_SEND_DELAY_MS = 200;   // le sélecteur de couleur émet en continu pendant qu'on y glisse
 const NAME_MAX = 24;
 const ICON_MAX = 8;
-const APP_NAME_MAX = 32;
-const APP_GAIN_STEP = 5;           // pas du curseur d'une application, en pour cent
-const APP_ECHO_MS = 1500;          // au-delà, le curseur d'une application reprend la valeur du PC
 const DRIVER_NAMES: Record<string, string> = { wdm: "WDM", mme: "MME", ks: "KS", asio: "ASIO" };
 
 interface ChannelProps {
@@ -145,75 +141,6 @@ function DeviceField({ bank, index, channel }: ChannelProps) {
   );
 }
 
-// ───────────── Volume par application ─────────────
-
-// Un curseur qui glisse n'inonde pas le PC : seul le dernier réglage d'une application attend.
-const sendLatestAppVolume = createLatestSender<AppVolume>(app => post("/api/appvolume", app), report);
-const sendAppVolume = (app: AppVolume) => sendLatestAppVolume(`${app.strip}:${app.name}`, app);
-
-function AppRow({ app }: { app: AppVolume }) {
-  // Le curseur suit le doigt sans attendre l'écho du PC, qui peut arriver en retard.
-  const [moved, setMoved] = useState<number | null>(null);
-  useEffect(() => {
-    if (moved === null) return;
-    const timer = setTimeout(() => setMoved(null), APP_ECHO_MS);
-    return () => clearTimeout(timer);
-  }, [moved]);
-  const gain = moved ?? app.gain;
-  const percent = Math.round(gain * 100);
-  const change = (next: AppVolume) => {
-    patchServer(server => ({ appVolumes: server.appVolumes.map(other => (other.strip === app.strip && other.name === app.name ? next : other)) }));
-    sendAppVolume(next);
-  };
-  const forget = () => {
-    post("/api/appvolume/delete", { strip: app.strip, name: app.name }).then(notify(`${app.name} : plein volume, application retirée`)).catch(report);
-  };
-  return (
-    <div className="sheet-app" data-app={app.name} data-muted={app.mute}>
-      <strong>{app.name}</strong>
-      <input
-        type="range"
-        min={0}
-        max={100}
-        step={APP_GAIN_STEP}
-        aria-label={`Volume de ${app.name}`}
-        value={percent}
-        onChange={event => {
-          const next = Number(event.target.value) / 100;
-          setMoved(next);
-          change({ ...app, gain: next });
-        }}
-      />
-      <output>{percent} %</output>
-      <button type="button" className="toggle mute" aria-pressed={app.mute} aria-label={`Couper ${app.name}`} onClick={() => change({ ...app, gain, mute: !app.mute })}>Mute</button>
-      <button type="button" className="sheet-app-remove" aria-label={`Retirer ${app.name}`} onClick={forget}>Retirer</button>
-    </div>
-  );
-}
-
-// Applications d'une entrée virtuelle dont on règle le volume à part (Voicemeeter Potato).
-function AppVolumes({ index }: { index: number }) {
-  const apps = useStore(state => state.server?.appVolumes);
-  const [name, setName] = useState("");
-  const add = (event: FormEvent) => {
-    event.preventDefault();
-    const wanted = name.trim();
-    if (!wanted) return;
-    post("/api/appvolume", { strip: index, name: wanted, gain: 1, mute: false }).then(() => setName("")).catch(report);
-  };
-  return (
-    <section id="sheet-apps" aria-labelledby="sheet-apps-title">
-      <h3 id="sheet-apps-title">Applications</h3>
-      {(apps ?? []).filter(app => app.strip === index).map(app => <AppRow key={app.name} app={app} />)}
-      <form className="sheet-app-form" onSubmit={add}>
-        <input id="sheet-app-name" type="text" maxLength={APP_NAME_MAX} autoComplete="off" enterKeyHint="done" placeholder="Nom de l'application (Spotify…)" aria-label="Nom de l'application" value={name} onChange={event => setName(event.target.value)} />
-        <button type="submit" id="sheet-app-add" className="sheet-action">Ajouter</button>
-      </form>
-      <p className="sheet-hint">Pour baisser une application sans toucher aux autres de cette entrée. Le nom est celui que Voicemeeter affiche pour elle sur le PC. Voicemeeter ne dit pas son volume : Régie montre le dernier qu'il a envoyé.</p>
-    </section>
-  );
-}
-
 // Nom et émoji d'une voie. Le nom est celui de Voicemeeter : il change aussi sur le PC.
 function NameForm({ bank, index, channel }: ChannelProps) {
   const [label, setLabel] = useState(channel.label);
@@ -285,7 +212,6 @@ export function ChannelSheet() {
           {(channel.group === "in" || channel.group === "out") && (
             <DeviceField key={`device:${sheet.bank}:${sheet.index}`} bank={sheet.bank} index={sheet.index} channel={channel} />
           )}
-          {isStrip && channel.appControl && <AppVolumes key={`apps:${sheet.index}`} index={sheet.index} />}
           {isStrip && (
             <section id="sheet-routing" aria-labelledby="sheet-routing-title">
               <h3 id="sheet-routing-title">Envoyer vers</h3>

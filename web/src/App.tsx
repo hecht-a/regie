@@ -1,4 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from "react";
+import { AppsSheet } from "./components/AppsSheet";
 import { Bank } from "./components/Bank";
 import { ChannelSheet } from "./components/ChannelSheet";
 import { LinkSheet } from "./components/LinkSheet";
@@ -52,7 +53,7 @@ export function App() {
   const screen = useStore(state => state.screen);
   const reordering = useStore(state => state.reordering);
   const blocked = useStore(state => state.stale || state.locked);
-  const windowOpen = useStore(state => state.sheet !== null || state.linkSheet !== null || state.settings.open);
+  const windowOpen = useStore(state => state.sheet !== null || state.linkSheet !== null || state.settings.open || state.apps);
   const macroCount = useStore(state => state.server?.macros.length);
   const main = useRef<HTMLElement>(null);
   useBodyFlags(screen, reordering);
@@ -86,6 +87,7 @@ export function App() {
       </main>
       <ChannelSheet />
       <LinkSheet />
+      <AppsSheet />
       <Settings />
     </>
   );
