@@ -7,6 +7,7 @@ import { useElementSize, type Size } from "../hooks/useElementSize";
 import { colorProps, stripColor } from "../lib/color";
 import { clamp, displayName, formatGain, formatLevel, originalName } from "../lib/format";
 import { effectShort, insertActive, insertBrick, insertsOf, sharedEffects } from "../lib/inserts";
+import { meterRef } from "../meters";
 import { hasRoute, toggleRoute, visibleOrder } from "../mixer";
 import { getState, useStore } from "../store";
 import { BANK_CAPTIONS, TARGETS, type Bank, type Channel, type Effect, type LinkSelection } from "../types";
@@ -188,6 +189,7 @@ function Pad({ id, data }: NodeProps<BoardNode>) {
   const selection = useStore(state => state.linkSheet);
   const compact = useContext(CompactContext);
   const { source, target } = useDragRole(id, data);
+  const meter = useMemo(() => meterRef(bank, index), [bank, index]);
   const isStrip = bank === "strips";
   // Simple appui : ouvre le panneau de la voie, avec ses effets.
   const tap = useTap(() => openLinkSheet(isStrip ? { strip: index, bus: null } : { strip: null, bus: index }));
@@ -219,6 +221,11 @@ function Pad({ id, data }: NodeProps<BoardNode>) {
             {bricks.map(brick => <span key={brick.id} className="patch-brick" data-kind={brick.kind} data-brick={brick.id} data-muted={brick.muted}>{brick.text}</span>)}
           </span>
         )}
+        {/* Le niveau de la voie, sur le bord de la carte où s'accrochent ses liens. */}
+        <span ref={meter} className="patch-meter" aria-hidden="true">
+          <span className="patch-meter-level" />
+          <span className="patch-meter-peak" />
+        </span>
       </button>
       {/* La carte entière sert de poignée : un lien se tire de n'importe où dessus. */}
       <Handle type="source" position={isStrip ? Position.Right : Position.Left} className="patch-handle" />

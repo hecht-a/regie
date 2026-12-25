@@ -1283,6 +1283,36 @@ await tap("#link-close");
 await tap("#patch-toggle");
 await sleep(400);
 
+section("Vumètres de la page des liens");
+const padMeter = (bank, index) => evaluate(`(() => {
+  const pad = document.querySelector('#patch-board .patch-pad[data-bank="${bank}"][data-index="${index}"]');
+  const meter = pad.querySelector(".patch-meter");
+  const [card, bar, title] = [pad, meter, pad.querySelector(".patch-pad-title")].map(element => element.getBoundingClientRect());
+  return {
+    toRight: Math.round(card.right - bar.right), toLeft: Math.round(bar.left - card.left), tall: bar.height > bar.width * 3,
+    level: Number(meter.style.getPropertyValue("--level")), signal: meter.dataset.signal,
+    titleToRight: Math.round(card.right - title.right), titleToLeft: Math.round(title.left - card.left),
+    fill: getComputedStyle(meter.querySelector(".patch-meter-level")).backgroundImage,
+  };
+})()`);
+await tap("#patch-toggle");
+await sleep(900);
+const inputMeter = await padMeter("strips", 0);
+check("une entrée porte son vumètre sur son bord droit, là où partent ses liens", inputMeter.tall && inputMeter.toRight <= 10 && inputMeter.toLeft > 100, inputMeter);
+check("il suit le niveau de la voie, en couleur", inputMeter.level > 0 && inputMeter.signal === "true" && inputMeter.fill.includes("gradient"), inputMeter);
+const outputMeter = await padMeter("buses", 0);
+check("une sortie le porte sur son bord gauche, et son nom se cale à droite", outputMeter.tall && outputMeter.toLeft <= 10 && outputMeter.toRight > 100 && outputMeter.titleToRight < outputMeter.titleToLeft, outputMeter);
+check("le nom d'une entrée reste calé à gauche", inputMeter.titleToLeft < inputMeter.titleToRight, inputMeter);
+await api("/api/set", { target: "strip", index: 3, param: "mute", value: 1 });
+await sleep(700);
+const mutedMeter = await padMeter("strips", 3);
+check("une voie coupée garde son niveau, sans couleur", mutedMeter.fill === "none" && mutedMeter.level > 0, mutedMeter);
+await api("/api/set", { target: "strip", index: 3, param: "mute", value: 0 });
+await tap("#patch-toggle");
+await sleep(700);
+const consoleLevel = await evaluate(`Number(document.querySelector('#strips .channel[data-index="0"] .fader').style.getPropertyValue("--level"))`);
+check("le fader de la console garde son propre vumètre", consoleLevel > 0, consoleLevel);
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

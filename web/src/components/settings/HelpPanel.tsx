@@ -19,7 +19,7 @@ export function HelpPanel() {
       <dt>Taper un niveau exact</dt>
       <dd>Dans le panneau d'une voie, touche le niveau affiché et tape la valeur. Le bouton ± pose le signe moins.</dd>
       <dt>Routage</dt>
-      <dd>Le bouton aux deux points reliés ouvre la vue des liens. Tire d'une entrée vers une sortie pour créer un lien ; refais le même glissé pour le retirer. Touche un lien pour ouvrir son panneau : son niveau, les effets de son entrée et de sa sortie, et « Retirer le lien ».</dd>
+      <dd>Le bouton aux deux points reliés ouvre la vue des liens. Chaque carte porte le niveau de sa voie, en barre verte, jaune puis rouge, sur le bord où s'accrochent ses liens. Tire d'une entrée vers une sortie pour créer un lien ; refais le même glissé pour le retirer. Touche un lien pour ouvrir son panneau : son niveau, les effets de son entrée et de sa sortie, et « Retirer le lien ».</dd>
       <dt>Effets</dt>
       <dd>Dans la vue des liens, les briques montrent les effets en place. Touche un lien, une entrée ou une sortie pour en ajouter, les régler ou les retirer. Un effet d'entrée vaut pour tous ses liens, un effet de sortie pour tout ce qui y arrive : Voicemeeter n'a pas d'effet propre à un seul lien, seul son niveau lui appartient. La réverbération, le délai et les FX sont partagés : une entrée matérielle y envoie, une sortie les reprend. La liste dépend de l'édition de Voicemeeter.</dd>
       <dt>Effets préfaits</dt>

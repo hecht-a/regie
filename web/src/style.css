@@ -1397,7 +1397,7 @@ main {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fader-meter-level, .fader-meter-peak { transition: none; }
+  .fader-meter-level, .fader-meter-peak, .patch-meter-level, .patch-meter-peak { transition: none; }
   .sheet[open], .sheet[open]::backdrop, .toast, [data-settings-panel] { animation: none; }
 }
 
@@ -1564,7 +1564,8 @@ body[data-view="patch"] .tabs { display: none; }
   gap: 4px;
   width: 100%;
   height: 100%;
-  padding: 6px 10px 6px 12px;
+  position: relative;
+  padding: 6px 20px 6px 12px;   /* à droite, la place du vumètre */
   overflow: hidden;
   border: 0;
   border-left: 5px solid var(--channel, var(--tick-strong));
@@ -1574,7 +1575,46 @@ body[data-view="patch"] .tabs { display: none; }
   touch-action: none;
   cursor: crosshair;
 }
-.patch-pad[data-bank="buses"] { padding: 6px 12px 6px 10px; border-right: 5px solid var(--channel, var(--tick-strong)); border-left: 0; }
+/* Une sortie est le miroir d'une entrée : liseré à droite, vumètre à gauche, nom et
+   briques calés à droite. */
+.patch-pad[data-bank="buses"] { align-items: flex-end; padding: 6px 12px 6px 20px; border-right: 5px solid var(--channel, var(--tick-strong)); border-left: 0; text-align: right; }
+.patch-pad[data-bank="buses"] .patch-pad-head, .patch-pad[data-bank="buses"] .patch-bricks { justify-content: flex-end; max-width: 100%; }
+
+/* Vumètre d'une carte : une barre verticale sur son bord intérieur, là où partent ou
+   arrivent ses liens. --level et --peak sont posés par l'application (voir meters.ts). */
+.patch-meter {
+  --level: 0;
+  --peak: 0;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  bottom: 6px;
+  width: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--groove);
+  pointer-events: none;
+}
+.patch-pad[data-bank="buses"] .patch-meter { right: auto; left: 6px; }
+.patch-meter-level {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, var(--meter-low) 0 66.667%, var(--meter-mid) 66.667% 83.333%, var(--meter-high) 83.333%);
+  clip-path: inset(calc((1 - var(--level)) * 100%) 0 0 0);
+  transition: clip-path 70ms linear;
+}
+.patch-meter-peak {
+  position: absolute;
+  inset: 0;
+  border-top: 2px solid var(--text);
+  transform: translateY(calc((1 - var(--peak)) * 100%));
+  transition: transform 70ms linear;
+}
+.patch-meter[data-signal="false"] .patch-meter-peak { opacity: 0; }
+.patch-meter[data-clip="true"] .patch-meter-peak { border-color: var(--meter-high); }
+/* Voie coupée : le niveau reste visible, sans couleur, pour savoir qu'un signal arrive. */
+.patch-pad[data-muted="true"] .patch-meter-level { background: var(--tick-strong); }
+.patch-pad[data-muted="true"] .patch-meter-peak { border-color: var(--tick-strong); }
 .patch-pad-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .patch-pad-title { overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .patch-pad[data-bank="buses"] .patch-pad-title { color: var(--bus-a); }
@@ -1625,7 +1665,10 @@ body[data-view="patch"] .tabs { display: none; }
 .patch-dot { fill: var(--fx); stroke: var(--bg); stroke-width: 1.5; }
 .patch-dot[data-kind="gain"] { fill: var(--text); }
 .patch-dot[data-muted="true"] { fill: var(--tick-strong); }
-.patch-frame[data-compact="true"] .patch-pad { padding-right: 6px; padding-left: 8px; }
+.patch-frame[data-compact="true"] .patch-pad { padding-right: 14px; padding-left: 8px; }
+.patch-frame[data-compact="true"] .patch-pad[data-bank="buses"] { padding-right: 8px; padding-left: 14px; }
+.patch-frame[data-compact="true"] .patch-meter { top: 5px; right: 4px; bottom: 5px; width: 5px; }
+.patch-frame[data-compact="true"] .patch-pad[data-bank="buses"] .patch-meter { right: auto; left: 4px; }
 .patch-frame[data-compact="true"] .patch-pad small { display: none; }
 .patch-frame[data-compact="true"] .patch-brick { padding: 0 5px; font-size: 11px; }
 @media (max-width: 719px) {
