@@ -443,8 +443,19 @@ const keyboard = height => evaluate(`(() => {
   return { open: document.body.dataset.keyboard, bottom: Math.round(sheet.bottom), top: Math.round(sheet.top), scrollY: window.scrollY };
 })()`);
 await tap("#settings [data-settings-tab='scenes']");
+await tap("#scene-name");   // un champ en cours de saisie : c'est lui qui tient le clavier ouvert
 const raised = await keyboard(430);
 check("clavier ouvert, la fenêtre tient dans la zone restée visible", raised.open === "true" && raised.top >= 0 && raised.bottom <= 430, raised);
+// Safari oublie parfois de dire que le clavier s'est refermé : la zone visible qu'il annonce
+// reste celle du clavier ouvert. Dès que plus aucun champ n'est en cours de saisie, la
+// fenêtre doit reprendre sa taille quand même.
+await evaluate(`document.activeElement.blur()`);
+await sleep(700);
+const forgotten = await evaluate(`(() => {
+  const sheet = document.getElementById("settings").getBoundingClientRect();
+  return { open: document.body.dataset.keyboard, bottom: Math.round(sheet.bottom), announced: visualViewport.height };
+})()`);
+check("clavier refermé sans que le navigateur le dise : la fenêtre reprend sa taille", forgotten.open === "false" && forgotten.bottom > 430 && forgotten.announced === 430, forgotten);
 const lowered = await keyboard(0);
 check("clavier fermé, elle reprend sa place", lowered.open === "false" && lowered.bottom > 430, lowered);
 check("la page elle-même ne peut pas défiler", await evaluate(`(window.scrollTo(0, 300), document.scrollingElement.scrollTop = 300, window.scrollY)`) === 0);
@@ -871,6 +882,7 @@ const swatchRing = await evaluate(`(() => {
   return Math.round(swatch.left - 5 - body.left);
 })()`);
 check("le contour de la pastille choisie n'est pas rogné", swatchRing >= 0, swatchRing);
+await tap("#macro-label");   // le clavier ne tient ouvert que pour un champ en cours de saisie
 await keyboard(430);
 const keyboardFit = await settingsFit("#macro-submit");
 check("clavier ouvert, l'éditeur défile encore jusqu'au bout", keyboardFit.sheet <= 430 && keyboardFit.last <= keyboardFit.body && keyboardFit.body <= keyboardFit.sheet, keyboardFit);
@@ -912,6 +924,12 @@ await tap("#macro-submit");
 await sleep(300);
 check("un bouton d'application exige une application", (await texts("#toast"))[0] === "Choisis une application" && await visible("#macro-form"), await texts("#toast"));
 await page.type("#macro-app-search", "echec");
+// La touche « Rechercher » du clavier : elle referme le clavier, sans enregistrer le bouton.
+await evaluate(`document.getElementById("toast").hidden = true`);
+for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : undefined });
+await sleep(300);
+check("la touche « Rechercher » quitte le champ sans enregistrer le bouton", !(await visible("#toast")) && await evaluate(`document.activeElement?.id`) !== "macro-app-search" && await visible("#macro-form"),
+  [await texts("#toast"), await evaluate(`document.activeElement?.id`)]);
 check("la liste des applications ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
 check("la recherche ignore accents et majuscules", (await texts("#macro-apps .app-choice")).join("|") === "Échecs", await texts("#macro-apps .app-choice"));
 await tap("#macro-apps .app-choice");

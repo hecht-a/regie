@@ -295,6 +295,13 @@ function AppFields({ action, chosen, onChoose }: AppFieldsProps) {
           enterKeyHint="search"
           value={search}
           onChange={event => setSearch(event.target.value)}
+          // La touche « Rechercher » du clavier referme le clavier : elle ne doit pas
+          // enregistrer le bouton, qui n'a pas encore d'application.
+          onKeyDown={event => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            event.currentTarget.blur();
+          }}
         />
       </Field>
       <div id="macro-apps" className="app-choices" role="listbox" aria-label="Applications du menu Démarrer">
@@ -306,7 +313,7 @@ function AppFields({ action, chosen, onChoose }: AppFieldsProps) {
         ))}
       </div>
       <p id="macro-apps-status" className="settings-hint" role="status">{status}</p>
-      <p className="settings-hint">La liste est celle du menu Démarrer du PC. Pour une application absente, crée-lui un raccourci dans le menu Démarrer. Son icône s'affiche sur le bouton, sauf si tu choisis un émoji plus bas.</p>
+      <p className="settings-hint">La liste est celle du menu Démarrer du PC, applications du Microsoft Store comprises. Pour une application absente, crée-lui un raccourci dans le menu Démarrer. Son icône s'affiche sur le bouton, sauf si tu choisis un émoji plus bas.</p>
     </ActionFields>
   );
 }
