@@ -26,6 +26,8 @@ export function HelpPanel() {
       <dd>Dans la vue des liens, touche une entrée ou une sortie : la rangée « Effets préfaits » applique d'un coup un jeu de réglages (« Voix chaude », « Anti-bruit »…). « Enregistrer ces réglages » garde ceux de la voie sous un nom, pour les redonner à elle ou à une autre.</dd>
       <dt>Couleur de voix, modulation, position</dt>
       <dd>Dans le panneau d'une entrée, ces trois effets ouvrent un pavé : glisse le point dans les deux sens. « Retirer » le remet au repos.</dd>
+      <dt>Égaliseur bande par bande</dt>
+      <dd>Dans le panneau d'une entrée matérielle ou d'une sortie, ajoute l'égaliseur puis « Régler les six bandes ». Glisse le point d'une bande sur la courbe : de gauche à droite sa fréquence, de bas en haut son gain. Le filtre et la largeur se choisissent dessous.</dd>
       <dt>Scènes</dt>
       <dd>Un premier appui arme la scène, un second dans les trois secondes la rappelle.</dd>
       <dt>Verrouiller l'écran</dt>

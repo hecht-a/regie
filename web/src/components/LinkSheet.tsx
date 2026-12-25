@@ -9,6 +9,7 @@ import { useStore } from "../store";
 import { EFFECT_LEVEL_MAX, TARGETS, effectName, type Bank, type Channel, type LinkSelection, type MixerState, type PresetInfo } from "../types";
 import { closeLinkSheet, notify, report, showToast } from "../ui";
 import { Dialog } from "./Dialog";
+import { EqEditor } from "./EqEditor";
 
 // Panneau de la vue des liens, ouvert en bas de l'écran pour laisser voir le lien choisi.
 // Pour un lien, trois colonnes dans l'ordre du signal : l'entrée, le lien, la sortie. Chacune
@@ -209,9 +210,9 @@ function Presets({ server, bank, index, channel }: PresetsProps) {
   );
 }
 
-interface InsertsProps { server: MixerState; bank: Bank; index: number; channel: Channel; opened: Opened }
+interface InsertsProps { server: MixerState; bank: Bank; index: number; channel: Channel; opened: Opened; onEditEq: () => void }
 
-function Inserts({ server, bank, index, channel, opened }: InsertsProps) {
+function Inserts({ server, bank, index, channel, opened, onEditEq }: InsertsProps) {
   const target = TARGETS[bank];
   const openKey = (insert: Insert) => `${bank}:${insert.key}`;
   const available = insertsOf(target, channel);
@@ -255,6 +256,7 @@ function Inserts({ server, bank, index, channel, opened }: InsertsProps) {
         return insert.controls.length === 1 ? (
           <div key={insert.key} className="link-effect" data-insert={insert.key} data-single="true">
             {rows}{removal}
+            {insert.key === "eq" && <button type="button" className="link-eq-open" data-eq-open={bank} onClick={onEditEq}>Régler les six bandes</button>}
             {insert.note && <p className="link-note">{insert.note}</p>}
           </div>
         ) : (
@@ -381,6 +383,7 @@ function Column({ scope, tag, title, children }: { scope: string; tag: string; t
 
 function Panel({ server, strips, buses, selection }: Props) {
   const opened = useOpened();
+  const [eqBank, setEqBank] = useState<Bank | null>(null);   // voie dont on règle l'égaliseur, à la place des colonnes
   const strip = selection.strip === null ? undefined : strips[selection.strip];
   const bus = selection.bus === null ? undefined : buses[selection.bus];
   const isLink = selection.strip !== null && selection.bus !== null;
@@ -394,6 +397,24 @@ function Panel({ server, strips, buses, selection }: Props) {
     closeLinkSheet();
     showToast(`${displayName(strip)} → ${server.routes[selection.bus]} : lien retiré`);
   };
+  const eqIndex = eqBank === "strips" ? selection.strip : eqBank === "buses" ? selection.bus : null;
+  if (eqBank && eqIndex !== null) {
+    const edited = eqBank === "strips" ? strip : bus;
+    return (
+      <>
+        <header className="sheet-head link-head">
+          <h2 id="link-title">Égaliseur · {eqBank === "strips" ? edited && displayName(edited) : busName}</h2>
+          <div className="link-actions">
+            <button type="button" id="eq-back" className="sheet-action" onClick={() => setEqBank(null)}>Retour</button>
+            <button type="button" id="link-close" className="sheet-close" aria-label="Fermer" onClick={closeLinkSheet}>Fermer</button>
+          </div>
+        </header>
+        <div className="link-columns" data-columns={1}>
+          <EqEditor bank={eqBank} index={eqIndex} onUnavailable={() => setEqBank(null)} />
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <header className="sheet-head link-head">
@@ -415,7 +436,7 @@ function Panel({ server, strips, buses, selection }: Props) {
               {linkedRoutes.length ? `Ses effets valent pour tous ses liens : ${linkedRoutes.join(", ")}.` : "Ses effets vaudront pour tous ses liens."}
             </p>
             <Presets server={server} bank="strips" index={selection.strip} channel={strip} />
-            <Inserts server={server} bank="strips" index={selection.strip} channel={strip} opened={opened} />
+            <Inserts server={server} bank="strips" index={selection.strip} channel={strip} opened={opened} onEditEq={() => setEqBank("strips")} />
           </Column>
         )}
         {isLink && strip && bus && selection.strip !== null && selection.bus !== null && (
@@ -456,7 +477,7 @@ function Panel({ server, strips, buses, selection }: Props) {
               {linkedStrips.length ? `Ses effets valent pour tout ce qui y arrive : ${names(linkedStrips)}.` : "Ses effets vaudront pour tout ce qui y arrivera."}
             </p>
             <Presets server={server} bank="buses" index={selection.bus} channel={bus} />
-            <Inserts server={server} bank="buses" index={selection.bus} channel={bus} opened={opened} />
+            <Inserts server={server} bank="buses" index={selection.bus} channel={bus} opened={opened} onEditEq={() => setEqBank("buses")} />
           </Column>
         )}
         {!isLink && bus && selection.bus !== null && server.effects.length > 0 && (

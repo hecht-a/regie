@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { getJSON, post } from "../api";
+import { createLatestSender } from "../lib/latest";
 import { classes, displayName, formatGain, formatNumber, GAIN_MAX, GAIN_MIN, originalName, roundGain } from "../lib/format";
 import { nudgeGain, patchServer, toggle, toggleRoute } from "../mixer";
 import { useStore } from "../store";
@@ -146,27 +147,9 @@ function DeviceField({ bank, index, channel }: ChannelProps) {
 
 // ───────────── Volume par application ─────────────
 
-// Les envois d'une même application partent l'un après l'autre, et seul le dernier
-// réglage attend : un curseur qui glisse n'inonde pas le PC.
-const appQueue = new Map<string, { latest: AppVolume }>();
-
-function sendAppVolume(app: AppVolume) {
-  const key = `${app.strip}:${app.name}`;
-  const queued = appQueue.get(key);
-  if (queued) {
-    queued.latest = app;
-    return;
-  }
-  const entry = { latest: app };
-  appQueue.set(key, entry);
-  const send = (sent: AppVolume) => {
-    post("/api/appvolume", sent).catch(report).finally(() => {
-      if (entry.latest !== sent) send(entry.latest);
-      else appQueue.delete(key);
-    });
-  };
-  send(app);
-}
+// Un curseur qui glisse n'inonde pas le PC : seul le dernier réglage d'une application attend.
+const sendLatestAppVolume = createLatestSender<AppVolume>(app => post("/api/appvolume", app), report);
+const sendAppVolume = (app: AppVolume) => sendLatestAppVolume(`${app.strip}:${app.name}`, app);
 
 function AppRow({ app }: { app: AppVolume }) {
   // Le curseur suit le doigt sans attendre l'écho du PC, qui peut arriver en retard.

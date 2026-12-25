@@ -48,10 +48,7 @@ export const INSERTS: Insert[] = [
   { key: "gate", target: "strip", name: "Porte de bruit", short: "Porte", main: "gate", idle: 0, start: 3, controls: [level("gate")] },
   { key: "comp", target: "strip", name: "Compresseur", short: "Comp.", main: "comp", idle: 0, start: 4, controls: [level("comp")] },
   { key: "denoiser", target: "strip", name: "Débruiteur", short: "Débruit.", main: "denoiser", idle: 0, start: 3, controls: [level("denoiser")] },
-  {
-    key: "eq", target: "strip", name: "Égaliseur 6 bandes", short: "Égal.", main: "eq", idle: 0, start: 1, controls: [MEMORY],
-    note: "Les bandes se règlent dans Voicemeeter ; ici, on l'allume et on choisit sa mémoire.",
-  },
+  { key: "eq", target: "strip", name: "Égaliseur 6 bandes", short: "Égal.", main: "eq", idle: 0, start: 1, controls: [MEMORY] },
   {
     key: "pitch", target: "strip", name: "Voix modifiée", short: "Voix", main: "pitch", idle: 0, start: 1,
     controls: [
@@ -86,10 +83,7 @@ export const INSERTS: Insert[] = [
     note: "Place la voie à gauche ou à droite, avec un effet de pièce vers le haut. S'entend en stéréo.",
   },
 
-  {
-    key: "eq", target: "bus", name: "Égaliseur", short: "Égal.", main: "eq", idle: 0, start: 1, controls: [MEMORY],
-    note: "Les bandes se règlent dans Voicemeeter ; ici, on l'allume et on choisit sa mémoire.",
-  },
+  { key: "eq", target: "bus", name: "Égaliseur", short: "Égal.", main: "eq", idle: 0, start: 1, controls: [MEMORY] },
   { key: "limit", target: "bus", name: "Limiteur", short: "Limiteur", main: "limit", idle: 0, start: -3, controls: [decibels("limit", "Seuil")] },
   {
     key: "mono", target: "bus", name: "Mono / inversion", short: "Mono", main: "mono", idle: 0, start: 1,

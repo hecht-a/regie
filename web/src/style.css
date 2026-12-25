@@ -726,6 +726,36 @@ main {
 .link-add button { min-height: 38px; background: var(--control); color: var(--text); }
 .sheet .link-effect-switch { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
 
+/* Égaliseur : la courbe, ses six points, puis les réglages de la bande choisie. */
+.link-eq-open { grid-column: 1 / -1; min-height: 38px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: 9px; background: var(--control); font-size: 12.5px; font-weight: 600; }
+.link-columns[data-columns="1"] { grid-template-columns: minmax(0, 1fr); }
+.eq-editor, .eq-main, .eq-side { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.eq-curve { display: block; width: 100%; height: clamp(170px, 30vh, 280px); border: 1px solid var(--line); border-radius: 12px; background: var(--groove); touch-action: none; cursor: crosshair; }
+.eq-grid { stroke: var(--line); stroke-width: 1; }
+.eq-grid[data-zero="true"] { stroke: var(--tick-strong); }
+.eq-tick { fill: var(--muted); font-size: 11px; pointer-events: none; }
+.eq-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; pointer-events: none; }
+.eq-point { pointer-events: none; }
+.eq-point circle { fill: var(--strip); stroke: var(--accent); stroke-width: 2; }
+.eq-point text { fill: var(--text); font-size: 12px; font-weight: 700; text-anchor: middle; }
+.eq-point[data-on="false"] circle { stroke: var(--muted); stroke-dasharray: 3 3; }
+.eq-point[data-on="false"] text { fill: var(--muted); }
+.eq-point[data-selected="true"] circle { fill: var(--accent); }
+.eq-point[data-selected="true"] text { fill: #fff; }
+.eq-bands { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.sheet .eq-bands .toggle { display: grid; gap: 1px; min-height: 46px; padding: 2px 4px; text-transform: none; }
+.eq-bands strong { font-size: 14px; }
+.eq-bands span { overflow: hidden; font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.eq-controls { display: grid; gap: 2px; }
+.eq-controls .link-row select { grid-column: auto; min-width: 0; }
+.eq-controls .eq-filter { grid-template-columns: minmax(64px, 34%) minmax(0, 1fr) auto; }
+.eq-controls input:disabled { opacity: 0.35; }
+.eq-foot { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
+/* Sur un écran large, la courbe à gauche et les réglages de la bande à droite : tout tient sans défiler. */
+@media (min-width: 720px) {
+  .eq-editor { grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 24px; }
+}
+
 /* Effets préfaits : une rangée de puces, celles qu'on a enregistrées avec leur croix. */
 .link-presets { display: grid; gap: 6px; }
 .link-presets h4 { margin-top: 0; color: var(--muted); font-size: 12.5px; }

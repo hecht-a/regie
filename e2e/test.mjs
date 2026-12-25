@@ -1189,6 +1189,75 @@ await sleep(700);
 check("la retirer lui rend son plein volume", await count(appRow) === 0 && /plein volume/.test(await lastToast()), await lastToast());
 await tap("#sheet-close");
 
+section("Égaliseur bande par bande");
+const eqCells = (target, index) => evaluate(`fetch("/api/eq?target=${target}&index=${index}").then(response => response.json()).then(body => body.cells)`);
+const eqPoint = cell => evaluate(`(() => {
+  const box = document.querySelector('.eq-point[data-cell="${cell}"] circle').getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+})()`);
+const curveSpan = () => evaluate(`(() => {
+  const heights = document.querySelector(".eq-line").getAttribute("d").slice(1).split("L").map(point => Number(point.split(",")[1]));
+  return Math.round(Math.max(...heights) - Math.min(...heights));
+})()`);
+await tap("#patch-toggle");
+await sleep(500);
+await tap(stripPad(1));
+if (!(await count(`${inStrip} [data-eq-open]`))) {
+  await tap(`${inStrip} .link-add [data-add="eq"]`);
+  await settle();
+}
+await tap(`${inStrip} [data-eq-open]`);
+await sleep(800);
+check("l'égaliseur d'une entrée s'ouvre sur ses six bandes", await count(".eq-point") === 6 && await count(".eq-bands [data-band]") === 6 && /^Égaliseur · /.test(await linkTitle()), await linkTitle());
+check("la courbe suit les bandes : celle de la guitare n'est pas plate", await curveSpan() > 20, await curveSpan());
+await tap('.eq-bands [data-band="2"]');
+check("choisir une bande montre ses réglages", await evaluate(`document.querySelector('.eq-point[data-cell="2"]').dataset.selected + "|" + document.getElementById("eq-gain").value + "|" + document.getElementById("eq-type").value`) === "true|3|0");
+await page.fill("#eq-gain", "6");
+await settle();
+check("le gain d'une bande part vers le PC", (await eqCells("strip", 1))[2].gain === 6, (await eqCells("strip", 1))[2]);
+
+// Le point de la bande 4 (1 kHz, à plat) est glissé vers le quart haut gauche de la courbe.
+const curveBox = await box(".eq-curve");
+const fourth = await eqPoint(3);
+await page.drag(fourth.x, fourth.y, curveBox.left + curveBox.width * 0.25, curveBox.top + curveBox.height * 0.25, 10);
+await settle();
+const dragged = (await eqCells("strip", 1))[3];
+check("glisser un point règle la fréquence et le gain d'un seul geste", dragged.f > 100 && dragged.f < 125 && dragged.gain === 7.5, dragged);
+check("la bande glissée devient la bande choisie", await pressed('.eq-bands [data-band="3"]') === "true" && /Hz$/.test((await texts('.eq-bands [data-band="3"] span'))[0]), await texts('.eq-bands [data-band="3"] span'));
+
+await page.fill("#eq-type", "4");
+await settle();
+check("un passe-haut n'a ni gain ni largeur à régler", await evaluate(`document.getElementById("eq-gain").disabled && document.getElementById("eq-q").disabled`) && (await eqCells("strip", 1))[3].type === 4, (await eqCells("strip", 1))[3]);
+await tap("#eq-on");
+await settle();
+check("une bande s'arrête sans perdre ses réglages", (await eqCells("strip", 1))[3].on === false && (await texts('.eq-bands [data-band="3"] span'))[0] === "arrêtée"
+  && await evaluate(`document.querySelector('.eq-point[data-cell="3"]').dataset.on`) === "false", (await eqCells("strip", 1))[3]);
+await tap("#eq-flat");
+await settle();
+check("« Tout à plat » remet tous les gains à zéro", (await eqCells("strip", 1)).every(cell => cell.gain === 0), (await eqCells("strip", 1)).map(cell => cell.gain));
+check("l'éditeur ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
+await tap("#eq-back");
+check("« Retour » rend le panneau de la voie", (await linkScopes()).includes("strip") && await count(".eq-editor") === 0, await linkScopes());
+await tap("#link-close");
+
+await tap(stripPad(5));
+check("une entrée virtuelle n'a pas d'égaliseur à bandes", await count(`${inStrip} [data-eq-open]`) === 0);
+await tap("#link-close");
+await tap(busPad(0));
+if (!(await count(`${inBus} [data-eq-open]`))) {
+  await tap(`${inBus} .link-add [data-add="eq"]`);
+  await settle();
+}
+await tap(`${inBus} [data-eq-open]`);
+await sleep(800);
+check("une sortie a le sien", await count(".eq-point") === 6 && await linkTitle() === "Égaliseur · A1 Casque", await linkTitle());
+await page.fill("#eq-gain", "-4");
+await settle();
+check("ses bandes se règlent de la même façon", (await eqCells("bus", 0))[0].gain === -4, (await eqCells("bus", 0))[0]);
+await tap("#link-close");
+await tap("#patch-toggle");
+await sleep(400);
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 
