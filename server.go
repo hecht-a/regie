@@ -49,6 +49,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/visibility", s.protect(s.visibility))
 	mux.HandleFunc("POST /api/order", s.protect(s.order))
 	mux.HandleFunc("POST /api/color", s.protect(s.color))
+	mux.HandleFunc("POST /api/name", s.protect(s.name))
 	mux.HandleFunc("POST /api/engine/restart", s.protect(s.restartEngine))
 	mux.HandleFunc("GET /api/update", s.protect(s.updateStatus))
 	mux.HandleFunc("POST /api/update/check", s.protect(s.checkUpdate))
@@ -243,6 +244,18 @@ func (s *Server) color(w http.ResponseWriter, r *http.Request) {
 	}
 	if decode(w, r, &request) {
 		reply(w, s.hub.SetColor(r.Context(), request.Target, request.Index, request.Color))
+	}
+}
+
+func (s *Server) name(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Target string `json:"target"`
+		Index  int    `json:"index"`
+		Label  string `json:"label"`
+		Icon   string `json:"icon"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.SetName(r.Context(), request.Target, request.Index, request.Label, request.Icon))
 	}
 }
 

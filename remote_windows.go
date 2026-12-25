@@ -22,6 +22,7 @@ const (
 // les lectures passent par pointeur et les écritures par un script texte.
 type dllRemote struct {
 	login, logout, kind, dirty, getFloat, getString, getLevel, setParameters *syscall.LazyProc
+	setString                                                                *syscall.LazyProc
 	macroDirty, macroStatus                                                  *syscall.LazyProc
 }
 
@@ -42,6 +43,7 @@ func openRemote(path string) (Remote, error) {
 		getString:     dll.NewProc("VBVMR_GetParameterStringW"),
 		getLevel:      dll.NewProc("VBVMR_GetLevel"),
 		setParameters: dll.NewProc("VBVMR_SetParameters"),
+		setString:     dll.NewProc("VBVMR_SetParameterStringW"),
 		macroDirty:    dll.NewProc("VBVMR_MacroButton_IsDirty"),
 		macroStatus:   dll.NewProc("VBVMR_MacroButton_GetStatus"),
 	}, nil
@@ -157,6 +159,25 @@ func (r *dllRemote) MacroStatus(button int) (bool, error) {
 	var value float32
 	code, _, _ := r.macroStatus.Call(uintptr(button), uintptr(unsafe.Pointer(&value)), pushOrRelease)
 	return value != 0, result("VBVMR_MacroButton_GetStatus", code)
+}
+
+// SetString passe par la fonction qui prend du texte Unicode : dans un script, un nom
+// accentué arriverait abîmé, et ses guillemets pourraient en changer le sens.
+func (r *dllRemote) SetString(param, value string) error {
+	// Une très vieille version de la bibliothèque peut ne pas avoir cette fonction.
+	if err := r.setString.Find(); err != nil {
+		return fmt.Errorf("ce Voicemeeter ne permet pas d'écrire un nom : %w", err)
+	}
+	name, err := syscall.BytePtrFromString(param)
+	if err != nil {
+		return err
+	}
+	text, err := syscall.UTF16PtrFromString(value)
+	if err != nil {
+		return err
+	}
+	code, _, _ := r.setString.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(text)))
+	return result("VBVMR_SetParameterStringW", code)
 }
 
 func (r *dllRemote) Run(script string) error {

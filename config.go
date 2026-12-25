@@ -38,6 +38,10 @@ const (
 	macroKindMute   = "mute"  // coupe ou rétablit plusieurs voies d'un coup
 	macroKindGain   = "gain"  // met plusieurs voies à un niveau donné
 	macroKindApp    = "app"   // ouvre une application du PC
+	macroKindRoute  = "route" // ouvre ou ferme le lien d'une entrée vers une sortie
+	macroKindMedia  = "media" // presse une touche multimédia du PC
+
+	maxChannelLabelLen = 24 // nom donné à une voie depuis la télécommande
 
 	maxAppIDLen = 260 // longueur maximale d'un chemin sous Windows
 )
@@ -114,6 +118,9 @@ type Macro struct {
 	Channels []ChannelRef `json:"channels,omitempty"`
 	Gain     float64      `json:"gain,omitempty"`    // niveau visé, en dB
 	App      string       `json:"app,omitempty"`     // identifiant d'un raccourci du menu Démarrer
+	Route    string       `json:"route,omitempty"`   // sortie du lien qu'ouvre et ferme le bouton (A1, B2…)
+	Media    string       `json:"media,omitempty"`   // touche multimédia à presser
+	Invert   bool         `json:"invert,omitempty"`  // coupure maintenue à l'envers : voies rétablies tant qu'on appuie
 	Color    string       `json:"color,omitempty"`   // palette ou #rrggbb, comme pour une voie
 	Icon     string       `json:"icon,omitempty"`    // un émoji, affiché au-dessus du libellé
 	Wide     bool         `json:"wide,omitempty"`    // double largeur
@@ -201,7 +208,11 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 		if action.Channels, err = normalizeChannels(macro.Channels); err != nil {
 			return macro, err
 		}
+		// Une coupure a deux positions, ou dure le temps de l'appui (bouton « tousser »).
 		action.Mode = macroToggle
+		if macro.Kind == macroKindMute && macro.Mode == macroHold {
+			action.Mode, action.Invert = macroHold, macro.Invert
+		}
 		if macro.Kind == macroKindGain {
 			if math.IsNaN(macro.Gain) || macro.Gain < GainMin || macro.Gain > GainMax {
 				return macro, fmt.Errorf("niveau hors limites : %v dB", macro.Gain)
@@ -215,11 +226,30 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 			return macro, errors.New("application à ouvrir manquante ou invalide")
 		}
 		action.App, action.Mode = macro.App, macroPulse
+	case macroKindRoute:
+		if action.Channels, err = normalizeChannels(macro.Channels); err != nil {
+			return macro, err
+		}
+		if len(action.Channels) != 1 || action.Channels[0].Target != "strip" {
+			return macro, errors.New("un lien part d'une seule entrée")
+		}
+		// Le nom est celui d'une sortie de Voicemeeter ; celles de l'édition en cours sont
+		// vérifiées à l'appui.
+		if !routeNamePattern.MatchString(macro.Route) {
+			return macro, fmt.Errorf("sortie inconnue : %q", macro.Route)
+		}
+		action.Route, action.Mode = macro.Route, macroToggle
+	case macroKindMedia:
+		if !slices.Contains(mediaKeyNames, macro.Media) {
+			return macro, fmt.Errorf("touche multimédia inconnue : %q", macro.Media)
+		}
+		action.Media, action.Mode = macro.Media, macroPulse
 	default:
 		return macro, fmt.Errorf("action inconnue : %q", macro.Kind)
 	}
 	macro.Kind, macro.Index, macro.Mode = action.Kind, action.Index, action.Mode
 	macro.Scene, macro.Channels, macro.Gain, macro.App = action.Scene, action.Channels, action.Gain, action.App
+	macro.Route, macro.Media, macro.Invert = action.Route, action.Media, action.Invert
 	return macro, nil
 }
 
@@ -246,6 +276,40 @@ func migrateMacros(macros []Macro) []Macro {
 	return macros
 }
 
+// routeNamePattern décrit le nom d'une sortie de Voicemeeter, toutes éditions confondues.
+var routeNamePattern = regexp.MustCompile(`^[AB][1-5]$`)
+
+// normalizeChannelLabel met en forme le nom donné à une voie. Vide, la voie reprend son
+// nom d'origine.
+func normalizeChannelLabel(label string) (string, error) {
+	label = strings.TrimSpace(label)
+	if utf8.RuneCountInString(label) > maxChannelLabelLen || strings.ContainsFunc(label, unicode.IsControl) {
+		return "", errors.New("nom de voie invalide")
+	}
+	return label, nil
+}
+
+// withIcon pose l'émoji d'une voie, ou le retire (émoji vide).
+func withIcon(icons map[int]string, index int, icon string) (map[int]string, error) {
+	icon = strings.TrimSpace(icon)
+	if index < 0 || index >= maxChannels {
+		return nil, fmt.Errorf("index de voie hors limites : %d", index)
+	}
+	if utf8.RuneCountInString(icon) > maxMacroIconLen || strings.ContainsFunc(icon, unicode.IsControl) {
+		return nil, errors.New("icône invalide")
+	}
+	updated := maps.Clone(icons)
+	if updated == nil {
+		updated = map[int]string{}
+	}
+	if icon == "" {
+		delete(updated, index)
+	} else {
+		updated[index] = icon
+	}
+	return updated, nil
+}
+
 // channelColors est la palette proposée pour repérer une voie.
 var channelColors = []string{"red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"}
 
@@ -265,6 +329,8 @@ type Config struct {
 	BusOrder     []int          `json:"busOrder"`
 	StripColors  map[int]string `json:"stripColors"`
 	BusColors    map[int]string `json:"busColors"`
+	StripIcons   map[int]string `json:"stripIcons,omitempty"` // émoji affiché devant le nom d'une voie
+	BusIcons     map[int]string `json:"busIcons,omitempty"`
 	Scenes       []Scene        `json:"scenes"`
 	Macros       []Macro        `json:"macros"`
 }

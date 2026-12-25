@@ -64,6 +64,15 @@ type Hub struct {
 	macroFailed   bool              // l'erreur de lecture a déjà été journalisée
 	learning      *macroLearning    // détection en cours d'un bouton actionné dans MacroButtons
 	launcher      Launcher          // ouvre les applications du PC ; fixé avant Run
+	media         MediaKeys         // presse les touches multimédia du PC ; fixé avant Run
+	muteHolds     map[int]muteHold  // coupures tenues par un bouton « tousser », par identifiant de bouton
+}
+
+// muteHold est une coupure qui dure le temps d'un appui : quand la lever, et comment
+// remettre les voies telles qu'elles étaient.
+type muteHold struct {
+	deadline time.Time
+	release  string // script de retour à l'état d'avant l'appui
 }
 
 func NewHub(remote Remote, store ConfigStore) (*Hub, error) {
@@ -82,6 +91,8 @@ func NewHub(remote Remote, store ConfigStore) (*Hub, error) {
 		subscribers: map[subscriber]struct{}{},
 
 		launcher:      noLauncher{},
+		media:         noMediaKeys{},
+		muteHolds:     map[int]muteHold{},
 		macroOn:       map[int]bool{},
 		macroReleases: map[int]time.Time{},
 	}, nil
@@ -317,7 +328,7 @@ func (h *Hub) ArrangeMacros(ctx context.Context, placements []MacroPlacement) er
 //     le demande ou qu'elle se tait pendant macroHoldTimeout ;
 //   - deux positions : prend l'état demandé.
 func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
-	var app string // application à ouvrir une fois sorti de la boucle du mixeur
+	var app, media string // à ouvrir ou à presser une fois sorti de la boucle du mixeur
 	err := h.do(ctx, func() error {
 		position := h.config.macroPosition(id)
 		if position < 0 {
@@ -335,11 +346,27 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 			}
 			return h.run(h.config.Scenes[scene].script(h.layout))
 		case macroKindMute:
+			if macro.Mode == macroHold {
+				return h.holdMute(macro, on)
+			}
 			return h.runOnChannels(macro.Channels, "mute", float64(bit(on)))
 		case macroKindGain:
 			return h.runOnChannels(macro.Channels, "gain", macro.Gain)
+		case macroKindRoute:
+			if len(macro.Channels) != 1 {
+				return invalid(errors.New("ce bouton ne désigne pas un lien"))
+			}
+			command := Command{Target: "strip", Index: macro.Channels[0].Index, Param: "route", Route: macro.Route, Value: float64(bit(on))}
+			script, err := command.script(h.layout)
+			if err != nil {
+				return invalid(err)
+			}
+			return h.run(script)
 		case macroKindApp:
 			app = macro.App
+			return nil
+		case macroKindMedia:
+			media = macro.Media
 			return nil
 		}
 		switch macro.Mode {
@@ -355,14 +382,112 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 			return h.pressMacro(macro.Index, macroPulseTime)
 		}
 	})
-	if err != nil || app == "" {
+	if err != nil {
 		return err
 	}
 	// Windows peut mettre un moment à lancer une application : le mixeur n'attend pas.
-	if err := h.launcher.Launch(app); err != nil {
+	switch {
+	case app != "":
+		err = h.launcher.Launch(app)
+	case media != "":
+		err = h.media.Press(media)
+	}
+	if err != nil {
 		return invalid(err)
 	}
 	return nil
+}
+
+// holdMute tient une coupure le temps d'un appui : un bouton « tousser » coupe ses voies
+// tant que le doigt reste posé, un bouton « parler » (Invert) les rétablit. Au
+// relâchement, seules les voies que l'appui a changées reviennent en arrière : une voie
+// déjà coupée avant de tousser le reste. Comme pour un bouton maintenu de MacroButtons,
+// l'interface renouvelle sa demande, et le serveur relâche seul si elle se tait.
+func (h *Hub) holdMute(macro Macro, on bool) error {
+	if !on {
+		h.releaseMute(macro.ID)
+		return nil
+	}
+	deadline := time.Now().Add(macroHoldTimeout)
+	if held, already := h.muteHolds[macro.ID]; already {
+		held.deadline = deadline
+		h.muteHolds[macro.ID] = held
+		return nil
+	}
+	wanted := bit(!macro.Invert)
+	var press, release strings.Builder
+	found := false
+	for _, channel := range macro.Channels {
+		prefix, exists := h.layout.channelPrefix(channel)
+		if !exists {
+			continue
+		}
+		found = true
+		current, err := h.remote.Float(prefix + ".Mute")
+		if err != nil {
+			return h.failed(err)
+		}
+		if bit(current != 0) == wanted {
+			continue
+		}
+		fmt.Fprintf(&press, "%s.Mute=%d;", prefix, wanted)
+		fmt.Fprintf(&release, "%s.Mute=%d;", prefix, 1-wanted)
+	}
+	if !found {
+		return invalid(errors.New("aucune de ces voies n'existe dans cette édition de Voicemeeter"))
+	}
+	if press.Len() > 0 {
+		if err := h.run(press.String()); err != nil {
+			return err
+		}
+	}
+	h.muteHolds[macro.ID] = muteHold{deadline: deadline, release: release.String()}
+	h.refresh = true
+	return nil
+}
+
+// releaseMute lève tout de suite la coupure que tient un bouton.
+func (h *Hub) releaseMute(id int) {
+	held, holding := h.muteHolds[id]
+	if !holding {
+		return
+	}
+	delete(h.muteHolds, id)
+	h.refresh = true
+	if h.connected && held.release != "" {
+		_ = h.run(held.release)
+	}
+}
+
+// SetName renomme une voie dans Voicemeeter et lui donne un émoji, gardé par Régie. Un
+// nom vide rend à la voie son nom d'origine.
+func (h *Hub) SetName(ctx context.Context, target string, index int, label, icon string) error {
+	return h.do(ctx, func() error {
+		if !h.connected {
+			return ErrNoServer
+		}
+		prefix, exists := h.layout.channelPrefix(ChannelRef{Target: target, Index: index})
+		if !exists {
+			return invalid(fmt.Errorf("voie inconnue : %s %d", target, index))
+		}
+		label, err := normalizeChannelLabel(label)
+		if err != nil {
+			return invalid(err)
+		}
+		updated := h.config
+		if target == "strip" {
+			updated.StripIcons, err = withIcon(h.config.StripIcons, index, icon)
+		} else {
+			updated.BusIcons, err = withIcon(h.config.BusIcons, index, icon)
+		}
+		if err != nil {
+			return invalid(err)
+		}
+		if err := h.remote.SetString(prefix+".Label", label); err != nil {
+			return h.failed(err)
+		}
+		return h.saveConfig(updated)
+	})
 }
 
 // TestMacro envoie une impulsion à un bouton de MacroButtons, déclaré ou non : de quoi
@@ -400,6 +525,7 @@ func (h *Hub) releaseDeclared(macro Macro) {
 	if macro.Kind == macroKindButton {
 		h.releaseMacro(macro.Index)
 	}
+	h.releaseMute(macro.ID)
 }
 
 // macroLearning suit la recherche du numéro d'un bouton : on retient l'état de tous
@@ -492,6 +618,11 @@ func (h *Hub) releaseMacros(now time.Time) {
 		delete(h.macroReleases, button)
 		if h.connected {
 			_ = h.run(macroScript(button, false))
+		}
+	}
+	for id, held := range h.muteHolds {
+		if now.IsZero() || !now.Before(held.deadline) {
+			h.releaseMute(id)
 		}
 	}
 }
@@ -708,6 +839,13 @@ func (h *Hub) publish() error {
 	return nil
 }
 
+// routed dit si le lien d'une entrée vers une sortie est ouvert : c'est l'état « allumé »
+// d'un bouton de lien.
+func routed(state State, strip int, route string) bool {
+	position := slices.Index(state.Routes, route)
+	return position >= 0 && strip < len(state.Strips) && position < len(state.Strips[strip].Routes) && state.Strips[strip].Routes[position]
+}
+
 // allMuted dit si toutes ces voies sont coupées (celles que l'édition en cours ne possède
 // pas ne comptent pas) : c'est l'état « allumé » d'un bouton de coupure.
 func allMuted(state State, channels []ChannelRef) bool {
@@ -738,7 +876,12 @@ func (h *Hub) decorate(state *State) {
 		switch macro.Kind {
 		case macroKindMute:
 			state.Macros[i].On = allMuted(*state, macro.Channels)
-		case macroKindScene, macroKindGain, macroKindApp:
+			if macro.Mode == macroHold {
+				_, state.Macros[i].On = h.muteHolds[macro.ID]
+			}
+		case macroKindRoute:
+			state.Macros[i].On = len(macro.Channels) == 1 && routed(*state, macro.Channels[0].Index, macro.Route)
+		case macroKindScene, macroKindGain, macroKindApp, macroKindMedia:
 			state.Macros[i].On = false
 		}
 	}
@@ -747,10 +890,12 @@ func (h *Hub) decorate(state *State) {
 	for i := range state.Strips {
 		state.Strips[i].Hidden = slices.Contains(h.config.HiddenStrips, i)
 		state.Strips[i].Color = h.config.StripColors[i]
+		state.Strips[i].Icon = h.config.StripIcons[i]
 	}
 	for i := range state.Buses {
 		state.Buses[i].Hidden = slices.Contains(h.config.HiddenBuses, i)
 		state.Buses[i].Color = h.config.BusColors[i]
+		state.Buses[i].Icon = h.config.BusIcons[i]
 	}
 }
 

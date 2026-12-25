@@ -225,6 +225,15 @@ func (d *demoRemote) Level(levelType LevelType, channel int) (float32, error) {
 	return float32(amplitude * math.Pow(10, float64(d.values[prefix+".Gain"])/20)), nil
 }
 
+func (d *demoRemote) SetString(param, value string) error {
+	if _, known := d.labels[param]; !known {
+		return fmt.Errorf("paramètre inconnu : %s", param)
+	}
+	d.labels[param] = value
+	d.dirty = true
+	return nil
+}
+
 func (d *demoRemote) Run(script string) error {
 	for _, instruction := range strings.FieldsFunc(script, func(r rune) bool { return r == ';' || r == ',' || r == '\n' }) {
 		if strings.TrimSpace(instruction) == strings.TrimSuffix(restartEngineScript, ";") {

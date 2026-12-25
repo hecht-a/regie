@@ -22,6 +22,8 @@ type Remote interface {
 	String(param string) (string, error)
 	Level(levelType LevelType, channel int) (float32, error)
 	Run(script string) error
+	// SetString écrit un paramètre de texte (le nom d'une voie).
+	SetString(param, value string) error
 	// MacroDirty et MacroStatus interrogent l'application MacroButtons.
 	MacroDirty() (bool, error)
 	MacroStatus(button int) (bool, error)
@@ -127,6 +129,19 @@ var layouts = map[Kind]Layout{
 func (l Layout) stripNames() []string { return slices.Concat(l.PhysicalStrips, l.VirtualStrips) }
 func (l Layout) busNames() []string   { return slices.Concat(l.PhysicalBuses, l.VirtualBuses) }
 
+// channelPrefix rend le début des paramètres d'une voie (« Strip[2] »), si cette édition
+// de Voicemeeter la possède.
+func (l Layout) channelPrefix(channel ChannelRef) (string, bool) {
+	name, count := "Strip", len(l.stripNames())
+	if channel.Target == "bus" {
+		name, count = "Bus", len(l.busNames())
+	}
+	if (channel.Target != "strip" && channel.Target != "bus") || channel.Index < 0 || channel.Index >= count {
+		return "", false
+	}
+	return fmt.Sprintf("%s[%d]", name, channel.Index), true
+}
+
 func (l Layout) effect(key string) (EffectSpec, bool) {
 	index := slices.IndexFunc(l.Effects, func(effect EffectSpec) bool { return effect.Key == key })
 	if index < 0 {
@@ -184,6 +199,7 @@ func (l Layout) readable(remote Remote) (Layout, []string) {
 type Channel struct {
 	Name       string             `json:"name"`
 	Label      string             `json:"label"`
+	Icon       string             `json:"icon,omitempty"` // émoji choisi dans la télécommande
 	Group      string             `json:"group"`
 	Gain       float64            `json:"gain"`
 	Mute       bool               `json:"mute"`
