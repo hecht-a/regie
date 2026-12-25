@@ -123,6 +123,10 @@ runtime à installer.
     libre) : le texte passe au sombre ou au blanc selon la teinte, pour rester lisible ;
   - son **type** : « Impulsion » l'enfonce puis le relâche, « Deux positions » suit
     l'état du bouton, « Maintenu » le garde enfoncé tant que le doigt reste posé ;
+  - en option, un **affichage** (icône et libellé, icône seule ou libellé seul), une
+    **taille** d'icône et de texte (petite, normale, grande, ou ajustée à la case du
+    pavé), une **couleur quand il est allumé**, et une bibliothèque d'icônes rangée par
+    thème ;
   - en option, une **double largeur**, un **groupe** (les boutons d'un même groupe sont
     rangés sous un intertitre) et un **second appui de confirmation**.
 
@@ -167,7 +171,9 @@ runtime à installer.
   pour une tablette qui ne sert qu'à cela. « Organiser » permet de glisser chaque bouton
   où l'on veut et de l'agrandir en tirant son coin ; un bouton ne se pose que sur une
   place libre, sans bousculer les autres. Le rangement est enregistré sur le PC : il est
-  le même sur tous les appareils. « Rangement automatique » remet les boutons à la suite,
+  le même sur tous les appareils. Pendant le rangement, « Ajouter un bouton » ouvre
+  l'éditeur sans passer par les réglages, et toucher un bouton sans le glisser ouvre le
+  sien, d'où on peut aussi le **dupliquer** ou le **supprimer**. « Rangement automatique » remet les boutons à la suite,
   dans l'ordre de la liste. Les intertitres de groupe ne servent que dans la colonne.
 - **Poignée des macros** : entre les voies et les macros, une poignée se glisse pour
   répartir la largeur. Élargie, la colonne aligne plusieurs boutons par rangée.
