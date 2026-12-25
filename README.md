@@ -63,6 +63,19 @@ runtime à installer.
 - **Messages** : chaque action des réglages est confirmée par un message bref, une
   erreur s'affiche en rouge. À la première ouverture, un message d'accueil renvoie vers
   l'aide ; il disparaît dès qu'une scène ou un bouton macro existe.
+- **Pavé Intellipan** : dans le panneau d'une entrée, « Couleur de voix »,
+  « Modulation » et « Position dans l'espace » ouvrent chacun un pavé à deux axes, dont
+  le point se glisse au doigt (ou aux flèches du clavier). La position se règle sur toute
+  entrée, la couleur de voix et la modulation sur les entrées matérielles. « Retirer »
+  remet le pavé au repos, point en bas au milieu.
+- **Effets préfaits** : en tête du panneau d'une entrée ou d'une sortie, une rangée
+  applique d'un coup un jeu de traitements. Sont fournis « Voix chaude », « Anti-bruit »
+  et « Voix radio » pour une voix (entrée matérielle), « Basses renforcées » et « Voix en
+  avant » pour une entrée virtuelle, et « Neutre », qui retire tous les effets de la
+  voie. « Enregistrer ces réglages » garde les traitements de la voie sous un nom, pour
+  les redonner plus tard à la même voie ou à une autre ; seuls les traitements que la
+  voie possède sont appliqués. Un effet enregistré se supprime par sa croix, en deux
+  appuis.
 - **Scènes** : un état complet du mixeur (gains, mutes, envois vers les sorties et leur
   niveau, effets des voies, envois et retours des effets partagés ; pas le solo)
   enregistré sous un nom. Un premier appui sur la scène l'arme, un second la
@@ -132,7 +145,7 @@ runtime à installer.
 - **Reprise de connexion** : au réveil de l'appareil ou après une coupure du réseau,
   l'affichage est estompé et bloqué tant que l'état réel n'est pas revenu du PC.
 
-Voies masquées, ordre, couleurs, émojis, scènes et boutons macro sont enregistrés sur le PC et
+Voies masquées, ordre, couleurs, émojis, scènes, effets enregistrés et boutons macro sont enregistrés sur le PC et
 partagés par tous les appareils. Le verrou et la largeur des macros sont propres à
 chaque appareil.
 
@@ -204,7 +217,7 @@ jour » lui repose la question tout de suite.
 | `--install` / `--uninstall` | Ajoute ou retire le lancement à l'ouverture de session |
 
 Les données sont dans `%APPDATA%\regie\` : `token` (code d'accès), `config.json` (voies
-masquées, ordre, couleurs, émojis, scènes et boutons macro) et `server.log` (journal). Supprimer `token` en
+masquées, ordre, couleurs, émojis, scènes, effets enregistrés et boutons macro) et `server.log` (journal). Supprimer `token` en
 génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
 
 ## Sécurité
@@ -315,6 +328,8 @@ toujours du même état.
 | `update.go` | Vérification et installation des mises à jour depuis GitHub |
 | `apps.go`, `apps_windows.go` | Applications du menu Démarrer : liste, ouverture, icône |
 | `media.go`, `media_windows.go` | Touches multimédia du PC |
+| `controls.go` | Traitements des voies (liste fermée) et pavés d'Intellipan |
+| `presets.go` | Effets préfaits : fournis, ou enregistrés depuis une voie |
 | `qr.go` | Générateur de QR code, vérifié contre une implémentation de référence (`testdata/`) |
 | `remote_windows.go` | Appels à la DLL Voicemeeter |
 | `platform_windows.go` | Lancement automatique, navigateur, boîtes de dialogue, relance |
