@@ -62,7 +62,7 @@ func newLauncher() Launcher {
 	if base := os.Getenv("ProgramData"); base != "" {
 		roots = append(roots, startMenuRoot{scope: "common", path: filepath.Join(base, startMenuPrograms)})
 	}
-	return &startMenuLauncher{roots: roots, open: openShortcut, icon: shortcutIcon}
+	return &startMenuLauncher{roots: roots, packaged: packagedApps, open: openApp, icon: appIcon}
 }
 
 // onShellThread exécute un appel à l'interface de Windows comme elle l'exige : sur un

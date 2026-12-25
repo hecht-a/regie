@@ -89,6 +89,50 @@ func TestLauncherOnlyOpensShortcutsItFound(t *testing.T) {
 	}
 }
 
+func TestStoreApplicationsJoinTheStartMenuList(t *testing.T) {
+	var opened []string
+	launcher := &startMenuLauncher{
+		roots: testStartMenu(t),
+		packaged: func() []shortcut {
+			return []shortcut{
+				{App: App{ID: "store:Editeur.Musique_abc!App", Name: "Apple Music"}, path: `shell:AppsFolder\Editeur.Musique_abc!App`},
+				{App: App{ID: "store:Autre.Discord_xyz!App", Name: "discord"}, path: `shell:AppsFolder\Autre.Discord_xyz!App`},
+				{App: App{ID: "store:Sans.Nom_xyz!App"}, path: `shell:AppsFolder\Sans.Nom_xyz!App`},
+			}
+		},
+		open: func(path string) error { opened = append(opened, path); return nil },
+		icon: func(path string) ([]byte, error) { return []byte(path), nil },
+	}
+	apps, err := launcher.Apps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, app := range apps {
+		names = append(names, app.Name)
+	}
+	// L'application du Store se range parmi les raccourcis ; celle qui porte le nom d'un
+	// raccourci (Discord) et celle qui n'a pas de nom ne sont pas ajoutées.
+	if !slices.Contains(names, "Apple Music") || !slices.IsSortedFunc(names, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }) {
+		t.Errorf("liste : %q", names)
+	}
+	if count := len(names) - len(listShortcuts(launcher.roots)); count != 1 {
+		t.Errorf("%d application(s) du Store ajoutée(s) ; attendu une seule : %q", count, names)
+	}
+	if err := launcher.Launch("store:Editeur.Musique_abc!App"); err != nil || !slices.Equal(opened, []string{`shell:AppsFolder\Editeur.Musique_abc!App`}) {
+		t.Errorf("ouverture : %v, %q", err, opened)
+	}
+	if icon, err := launcher.Icon("store:Editeur.Musique_abc!App"); err != nil || string(icon) != `shell:AppsFolder\Editeur.Musique_abc!App` {
+		t.Errorf("icône : %q, %v", icon, err)
+	}
+	// Seule une application que Windows a listée s'ouvre : pas un identifiant fabriqué.
+	for _, id := range []string{"store:Inconnue_abc!App", "store:Autre.Discord_xyz!App", `store:..\cmd.exe`, "store:"} {
+		if err := launcher.Launch(id); !errors.Is(err, ErrUnknownApp) {
+			t.Errorf("Launch(%q) : %v ; attendu un refus", id, err)
+		}
+	}
+}
+
 func TestAppButtonOpensAnApplicationOfThePC(t *testing.T) {
 	launcher := &demoLauncher{}
 	hub, err := NewHub(newDemoRemote(), ConfigStore{})

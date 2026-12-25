@@ -11,6 +11,9 @@ import (
 
 const maxApps = 500 // un menu Démarrer bien rempli en compte une à deux centaines
 
+// storeScope préfixe l'identifiant d'une application installée par le Microsoft Store.
+const storeScope = "store"
+
 // ErrUnknownApp signale une application qui n'est pas (ou plus) dans le menu Démarrer.
 var ErrUnknownApp = errors.New("application introuvable dans le menu Démarrer du PC")
 
@@ -85,19 +88,45 @@ func listShortcuts(roots []startMenuRoot) []shortcut {
 	return found[:min(len(found), maxApps)]
 }
 
-// startMenuLauncher ouvre les raccourcis du menu Démarrer. L'ouverture et la lecture de
-// l'icône sont confiées à Windows par deux fonctions fournies à la construction.
+// startMenuLauncher ouvre les applications du menu Démarrer : ses raccourcis, lus sur le
+// disque, et les applications installées par le Microsoft Store, qui n'y ont pas de
+// raccourci et que Windows liste à part (`packaged`, facultatif). L'ouverture et la
+// lecture de l'icône sont confiées à Windows par deux fonctions fournies à la construction.
 type startMenuLauncher struct {
-	roots []startMenuRoot
-	open  func(path string) error
-	icon  func(path string) ([]byte, error)
+	roots    []startMenuRoot
+	packaged func() []shortcut
+	open     func(path string) error
+	icon     func(path string) ([]byte, error)
 
 	mu    sync.Mutex
 	icons map[string][]byte // icônes déjà extraites, par chemin de raccourci
 }
 
+// all rend tout ce que le menu Démarrer propose, dans l'ordre alphabétique. Une
+// application du Store qui porte le nom d'un raccourci n'est pas ajoutée : c'est la même.
+func (l *startMenuLauncher) all() []shortcut {
+	found := listShortcuts(l.roots)
+	if l.packaged == nil {
+		return found
+	}
+	seen := map[string]bool{}
+	for _, shortcut := range found {
+		seen[strings.ToLower(shortcut.Name)] = true
+	}
+	for _, app := range l.packaged() {
+		if key := strings.ToLower(app.Name); app.Name != "" && !seen[key] {
+			seen[key] = true
+			found = append(found, app)
+		}
+	}
+	slices.SortStableFunc(found, func(a, b shortcut) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	return found[:min(len(found), maxApps)]
+}
+
 func (l *startMenuLauncher) Apps() ([]App, error) {
-	shortcuts := listShortcuts(l.roots)
+	shortcuts := l.all()
 	apps := make([]App, len(shortcuts))
 	for i, shortcut := range shortcuts {
 		apps[i] = shortcut.App
@@ -105,10 +134,10 @@ func (l *startMenuLauncher) Apps() ([]App, error) {
 	return apps, nil
 }
 
-// find retrouve un raccourci par son identifiant. Le chemin ouvert est toujours celui
-// que le parcours du disque a trouvé, jamais un chemin construit depuis la demande.
+// find retrouve une application par son identifiant. Le chemin ouvert est toujours celui
+// que le PC a trouvé lui-même, jamais un chemin construit depuis la demande.
 func (l *startMenuLauncher) find(id string) (string, error) {
-	for _, shortcut := range listShortcuts(l.roots) {
+	for _, shortcut := range l.all() {
 		if shortcut.ID == id {
 			return shortcut.path, nil
 		}
