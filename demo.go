@@ -19,7 +19,7 @@ var demoMacroInstruction = regexp.MustCompile(`^Command\.Button\[(\d+)\]\.State=
 
 // Une instruction de réglage : le nom du paramètre, puis sa valeur. Seuls les paramètres
 // que la démo possède sont acceptés (voir Run).
-var demoInstruction = regexp.MustCompile(`^((?:Strip|Bus)\[\d+\]\.\w+(?:\.\w+|\[\d+\])?|Option\.delay\[\d+\]|Fx\.\w+\.On)=(-?\d+(?:\.\d+)?)$`)
+var demoInstruction = regexp.MustCompile(`^((?:Strip|Bus)\[\d+\]\.\w+(?:\.\w+|\[\d+\])?|(?:Strip|Bus)\[\d+\]\.EQ\.channel\[\d+\]\.cell\[\d+\]\.\w+|Option\.delay\[\d+\]|Fx\.\w+\.On)=(-?\d+(?:\.\d+)?)$`)
 
 // Le mode d'une sortie : en choisir un éteint les autres, comme dans Voicemeeter.
 var demoBusMode = regexp.MustCompile(`^(Bus\[\d+\]\.mode\.)\w+$`)
@@ -192,6 +192,7 @@ func (d *demoRemote) seedControls(layout Layout) {
 			d.values[routeGainParam(strip, bus)] = 0
 		}
 	}
+	d.seedEQ(layout)
 	for param, value := range map[string]float32{
 		"Strip[0].Gate": 3, "Strip[0].Comp": 4.5, "Strip[0].Denoiser": 2,
 		"Strip[1].Comp": 2, "Strip[1].EQ.on": 1,
@@ -203,6 +204,41 @@ func (d *demoRemote) seedControls(layout Layout) {
 			d.values[param] = value
 		}
 	}
+}
+
+// seedEQ donne six bandes à plat à chaque voie qui a un égaliseur, puis creuse un peu
+// celui de la guitare pour que sa courbe ait une forme.
+func (d *demoRemote) seedEQ(layout Layout) {
+	frequencies := []float32{60, 150, 400, 1000, 3000, 8000}
+	for _, target := range []string{"strip", "bus"} {
+		_, count, _, _ := layout.controls(target)
+		for index := range count {
+			prefix, channels, err := layout.eqPrefix(target, index)
+			if err != nil {
+				continue
+			}
+			for channel := range channels {
+				for k, frequency := range frequencies {
+					for field, value := range map[string]float32{"on": 1, "type": 0, "f": frequency, "gain": 0, "q": 3} {
+						d.values[eqCellParam(prefix, channel, k, field)] = value
+					}
+				}
+			}
+		}
+	}
+	for channel := range eqStripChannels {
+		for k, gain := range map[int]float32{0: -4, 2: 3, 4: 5} {
+			// Une édition sans égaliseur d'entrée n'a pas ces paramètres : on n'en crée pas.
+			if param := eqCellParam("Strip[1].EQ", channel, k, "gain"); d.has(param) {
+				d.values[param] = gain
+			}
+		}
+	}
+}
+
+func (d *demoRemote) has(param string) bool {
+	_, known := d.values[param]
+	return known
 }
 
 func (d *demoRemote) Login() error        { return nil }

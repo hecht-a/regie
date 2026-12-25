@@ -53,6 +53,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/name", s.protect(s.name))
 	mux.HandleFunc("GET /api/devices", s.protect(s.devices))
 	mux.HandleFunc("POST /api/device", s.protect(s.device))
+	mux.HandleFunc("GET /api/eq", s.protect(s.eq))
+	mux.HandleFunc("POST /api/eq", s.protect(s.setEQ))
 	mux.HandleFunc("POST /api/appvolume", s.protect(s.appVolume))
 	mux.HandleFunc("POST /api/appvolume/delete", s.protect(s.deleteAppVolume))
 	mux.HandleFunc("POST /api/engine/restart", s.protect(s.restartEngine))
@@ -293,6 +295,35 @@ func (s *Server) device(w http.ResponseWriter, r *http.Request) {
 	}
 	if decode(w, r, &request) {
 		reply(w, s.hub.SetDevice(r.Context(), request.Target, request.Index, request.Driver, request.Name))
+	}
+}
+
+// eq donne les six bandes de l'égaliseur d'une voie, lues à la demande.
+func (s *Server) eq(w http.ResponseWriter, r *http.Request) {
+	index, err := strconv.Atoi(r.URL.Query().Get("index"))
+	if err != nil {
+		http.Error(w, "numéro de voie invalide", http.StatusBadRequest)
+		return
+	}
+	cells, err := s.hub.EQ(r.Context(), r.URL.Query().Get("target"), index)
+	if err != nil {
+		reply(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string][]EQCell{"cells": cells})
+}
+
+func (s *Server) setEQ(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Target string `json:"target"`
+		Index  int    `json:"index"`
+		Cell   int    `json:"cell"`
+		EQCell
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.SetEQCell(r.Context(), request.Target, request.Index, request.Cell, request.EQCell))
 	}
 }
 
