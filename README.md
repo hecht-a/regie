@@ -31,9 +31,15 @@ runtime à installer.
   icône, son vrai volume et un Mute. C'est le mélangeur de volume de Windows : une
   application y apparaît quand elle commence à jouer, et y reste « en pause » un moment
   après. Son volume est réglé avant d'arriver dans Voicemeeter, donc avec toutes ses
-  éditions et sans toucher au reste de l'entrée. La liste est relue toutes les deux
-  secondes tant que la fenêtre est ouverte. Voicemeeter lui-même n'y figure pas : baisser
-  sa session baisserait tout le mixage.
+  éditions et sans toucher au reste de l'entrée. Voicemeeter lui-même n'y figure
+  pas : baisser sa session baisserait tout le mixage. Sous chaque curseur, une barre
+  montre le niveau de ce que l'application joue ; la liste est relue trois fois par
+  seconde tant que la fenêtre est ouverte.
+- **Diagnostic** (réglages, rubrique Régie) : essaie chaque fonction de Régie sur le
+  Voicemeeter et le PC de l'utilisateur, et dit pour chacune si elle a répondu. Les
+  essais d'écriture relisent un réglage de la première entrée et le réécrivent à
+  l'identique : rien ne change dans le mixage. « Voir le journal » affiche les dernières
+  lignes de `server.log`, sans code d'accès.
 - **État du PC** : sur tablette, la barre du haut affiche la charge du processeur et la
   mémoire occupée, rafraîchies toutes les deux secondes ; elles passent à l'orange à
   partir de 90 %.
@@ -366,6 +372,7 @@ toujours du même état.
 | `presets.go` | Effets préfaits : fournis, ou enregistrés depuis une voie |
 | `devices.go` | Périphériques audio : liste du PC et branchement d'une voie |
 | `eq.go` | Égaliseur paramétrique : lecture et réglage des six bandes d'une voie |
+| `diagnostic.go` | Diagnostic : essai de chaque fonction sur le Voicemeeter et le PC, journal |
 | `appsound.go`, `appsound_windows.go` | Volume par application : le mélangeur de volume de Windows |
 | `system.go`, `system_windows.go` | Charge du processeur et de la mémoire du PC |
 | `qr.go` | Générateur de QR code, vérifié contre une implémentation de référence (`testdata/`) |
