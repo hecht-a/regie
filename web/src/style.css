@@ -6,11 +6,13 @@
    --position (gain), --level (niveau instantané) et --peak (crête tenue). */
 
 /* La police de Régie : dessinée au même trait que les icônes, en quatre graisses. Ses
-   fichiers sont fabriqués par police/build.py, à la racine du dépôt. */
-@font-face { font-family: "Regie"; font-style: normal; font-weight: 300; font-display: swap; src: url("./fonts/Regie-Light.woff2") format("woff2"); }
-@font-face { font-family: "Regie"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/Regie-Regular.woff2") format("woff2"); }
-@font-face { font-family: "Regie"; font-style: normal; font-weight: 600; font-display: swap; src: url("./fonts/Regie-SemiBold.woff2") format("woff2"); }
-@font-face { font-family: "Regie"; font-style: normal; font-weight: 700; font-display: swap; src: url("./fonts/Regie-Bold.woff2") format("woff2"); }
+   fichiers sont fabriqués par police/build.py, à la racine du dépôt. Chaque fichier
+   couvre une plage de graisses : une graisse intermédiaire demandée plus bas (650, 750)
+   prend le fichier voisin le plus proche, et non le plus gras, dont les lettres s'empâtent. */
+@font-face { font-family: "Regie"; font-style: normal; font-weight: 100 349; font-display: swap; src: url("./fonts/Regie-Light.woff2") format("woff2"); }
+@font-face { font-family: "Regie"; font-style: normal; font-weight: 350 549; font-display: swap; src: url("./fonts/Regie-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Regie"; font-style: normal; font-weight: 550 699; font-display: swap; src: url("./fonts/Regie-SemiBold.woff2") format("woff2"); }
+@font-face { font-family: "Regie"; font-style: normal; font-weight: 700 900; font-display: swap; src: url("./fonts/Regie-Bold.woff2") format("woff2"); }
 
 /* Le thème est posé par l'application sur la page entière (data-theme) : celui de
    l'appareil, ou celui choisi dans les réglages. */

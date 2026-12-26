@@ -189,7 +189,7 @@ def superposition(donnees, sous_famille, trait, poids, caracteres, verticales) -
     em = getattr(donnees, "EM", build.EM_DE_REPLI)
     unite = CORPS / em
     montante_px = verticales[0] / build.UPM * CORPS
-    base = getattr(donnees, "LIGNE_DE_BASE", donnees.CAP)
+    base = build.assise(donnees, trait)
     bords = getattr(donnees, "BORDS", {})
     visibles = [c for c in caracteres if not build.est_un_blanc(c)]
     inter = donnees.INTER + (donnees.supplement_inter(trait) if hasattr(donnees, "supplement_inter") else 0)
@@ -224,20 +224,19 @@ def superposition(donnees, sous_famille, trait, poids, caracteres, verticales) -
 def main() -> int:
     analyse = argparse.ArgumentParser(description="Contrôle les fichiers produits par build.py.")
     analyse.add_argument("donnees", nargs="?", type=Chemin,
-                         help="chemin de police.py (par défaut : la copie gardée par build.py dans source/)")
+                         help="chemin de police.py (par défaut : celui qui est à côté de ce script)")
     analyse.add_argument("--dossier", type=Chemin, default=ICI, help="dossier qui contient dist/")
     analyse.add_argument("--points-en-croix", action="store_true",
                          help="à donner si build.py a été lancé avec cette option (points gardés en croix)")
     options = analyse.parse_args()
     demi_bras_max = 0 if options.points_en_croix else getattr(build.charger(
-        options.donnees or options.dossier / "source" / "police.py"), "TRAIT", 2) / 2
+        options.donnees or build.DONNEES_PAR_DEFAUT), "TRAIT", 2) / 2
     dossier = options.dossier
     # Par défaut : la copie des données que build.py a gardée à sa dernière exécution, pour comparer
     # les fichiers à ce qui a servi à les fabriquer (l'original peut avoir changé depuis).
-    source = options.donnees or dossier / "source" / "police.py"
+    source = options.donnees or build.DONNEES_PAR_DEFAUT
     donnees = build.charger(source)
     echelle = build.UPM / getattr(donnees, "EM", build.EM_DE_REPLI)
-    base = getattr(donnees, "LIGNE_DE_BASE", donnees.CAP)
     bords = getattr(donnees, "BORDS", {})
     attendus = [c for c in donnees.GLYPHS if len(c) == 1]
     print(f"Données : {source} ({len(attendus)} caractères)")
@@ -271,7 +270,7 @@ def main() -> int:
                     vides.append(caractere)
                     continue
                 if extension == "ttf":      # le woff2 porte les mêmes contours, vérifiés à l'identique plus bas
-                    segments, disques = encre_ideale(trace, inter / 2 + gauche, base, echelle, rayon, demi_bras_max)
+                    segments, disques = encre_ideale(trace, inter / 2 + gauche, build.assise(donnees, trait), echelle, rayon, demi_bras_max)
                     controles, ecarts = controle_de_l_encre(glyphe, glyf, segments, disques, rayon)
                     points += controles
                     if ecarts:

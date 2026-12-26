@@ -44,10 +44,12 @@ UPM = 1000
 # (sous-famille, épaisseur du trait en unités de grille, poids CSS)
 GRAISSES = (("Light", 1.5, 300), ("Regular", 2.0, 400), ("SemiBold", 2.5, 600), ("Bold", 3.0, 700))
 
-# Métriques verticales conseillées par le contrat de police.py, en unités de grille comptées depuis
-# la ligne de base : 21,5 + 6 = 27,5 unités, soit 1,25 corps pour un cadratin de 22.
-MONTANTE_CONSEILLEE = 21.5
-DESCENDANTE_CONSEILLEE = 6.0
+# Métriques verticales, en unités de grille comptées depuis la ligne de base : 21,75 + 5,75 =
+# 27,5 unités, soit 1,25 corps pour un cadratin de 22. Leur partage centre une capitale normale
+# (encre de 0 à 16) dans sa ligne : un libellé tombe au milieu de son bouton. Les accents des
+# capitales dépassent la montante, comme dans la plupart des polices ; rien n'est rogné pour autant.
+MONTANTE = 21.75
+DESCENDANTE = 5.75
 EM_DE_REPLI = 16 / 0.7            # sans EM dans les données : capitale normale visible = 0,7 corps
 CHASSE_NOTDEF = 8                 # .notdef : un cadre de la taille d'un chiffre
 SOULIGNE = 2.5                    # axe du souligné, en unités sous la ligne de base
@@ -105,6 +107,17 @@ def est_un_blanc(caractere: str) -> bool:
 
 
 # ------------------------------------------------------------------ du squelette au contour
+
+def assise(donnees, trait: float) -> float:
+    """Ordonnée (repère du dessin, y vers le bas) qui devient la ligne de base de la police.
+
+    Le dessin place l'AXE du trait sur sa ligne de base : l'encre en déborde d'un demi-trait, plus
+    ou moins selon la graisse. Dans la police, c'est le BAS de l'encre qui se pose sur la ligne de
+    base : le pied des lettres tombe alors sur une rangée de pixels au lieu d'être à cheval sur
+    deux (texte moins flou), et au même endroit dans les quatre graisses.
+    """
+    return getattr(donnees, "LIGNE_DE_BASE", donnees.CAP) + trait / 2
+
 
 def squelette(trace: str, decalage_x: float, base: float, echelle: float) -> pathops.Path:
     """Le tracé SVG (axe du trait, y vers le bas) en unités de police (y vers le haut)."""
@@ -497,7 +510,7 @@ def construire(donnees, sous_famille: str, trait: float, poids: int, verticales:
     bords = getattr(donnees, "BORDS", {})
     crenage = getattr(donnees, "KERN", {}) or {}
     inter = inter_de_la_graisse(donnees, trait)
-    base = getattr(donnees, "LIGNE_DE_BASE", donnees.CAP)
+    base = assise(donnees, trait)
     echelle = UPM / getattr(donnees, "EM", EM_DE_REPLI)
     largeur = trait * echelle
 
@@ -582,8 +595,8 @@ def construire(donnees, sous_famille: str, trait: float, poids: int, verticales:
     constructeur.setupNameTable(noms_de_la_police)
 
     gras = sous_famille == "Bold"
-    cap_visible = round((donnees.CAP + trait / 2) * echelle)
-    x_visible = round((getattr(donnees, "X_HAUT", donnees.CAP * 0.68) + trait / 2) * echelle)
+    cap_visible = round((donnees.CAP + trait) * echelle)
+    x_visible = round((getattr(donnees, "X_HAUT", donnees.CAP * 0.68) + trait) * echelle)
     constructeur.setupOS2(
         version=4,
         usWeightClass=poids,
@@ -603,7 +616,7 @@ def construire(donnees, sous_famille: str, trait: float, poids: int, verticales:
         usDefaultChar=0,
         usBreakChar=0x20,
     )
-    constructeur.setupPost(underlinePosition=round(-SOULIGNE * echelle + largeur / 2), underlineThickness=round(largeur))
+    constructeur.setupPost(underlinePosition=round(-SOULIGNE * echelle), underlineThickness=round(largeur))
     police = constructeur.font
     police["head"].macStyle = 1 if gras else 0
     police["head"].fontRevision = float(VERSION)
@@ -796,16 +809,18 @@ def main() -> int:
 
     # Première passe : toutes les graisses, pour connaître l'encre la plus haute et la plus basse et
     # donner les mêmes métriques verticales aux quatre fichiers.
-    conseil = {"montante": round(MONTANTE_CONSEILLEE * echelle), "descendante": round(DESCENDANTE_CONSEILLEE * echelle)}
+    conseil = {"montante": round(MONTANTE * echelle), "descendante": round(DESCENDANTE * echelle)}
     provisoire = dict(conseil, encre_haut=conseil["montante"], encre_bas=conseil["descendante"])
     controle = not options.sans_controle
     essais = [construire(donnees, nom, trait, poids, provisoire, controle, options.points_en_croix)
               for nom, trait, poids in GRAISSES]
     encre_haut = max(b["encre_haut"] for _, b in essais)
     encre_bas = max(b["encre_bas"] for _, b in essais)
+    # La ligne (montante + descendante) est la même dans les quatre fichiers et ne suit pas l'encre
+    # la plus haute : seules les bornes « win », qui disent où rogner, la couvrent.
     verticales = {
-        "montante": max(conseil["montante"], encre_haut),
-        "descendante": max(conseil["descendante"], encre_bas),
+        "montante": conseil["montante"],
+        "descendante": conseil["descendante"],
         "encre_haut": max(conseil["montante"], encre_haut),
         "encre_bas": max(conseil["descendante"], encre_bas),
     }

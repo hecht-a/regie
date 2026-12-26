@@ -10,7 +10,8 @@ Europe de l'Ouest, chiffres à chasse fixe, signes), 151 paires de crénage, qua
 | `controle.py` | Recharge les fichiers produits et les vérifie : caractères présents, avances, encre, sens des contours. |
 
 Les fichiers embarqués par l'application sont dans `web/src/fonts/` (les quatre `woff2`) ; leurs
-`@font-face` sont en tête de `web/src/style.css`.
+`@font-face` sont en tête de `web/src/style.css`, avec une plage de graisses par fichier (Light 100–349,
+Regular 350–549, SemiBold 550–699, Bold 700–900).
 
 ## Modifier la police
 
@@ -31,6 +32,11 @@ texte ; ni l'un ni l'autre ne sont versionnés.
 - Graisses : Light (trait de 1,5, poids 300), Regular (2, 400), SemiBold (2,5, 600), Bold (3, 700).
   La même donnée sert aux quatre, seule l'épaisseur du trait change ; l'espacement s'élargit un peu
   avec la graisse.
+- Le dessin place l'axe du trait sur sa ligne de base ; dans la police, c'est le bas de l'encre qui
+  s'y pose. Le pied des lettres tombe ainsi sur une rangée de pixels, et au même endroit dans les
+  quatre graisses : le texte est plus net, et un mot en gras ne descend pas plus bas que ses voisins.
+- Ligne de 1,25 corps (montante 989, descendante 261 sur 1000), partagée pour qu'une capitale soit
+  centrée dans sa ligne. Les accents des capitales dépassent la montante, sans être rognés.
 - Le « : » placé entre deux chiffres se centre sur eux (fonction OpenType `calt`) : `17:30` est
   centré, `Scène : Jeu` reste sur la ligne de base.
 - Les points (deux-points, i, j, tréma) sont rendus en disques ; `--points-en-croix` les garde tels
