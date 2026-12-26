@@ -26,7 +26,8 @@ runtime à installer.
   périphérique sur lequel elle est branchée. « Changer » liste ceux du PC, tels que
   Voicemeeter les propose, rangés par pilote (WDM, MME, KS, et ASIO pour la sortie A1) ;
   « Aucun périphérique » débranche la voie.
-- **Volume par application** (bouton au haut-parleur, en haut à droite) : la liste des
+- **Volume par application** (« Applications » dans le rail, sur tablette ; bouton au
+  haut-parleur, en haut à droite, sur téléphone) : la liste des
   applications qui jouent du son sur le PC, détectée toute seule, avec pour chacune son
   icône, son vrai volume et un Mute. C'est le mélangeur de volume de Windows : une
   application y apparaît quand elle commence à jouer, et y reste « en pause » un moment
@@ -54,7 +55,8 @@ runtime à installer.
   fader teintés) : huit couleurs prêtes, ou n'importe quelle autre par la dernière
   pastille, qui ouvre le sélecteur de couleur de l'appareil. Dans les réglages, « Réorganiser les voies » ouvre un mode où l'on
   glisse les voies pour changer leur ordre, entrées et sorties séparément.
-- **Routage par liens** (bouton à deux points reliés, en haut à droite) : les entrées à
+- **Routage par liens** (« Liens » dans le rail, sur tablette ; bouton à deux points
+  reliés, en haut à droite, sur téléphone) : les entrées à
   gauche, les sorties à droite, et toute la largeur entre les deux pour les liens, un
   ruban de la couleur de son entrée par envoi. On tire d'une carte à une autre pour
   créer un lien ; refaire le même glissé le retire (le tracé passe alors au rouge).
@@ -81,7 +83,7 @@ runtime à installer.
   est simplement laissé de côté. Les réglages fins du compresseur et de la porte
   restent dans Voicemeeter. Les entrées virtuelles n'ont pas d'envoi vers
   les effets partagés, et les effets externes demandent un pilote ASIO sur la sortie A1.
-- **Réglages** (bouton en haut à droite), en cinq rubriques : Voies (affichage et
+- **Réglages** (en bas du rail sur tablette, en haut à droite sur téléphone), en cinq rubriques : Voies (affichage et
   ordre), Scènes, Macros, Aide (rappel des gestes) et Régie (version, mise à jour,
   redémarrage du moteur audio). La fenêtre reste au-dessus du clavier de la tablette.
 - **Messages** : chaque action des réglages est confirmée par un message bref, une
@@ -175,7 +177,7 @@ runtime à installer.
   absente de la liste (celles du Microsoft Store n'y figurent pas), il suffit de lui
   créer un raccourci dans le menu Démarrer. Les raccourcis de désinstallation sont
   écartés.
-- **Pavé de boutons** (bouton aux quatre carrés, en haut à droite, sur tablette) : les
+- **Pavé de boutons** (« Boutons » dans le rail, sur tablette) : les
   boutons macro en plein écran, sur une grille libre. Ce choix est retenu par l'appareil,
   pour une tablette qui ne sert qu'à cela. « Organiser » permet de glisser chaque bouton
   où l'on veut et de l'agrandir en tirant son coin ; un bouton ne se pose que sur une
@@ -250,8 +252,26 @@ runtime à installer.
   tablette la réduit à 256 px et l'envoie en PNG, sans les informations que porte une
   photo ; le PC la range dans `images\` et la supprime quand plus aucun bouton ne s'en
   sert.
-- **Poignée des macros** : entre les voies et les macros, une poignée se glisse pour
-  répartir la largeur. Élargie, la colonne aligne plusieurs boutons par rangée.
+- **Coquille de la tablette** : à partir de 720 px de large, un rail de navigation tient
+  le bord gauche (Console, Boutons, Liens, puis Applications, Scènes et Réglages, qui
+  ouvrent leur fenêtre). La barre du haut dit la page affichée, la scène en cours (une
+  pastille qui ouvre le menu des scènes : un appui y rappelle une scène) et l'état du PC ;
+  le cadenas et l'écran de repos y restent. La console range les voies en trois groupes :
+  entrées matérielles, entrées virtuelles, sorties. Le téléphone garde sa barre et ses
+  onglets.
+- **Bandeau du bas** (tablette) : le morceau en cours, ses commandes, le choix du lecteur,
+  et trois boutons du pavé gardés sous la main sur toutes les pages. Ils se choisissent
+  par appareil dans Réglages › Interface ; sans choix, ce sont les trois premiers.
+- **Colonne de boutons et poignée** : sur tablette, la console laisse toute la largeur aux
+  voies. « Colonne de boutons dans la console » (Réglages › Interface, par appareil)
+  ramène tous les boutons à droite des voies ; une poignée se glisse alors entre les deux
+  pour répartir la largeur. Élargie, la colonne aligne plusieurs boutons par rangée.
+- **Police de Régie** : l'interface s'écrit dans sa propre police, dessinée au même trait
+  que les icônes, en quatre graisses (204 caractères : français et Europe de l'Ouest,
+  chiffres à chasse fixe). Elle est embarquée dans l'exécutable, rien ne vient d'Internet.
+  « Celle de l'appareil » (Réglages › Interface) rend la police du système, par appareil.
+- **Thème** : celui de l'appareil, ou « Sombre » ou « Clair » imposé sur cet appareil
+  (Réglages › Interface).
 - **Alerte de solo** : dès qu'une entrée est en solo, même masquée, un bouton orange le
   signale en haut de l'écran ; un appui désactive tous les solos.
 - **Verrouillage** (cadenas) : un appui bloque tous les réglages, les VU-mètres restent
@@ -471,4 +491,5 @@ toujours du même état.
 | `tray_windows.go` | Icône de la zone de notification |
 | `demo.go` | Voicemeeter simulé (mode `--demo` et tests) |
 | `web/` | Interface en React et TypeScript : sources dans `web/src`, construite dans `web/dist` puis embarquée dans l'exécutable |
+| `police/` | La police de l'interface : son dessin (`police.py`) et sa fabrication en fichiers `woff2` (voir `police/LISEZMOI.md`) |
 | `e2e/` | Tests de bout en bout en émulation tactile |
