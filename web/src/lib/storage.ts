@@ -10,6 +10,8 @@ export const STORAGE_KEYS = {
   padStyle: "regie-pad-style",
   padShape: "regie-pad-shape",
   layoutLock: "regie-layout-lock",
+  pinned: "regie-pinned",
+  restDelay: "regie-rest-delay",
 } as const;
 
 type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

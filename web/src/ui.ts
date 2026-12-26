@@ -2,7 +2,7 @@ import { errorMessage } from "./api";
 import { folderItems } from "./lib/folders";
 import type { PadShape, PadStyle } from "./lib/look";
 import { STORAGE_KEYS, store, storeFlag } from "./lib/storage";
-import { getState, setState, type IconStroke, type Screen, type SettingsTab, type ShownTab } from "./store";
+import { getState, setState, type IconStroke, type PinnedChannel, type Screen, type SettingsTab, type ShownTab } from "./store";
 import type { Bank, LinkSelection } from "./types";
 
 // Actions sur l'interface elle-même : messages, vues, fenêtres, verrou.
@@ -109,6 +109,20 @@ export function setLayoutLock(layoutLock: boolean) {
   storeFlag(STORAGE_KEYS.layoutLock, layoutLock);
   setState(current => ({ layoutLock, arranging: current.arranging && !layoutLock, reordering: current.reordering && !layoutLock }));
 }
+
+// Voie épinglée : elle sort de sa banque et reste au bord gauche de la console pendant que
+// les autres défilent. Une seule à la fois, retenue sur cet appareil.
+export function setPinned(pinned: PinnedChannel | null) {
+  store(STORAGE_KEYS.pinned, pinned ? `${pinned.bank}:${pinned.index}` : "");
+  setState({ pinned });
+}
+
+// Écran de repos : affiché à la demande, ou après un moment sans appui sur cet appareil.
+export function setRestDelay(restDelay: number) {
+  store(STORAGE_KEYS.restDelay, String(restDelay));
+  setState({ restDelay });
+}
+export const setResting = (resting: boolean) => setState({ resting });
 
 // Les réglages se rouvrent toujours sur une liste, jamais sur un éditeur laissé ouvert.
 export const closeSettings = () => setState(current => ({ settings: { ...current.settings, open: false }, macroEditor: null }));

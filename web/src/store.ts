@@ -17,6 +17,24 @@ const storedIconStroke = () => ICON_STROKES.find(stroke => stroke === readStored
 const storedPadStyle = () => BUTTON_STYLES.find(([style]) => style === readStored(STORAGE_KEYS.padStyle))?.[0] ?? DEFAULT_PAD_STYLE;
 const storedPadShape = () => BUTTON_SHAPES.find(([shape]) => shape === readStored(STORAGE_KEYS.padShape))?.[0] ?? DEFAULT_PAD_SHAPE;
 
+// Voie épinglée au bord gauche de la console, sur cet appareil.
+export interface PinnedChannel {
+  bank: Bank;
+  index: number;
+}
+
+function storedPinned(): PinnedChannel | null {
+  const [, bank, index] = /^(strips|buses):(\d{1,2})$/.exec(readStored(STORAGE_KEYS.pinned) ?? "") ?? [];
+  return bank ? { bank: bank as Bank, index: Number(index) } : null;
+}
+
+// Délai avant l'écran de repos, en minutes ; 0 : jamais.
+export const REST_DELAY_MAX = 60;
+function storedRestDelay(): number {
+  const minutes = Number(readStored(STORAGE_KEYS.restDelay));
+  return Number.isFinite(minutes) && minutes > 0 && minutes <= REST_DELAY_MAX ? minutes : 0;
+}
+
 export interface AppState {
   server: MixerState | null;          // dernier état reçu de Voicemeeter
   view: Record<Bank, Channel[]>;      // ce qui est affiché : un réglage s'y voit avant la réponse du serveur
@@ -43,6 +61,9 @@ export interface AppState {
   padShape: PadShape;
   layoutLock: boolean;                // sur cet appareil, ni rangement du pavé ni réorganisation des voies
   folder: number | null;              // dossier du pavé déplié : un seul à la fois
+  pinned: PinnedChannel | null;       // voie qui reste au bord gauche de la console, sur cet appareil
+  restDelay: number;                  // minutes sans appui avant l'écran de repos, sur cet appareil ; 0 : jamais
+  resting: boolean;                   // l'écran de repos est affiché
 }
 
 // Demande d'ouverture de l'éditeur de bouton. `id` nul : un nouveau bouton. `from` dit où
@@ -80,6 +101,9 @@ let state: AppState = {
   padShape: storedPadShape(),
   layoutLock: readFlag(STORAGE_KEYS.layoutLock),
   folder: null,
+  pinned: storedPinned(),
+  restDelay: storedRestDelay(),
+  resting: false,
 };
 
 const listeners = new Set<() => void>();

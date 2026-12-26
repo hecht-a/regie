@@ -127,6 +127,7 @@ export function describeMacro(macro: MacroShape) {
     }
     case "media": return `Touche « ${macro.media ? MEDIA_KEYS[macro.media].caption : "?"} »`;
     case "label": return "Titre de zone";
+    case "rest": return "Affiche l'écran de repos";
     case "folder": {
       const items = macro.items?.length ?? 0;
       return `Dossier · ${items} bouton${items > 1 ? "s" : ""}`;

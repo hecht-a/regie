@@ -9,7 +9,7 @@ import { macroImageUrl } from "../lib/image";
 import { appIconUrl, holdMacro, MEDIA_KEYS, pulseMacro, releaseMacro, switchMacro, triggerLongPress } from "../macros";
 import { useStore } from "../store";
 import type { Macro, MacroShape } from "../types";
-import { showToast, toggleFolder } from "../ui";
+import { setResting, showToast, toggleFolder } from "../ui";
 import { Glyph, IconMark } from "./Glyph";
 import { FaderCell, ValueCell } from "./LiveCells";
 
@@ -36,6 +36,7 @@ export function MacroIcon({ macro, active }: { macro: MacroShape; active?: boole
   if (macro.kind === "app" && macro.app) return <AppIcon key={macro.app} id={macro.app} />;
   if (macro.kind === "media" && macro.media) return <Glyph name={MEDIA_KEYS[macro.media].icon} />;
   if (macro.kind === "folder") return <Glyph name="folder" />;
+  if (macro.kind === "rest") return <Glyph name="moon" />;
   return "";
 }
 
@@ -47,7 +48,7 @@ interface FaceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 // Un bouton sans icône ne peut pas n'afficher que son icône : il garde son libellé.
 function hasIcon(macro: MacroShape) {
-  return Boolean(macro.image) || isDrawable(macro.icon) || (macro.kind === "app" && Boolean(macro.app)) || (macro.kind === "media" && Boolean(macro.media)) || macro.kind === "folder";
+  return Boolean(macro.image) || isDrawable(macro.icon) || (macro.kind === "app" && Boolean(macro.app)) || (macro.kind === "media" && Boolean(macro.media)) || macro.kind === "folder" || macro.kind === "rest";
 }
 
 // L'apparence d'un bouton macro : icône, libellé, couleur et encre assortie.
@@ -112,6 +113,9 @@ export const MacroButton = memo(function MacroButton({ macro }: { macro: Macro }
   if (macro.kind === "fader") return <FaderCell macro={macro} />;
   // Un dossier n'agit pas sur le PC : il déplie ses boutons sous lui, et les replie.
   if (macro.kind === "folder") return <MacroFace macro={macro} data-folder="true" aria-expanded={unfolded} onClick={() => toggleFolder(macro.id)} />;
+
+  // L'écran de repos non plus : il s'affiche sur cet appareil.
+  if (macro.kind === "rest") return <MacroFace macro={macro} data-rest="true" onClick={() => setResting(true)} />;
 
   if (macro.mode === "hold") {
     const release = () => releaseMacro(macro.id);

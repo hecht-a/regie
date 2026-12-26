@@ -4,7 +4,8 @@ import { classes, displayName, formatGain, formatNumber, GAIN_MAX, GAIN_MIN, ori
 import { nudgeGain, toggle, toggleRoute } from "../mixer";
 import { useStore } from "../store";
 import { TARGETS, type Bank, type Channel, type Device } from "../types";
-import { closeSheet, notify, report, showToast } from "../ui";
+import { useConsoleLayout } from "../hooks/useMediaQuery";
+import { closeSheet, notify, report, setPinned, showToast } from "../ui";
 import { Dialog } from "./Dialog";
 import { ChannelName, IconMark } from "./Glyph";
 import { IconPicker } from "./IconPicker";
@@ -180,6 +181,9 @@ export function ChannelSheet() {
   const sheet = useStore(state => state.sheet);
   const channel = useStore(state => (state.sheet ? state.view[state.sheet.bank][state.sheet.index] : undefined));
   const hidden = useStore(state => (state.sheet ? state.server?.[state.sheet.bank][state.sheet.index]?.hidden : false));
+  // Épingler n'a de sens qu'en vue console, là où les voies défilent de côté.
+  const wide = useConsoleLayout();
+  const pinned = useStore(state => state.sheet !== null && state.pinned?.bank === state.sheet.bank && state.pinned.index === state.sheet.index);
   const buses = useStore(state => state.view.buses);
   const routes = useStore(state => state.server?.routes) ?? [];
   const sendTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -223,6 +227,15 @@ export function ChannelSheet() {
               <button type="button" id="sheet-solo" className="toggle solo" aria-pressed={channel.solo} onClick={() => toggle(sheet.bank, sheet.index, "solo")}>Solo</button>
             )}
           </div>
+          {wide && (
+            <label className="editor-line switch-line sheet-pin">
+              <span className="editor-line-text">
+                <b>Épingler à gauche</b>
+                <small>Sur cet appareil, la voie reste visible pendant que les autres défilent</small>
+              </span>
+              <input id="sheet-pin" type="checkbox" role="switch" checked={pinned} onChange={event => setPinned(event.target.checked ? { bank: sheet.bank, index: sheet.index } : null)} />
+            </label>
+          )}
           {(channel.group === "in" || channel.group === "out") && (
             <DeviceField key={`device:${sheet.bank}:${sheet.index}`} bank={sheet.bank} index={sheet.index} channel={channel} />
           )}

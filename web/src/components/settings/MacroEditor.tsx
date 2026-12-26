@@ -82,6 +82,7 @@ const ACTION_FAMILIES: readonly { caption: string; actions: readonly ActionCard[
       { kind: "fader", icon: "fader", title: "Curseur de volume", detail: "Une voie ou une application" },
       { kind: "label", icon: "title", title: "Titre de zone", detail: "Un intertitre, qui n'agit pas" },
       { kind: "folder", icon: "folder", title: "Dossier", detail: "Déplie un groupe de boutons" },
+      { kind: "rest", icon: "moon", title: "Écran de repos", detail: "Assombrit l'écran, avec l'heure" },
     ],
   },
 ];
@@ -271,8 +272,8 @@ function toDraft(id: number, fields: Fields): MacroDraft {
   const held = kind === "mute" && fields.muteStyle !== "toggle";
   // Un titre, une case en direct ou un curseur ne se pressent pas comme un bouton.
   const passive = kind === "label" || kind === "value" || kind === "fader";
-  // Un dossier a l'allure d'un bouton, mais ne fait qu'ouvrir les siens.
-  const inert = passive || kind === "folder";
+  // Un dossier ou un écran de repos a l'allure d'un bouton, mais n'agit que sur la tablette.
+  const inert = passive || kind === "folder" || kind === "rest";
   const mode: MacroMode = kind === "" ? fields.mode : held ? "hold" : kind === "mute" || kind === "route" ? "toggle" : "pulse";
   return {
     id,
@@ -896,7 +897,7 @@ const STEPS: readonly (readonly [id: Step, caption: string])[] = [
 function traitsOf(draft: MacroDraft) {
   const live = draft.kind === "value" || draft.kind === "fader";   // case en direct, curseur
   const title = draft.kind === "label";
-  const acts = !live && !title && draft.kind !== "folder";         // se presse et agit
+  const acts = !live && !title && draft.kind !== "folder" && draft.kind !== "rest";   // se presse et agit sur le PC
   return { live, title, acts, lights: acts && draft.mode !== "pulse", holds: draft.mode === "hold" };
 }
 
@@ -948,6 +949,9 @@ function SettingsStep({ fields, set, around, draft, onChooseApp, onChangeAction 
       <ValueFields fields={fields} set={set} view={around.view} />
       <FaderFields fields={fields} set={set} view={around.view} />
       <FolderFields fields={fields} set={set} choices={around.foldable} />
+      <ActionFields kinds="rest" action={fields.action}>
+        <p id="macro-rest-hint" className="settings-hint">Ce bouton assombrit l'écran de l'appareil où on le touche, avec l'heure et le morceau en cours. Un appui n'importe où le referme. Rien à régler ici.</p>
+      </ActionFields>
       <GainFields fields={fields} set={set} />
       {title && <p className="settings-hint">Un titre de zone n'a rien à régler : il sépare les boutons du pavé. Son texte se saisit à l'étape suivante.</p>}
       {/* Un bouton maintenu agit dès que le doigt se pose : ni appui long, ni confirmation. */}

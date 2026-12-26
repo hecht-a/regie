@@ -2290,3 +2290,33 @@ body[data-view="patch"] .tabs { display: none; }
 
 /* La scène active : celle que regardent les boutons conditionnels. */
 .scene[aria-current="true"] { border-color: var(--accent); }
+
+/* Voie épinglée : accrochée au bord gauche de la console, contre l'échelle, pendant que les
+   autres défilent dessous. */
+.bank.pinned { position: sticky; z-index: 1; left: 26px; padding-right: 8px; border-right: 1px solid var(--line); background: var(--bg); box-shadow: 14px 0 14px -12px rgb(0 0 0 / 0.7); }
+.pinned .group-caption { overflow: hidden; color: var(--accent); text-overflow: ellipsis; }
+.sheet-pin { margin: 0; }
+
+/* Écran de repos : l'heure et le morceau en cours, estompés sur fond noir. */
+.rest { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #8f99a5; }
+.rest::backdrop { background: #000; }
+.rest[open] { display: grid; place-items: center; }
+.rest-content { display: grid; justify-items: center; gap: 10px; padding: 24px; text-align: center; transition: transform 2s ease; }
+.rest-clock { color: #c6ced7; font-size: clamp(76px, 22vw, 230px); font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
+.rest-date { margin: 0; font-size: clamp(16px, 2.4vw, 24px); }
+.rest-date::first-letter { text-transform: uppercase; }
+.rest-track { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px 16px; width: min(560px, 86vw); margin-top: 40px; text-align: left; }
+.rest-cover { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 10px; background: #14181d; object-fit: cover; font-size: 28px; opacity: 0.85; }
+.rest-text { display: grid; gap: 2px; min-width: 0; }
+.rest-text strong, .rest-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rest-text strong { color: #c6ced7; font-size: 18px; }
+.rest-text small { font-size: 14px; }
+.rest-keys { display: flex; gap: 10px; }
+.rest-keys button { display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; background: #171c22; color: #c6ced7; font-size: 22px; }
+.rest .live-progress-bar { background: #1d232a; }
+.rest-hint { margin: 32px 0 0; font-size: 13px; opacity: 0.55; }
+
+/* Choix du délai avant l'écran de repos. */
+.look-choices.rest-delays { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.rest-delays button { min-height: 44px; }
+.rest-delays .rest-now { grid-column: 1 / -1; }

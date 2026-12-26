@@ -48,7 +48,7 @@ export type MacroMode = "pulse" | "toggle" | "hold";
 // Ce qu'un bouton montre, et à quelle taille ; une valeur vide est le réglage d'origine.
 export type MacroDisplay = "" | "icon" | "label";
 export type MacroSize = "" | "small" | "large" | "fit";
-export type MacroKind = "" | "scene" | "mute" | "gain" | "app" | "route" | "media" | "label" | "value" | "fader" | "folder";
+export type MacroKind = "" | "scene" | "mute" | "gain" | "app" | "route" | "media" | "label" | "value" | "fader" | "folder" | "rest";
 // Condition d'affichage d'un bouton ; vide : toujours visible.
 export type ShowIf = "" | "app" | "scene";
 // Ce que montre une case en direct.

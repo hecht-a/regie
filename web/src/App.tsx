@@ -1,11 +1,12 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { AppsSheet } from "./components/AppsSheet";
-import { Bank } from "./components/Bank";
+import { Bank, PinnedChannel } from "./components/Bank";
 import { ChannelSheet } from "./components/ChannelSheet";
 import { LinkSheet } from "./components/LinkSheet";
 import { MacroPanel } from "./components/MacroPanel";
 import { Messages, ReorderBar } from "./components/Messages";
 import { Patch } from "./components/Patch";
+import { RestScreen } from "./components/RestScreen";
 import { Settings } from "./components/settings/Settings";
 import { Splitter } from "./components/Splitter";
 import { Toast } from "./components/Toast";
@@ -82,6 +83,7 @@ export function App() {
         <Patch />
         <div id="mixer" className="mixer">
           <Scale />
+          <PinnedChannel />
           <Bank bank="strips" />
           <Bank bank="buses" />
         </div>
@@ -92,6 +94,7 @@ export function App() {
       <LinkSheet />
       <AppsSheet />
       <Settings />
+      <RestScreen />
     </>
   );
 }

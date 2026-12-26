@@ -532,7 +532,7 @@ check("un nouveau bouton commence par son action, « Bouton de MacroButtons » c
   await editorStep() === "action" && await evaluate(`document.querySelector('#macro-actions [aria-checked="true"]').dataset.kind`) === ""
   && await count("#macro-submit") === 0 && await count("#macro-back") === 0, await editorStep());
 check("les actions sont rangées en trois familles", (await texts("#macro-actions .editor-caption")).join("|") === "Sur les voies du mixeur|Sur le PC|Sur le pavé lui-même"
-  && await count("#macro-actions .action-card") === 11, await texts("#macro-actions .editor-caption"));
+  && await count("#macro-actions .action-card") === 12, await texts("#macro-actions .editor-caption"));
 await tap("#macro-next");
 check("« Suivant » mène aux réglages de l'action", await editorStep() === "settings" && (await texts("#macro-action-line b"))[0] === "Bouton de MacroButtons", await editorStep());
 await tap("#macro-next");
@@ -2094,6 +2094,106 @@ await tap("#settings [data-settings-tab='channels']");
 check("déverrouillée, « Réorganiser les voies » revient", await count("#reorder-start") === 1 && await count("#reorder-locked") === 0);
 await tap("#settings-close");
 check("déverrouillée, « Organiser » revient", await page.visible("#pad-arrange"));
+
+section("Voie épinglée et écran de repos");
+await page.device(1080, 810);
+await page.reload();
+await sleep(900);
+if (await evaluate(`document.querySelector("main").classList.contains("is-pad")`)) await tap("#pad-toggle");
+await sleep(500);
+const firstStrip = await evaluate(`Number(document.querySelector("#strips .channel").dataset.index)`);
+const stripsInBank = () => count("#strips .channel");
+const stripsBefore = await stripsInBank();
+const pinnedIndex = () => evaluate(`Number(document.querySelector("#pinned .channel")?.dataset.index ?? -1)`);
+const pinChecked = () => evaluate(`document.getElementById("sheet-pin").checked`);
+await tap("#strips .channel-head", 0);
+await sleep(400);
+check("le panneau d'une voie propose de l'épingler, et rien ne l'est d'origine", await count("#sheet-pin") === 1 && await pinChecked() === false && await pinnedIndex() === -1);
+await tap("#sheet-pin");
+await tap("#sheet-close");
+await sleep(400);
+check("épinglée, la voie quitte sa banque pour le bord gauche", await pinnedIndex() === firstStrip && await stripsInBank() === stripsBefore - 1
+  && await count(`#strips .channel[data-index="${firstStrip}"]`) === 0, [await pinnedIndex(), await stripsInBank()]);
+// Une fenêtre plus étroite, toujours en vue console : les voies ne tiennent plus et défilent.
+await page.device(760, 810);
+await sleep(500);
+await evaluate(`document.getElementById("mixer").scrollLeft = 10000`);
+await sleep(400);
+const pinnedPlace = await evaluate(`(() => {
+  const mixer = document.getElementById("mixer");
+  const pinned = document.getElementById("pinned").getBoundingClientRect();
+  const scale = document.querySelector("#mixer .scale").getBoundingClientRect();
+  return { scrolled: Math.round(mixer.scrollLeft), gap: Math.round(pinned.left - scale.right), scaleLeft: Math.round(scale.left - mixer.getBoundingClientRect().left) };
+})()`);
+check("les autres voies défilent, elle reste contre l'échelle", pinnedPlace.scrolled > 100 && pinnedPlace.gap === 0 && pinnedPlace.scaleLeft === 0, pinnedPlace);
+await page.reload();
+await sleep(900);
+check("la voie épinglée est retenue sur cet appareil", await pinnedIndex() === firstStrip);
+await page.device(390, 844);
+await sleep(600);
+check("en vue liste rien ne défile de côté : la voie garde sa place", await count("#pinned") === 0 && await count(`#strips .channel[data-index="${firstStrip}"]`) === 1);
+await page.device(1080, 810);
+await sleep(600);
+await tap("#pinned .channel-head");
+await sleep(400);
+check("son panneau la montre épinglée", await pinChecked() === true);
+await tap("#sheet-pin");
+await tap("#sheet-close");
+await sleep(400);
+check("désépinglée, elle retrouve sa banque", await pinnedIndex() === -1 && await stripsInBank() === stripsBefore);
+
+// Écran de repos : à la demande, depuis les réglages.
+const restOpen = () => evaluate(`document.getElementById("rest").open`);
+const restDelay = () => evaluate(`document.querySelector('#rest-delays [aria-checked="true"]')?.dataset.minutes ?? ""`);
+const restPlaying = () => evaluate(`document.querySelector('#rest [data-key="playPause"]').getAttribute("aria-pressed")`);
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='interface']");
+check("l'écran de repos est d'origine sur « Jamais »", await restDelay() === "0" && !(await restOpen()), await restDelay());
+check("avec l'écran de repos, la rubrique Interface ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
+await tap("#rest-now");
+await sleep(600);
+check("« Afficher maintenant » montre l'heure et le morceau en cours, par-dessus les réglages", await restOpen() && /^\d{2}:\d{2}$/.test((await texts("#rest-clock"))[0])
+  && (await texts("#rest-title"))[0].length > 0 && await evaluate(`document.elementFromPoint(20, 20).closest("#rest") !== null`), await texts("#rest-clock"));
+const wasPlaying = await restPlaying();
+await tap('#rest [data-key="playPause"]');
+await sleep(1500);
+check("ses commandes agissent sur le lecteur sans le refermer", await restOpen() && await restPlaying() !== wasPlaying, [wasPlaying, await restPlaying()]);
+await tap('#rest [data-key="playPause"]');
+await sleep(1200);
+await tap("#rest-clock");
+await sleep(400);
+check("un appui ailleurs le referme, et l'on retrouve les réglages", !(await restOpen()) && await page.visible("#rest-delays"));
+await tap('#rest-delays [data-minutes="5"]');
+check("le délai choisi est retenu sur cet appareil", await restDelay() === "5" && await evaluate(`localStorage.getItem("regie-rest-delay")`) === "5", await restDelay());
+await tap("#settings-close");
+// Sans appui : un délai de trois secondes, posé à la main pour ne pas attendre une minute.
+await evaluate(`localStorage.setItem("regie-rest-delay", "0.05")`);
+await page.reload();
+await sleep(1500);
+const restedEarly = await restOpen();
+await sleep(2600);
+check("sans appui pendant le délai, l'écran de repos s'affiche de lui-même", !restedEarly && await restOpen(), restedEarly);
+await tap("#rest-clock");
+await sleep(500);
+const restedAgainEarly = await restOpen();
+await sleep(3600);
+check("refermé, il revient après un nouveau délai sans appui", !restedAgainEarly && await restOpen(), restedAgainEarly);
+await evaluate(`localStorage.removeItem("regie-rest-delay")`);
+await page.reload();
+await sleep(900);
+
+// Écran de repos : depuis un bouton du pavé.
+await api("/api/macros/save", { kind: "rest", label: "Repos e2e" });
+await sleep(700);
+await tap("#pad-toggle");
+await sleep(800);
+check("le bouton d'écran de repos porte une icône de lune sans qu'on la choisisse", await evaluate(`[...document.querySelectorAll("#macro-list .macro[data-rest]")].some(face => face.querySelector("svg.glyph")?.dataset.icon === "moon")`));
+await tapMacro("Repos e2e");
+await sleep(600);
+check("un bouton « Écran de repos » l'affiche depuis le pavé", await restOpen());
+await tap("#rest-clock");
+await sleep(400);
+check("et un appui rend le pavé", !(await restOpen()) && (await padLabels()).includes("Repos e2e"));
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

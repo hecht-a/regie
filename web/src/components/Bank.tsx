@@ -18,7 +18,9 @@ export function Bank({ bank }: { bank: BankName }) {
   const channels = useStore(state => state.server?.[bank]);
   const active = useStore(state => state.tab === bank);
   const horizontal = useConsoleLayout();
-  const shown = order && channels ? order.filter(index => !channels[index].hidden) : [];
+  // En vue console, la voie épinglée quitte sa banque pour le bord gauche.
+  const pinned = useStore(state => (horizontal && state.pinned?.bank === bank ? state.pinned.index : -1));
+  const shown = order && channels ? order.filter(index => !channels[index].hidden && index !== pinned) : [];
 
   return (
     <div
@@ -46,6 +48,31 @@ export function Bank({ bank }: { bank: BankName }) {
           </DragDropProvider>
         </section>
       )}
+    </div>
+  );
+}
+
+// La voie épinglée : sortie de sa banque, elle reste accrochée au bord gauche de la console
+// pendant que les autres défilent. En vue liste rien ne défile de côté : elle garde sa place.
+export function PinnedChannel() {
+  const horizontal = useConsoleLayout();
+  const pinned = useStore(state => state.pinned);
+  const shown = useStore(state => {
+    const channel = state.pinned && state.server?.[state.pinned.bank][state.pinned.index];
+    return Boolean(channel) && !channel?.hidden;
+  });
+  if (!pinned || !horizontal || !shown) return null;
+  return (
+    <div id="pinned" className="bank pinned" style={{ "--count": 1 } as CSSProperties}>
+      <section className="group">
+        <h2 className="group-caption">Épinglée</h2>
+        {/* Une voie se déclare triable : il lui faut ce cadre, même si elle y est seule. */}
+        <DragDropProvider sensors={dragSensors}>
+          <ul className="channels">
+            <ChannelStrip bank={pinned.bank} index={pinned.index} position={0} />
+          </ul>
+        </DragDropProvider>
+      </section>
     </div>
   );
 }
