@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -18,6 +19,7 @@ const (
 	macroPageAdd        = "add"
 	macroPageRename     = "rename"
 	macroPageDelete     = "delete"
+	macroPagePalette    = "palette"
 	maxMacroPageNameLen = 16
 )
 
@@ -85,6 +87,7 @@ func (h *Hub) EditMacroPages(ctx context.Context, action, name, to string) error
 		updated := h.config
 		updated.MacroPages = slices.Clone(h.config.MacroPages)
 		updated.Macros = slices.Clone(h.config.Macros)
+		updated.MacroPalettes = maps.Clone(h.config.MacroPalettes)
 		var err error
 		switch action {
 		case macroPageAdd:
@@ -93,6 +96,8 @@ func (h *Hub) EditMacroPages(ctx context.Context, action, name, to string) error
 			err = updated.renameMacroPage(name, to)
 		case macroPageDelete:
 			err = updated.deleteMacroPage(name)
+		case macroPagePalette:
+			err = updated.setPagePalette(name, to)
 		default:
 			err = fmt.Errorf("action inconnue : %q", action)
 		}
@@ -136,6 +141,11 @@ func (c *Config) renameMacroPage(from, to string) error {
 	}
 	old := c.MacroPages[position]
 	c.MacroPages[position] = to
+	// La palette suit le nom de la page ; celle de la première a une clé vide, qui ne change pas.
+	if palette, found := c.MacroPalettes[old]; found && position > 0 {
+		delete(c.MacroPalettes, old)
+		c.MacroPalettes[to] = palette
+	}
 	for i := range c.Macros {
 		if c.Macros[i].Page != "" && strings.EqualFold(c.Macros[i].Page, old) {
 			c.Macros[i].Page = to
@@ -157,6 +167,17 @@ func (c *Config) deleteMacroPage(name string) error {
 	removed := c.MacroPages[position]
 	c.MacroPages = slices.Delete(c.MacroPages, position, position+1)
 	first := c.MacroPages[0]
+	// La palette de la page retirée part avec elle ; si c'était la première, celle de la
+	// page qui prend sa place devient celle de la première.
+	if position == 0 {
+		delete(c.MacroPalettes, "")
+		if palette, found := c.MacroPalettes[first]; found {
+			delete(c.MacroPalettes, first)
+			c.MacroPalettes[""] = palette
+		}
+	} else {
+		delete(c.MacroPalettes, removed)
+	}
 	for i := range c.Macros {
 		switch {
 		case position == 0 && c.Macros[i].Page == "":
@@ -173,5 +194,32 @@ func (c *Config) deleteMacroPage(name string) error {
 	if len(c.MacroPages) == 1 {
 		c.MacroPages = nil
 	}
+	return nil
+}
+
+// setPagePalette donne une palette à une page du pavé, ou la lui retire (palette vide).
+// Sans page déclarée, le nom vide désigne l'unique grille.
+func (c *Config) setPagePalette(name, palette string) error {
+	if !slices.Contains(macroPalettes, palette) {
+		return fmt.Errorf("palette inconnue : %q", palette)
+	}
+	key := ""
+	if name != "" {
+		position := c.pageIndex(name)
+		if position < 0 {
+			return fmt.Errorf("page inconnue : %q", name)
+		}
+		if position > 0 {
+			key = c.MacroPages[position]
+		}
+	}
+	if palette == "" {
+		delete(c.MacroPalettes, key)
+		return nil
+	}
+	if c.MacroPalettes == nil {
+		c.MacroPalettes = map[string]string{}
+	}
+	c.MacroPalettes[key] = palette
 	return nil
 }

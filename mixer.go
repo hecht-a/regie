@@ -245,8 +245,10 @@ type State struct {
 	Presets    []PresetInfo  `json:"presets"`
 	Macros     []MacroState  `json:"macros"`
 	MacroPages []string      `json:"macroPages"`
-	Strips     []Channel     `json:"strips"`
-	Buses      []Channel     `json:"buses"`
+	// Palette des pages du pavé qui en ont une ; la première page a pour clé une chaîne vide.
+	MacroPalettes map[string]string `json:"macroPalettes"`
+	Strips        []Channel         `json:"strips"`
+	Buses         []Channel         `json:"buses"`
 }
 
 // Levels porte les niveaux en dixièmes de dB, un par strip puis un par bus.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 	"testing"
@@ -150,5 +151,86 @@ func TestTitlesLongPressAndHiddenButtons(t *testing.T) {
 	state = waitForState(t, stream, func(state State) bool { return len(state.Macros) == 3 })
 	if macroByLabel(t, state, "Micro").LongPress != 0 {
 		t.Errorf("appui long vers un bouton supprimé : %+v", macroByLabel(t, state, "Micro"))
+	}
+}
+
+func TestAPageHasAPaletteThatFollowsItsNameAndLeavesWithIt(t *testing.T) {
+	server, stream := startHubServer(t, ConfigStore{}, nil)
+	page := func(body string) int { return post(t, server, "/api/macros/pages", body) }
+	palettes := func(wanted map[string]string) State {
+		t.Helper()
+		return waitForState(t, stream, func(state State) bool { return maps.Equal(state.MacroPalettes, wanted) })
+	}
+	post(t, server, "/api/set", `{"target":"strip","index":0,"param":"mute","value":0}`)
+	if state := waitForState(t, stream, func(State) bool { return true }); state.MacroPalettes == nil {
+		t.Error("sans palette choisie, l'interface reçoit quand même un objet vide")
+	}
+
+	// Sans page déclarée, la grille unique a pour nom une chaîne vide.
+	if status := page(`{"action":"palette","name":"","to":"ocean"}`); status != http.StatusNoContent {
+		t.Fatalf("palette de la grille unique : statut %d", status)
+	}
+	palettes(map[string]string{"": "ocean"})
+	for body, reason := range map[string]string{
+		`{"action":"palette","name":"","to":"fluo"}`:        "palette inconnue",
+		`{"action":"palette","name":"Absente","to":"mist"}`: "page inconnue",
+		`{"action":"palette","name":"","to":"#ff0000"}`:     "une palette n'est pas une couleur libre",
+	} {
+		if status := page(body); status != http.StatusBadRequest {
+			t.Errorf("%s : statut %d ; attendu 400", reason, status)
+		}
+	}
+
+	page(`{"action":"add","name":"Musique"}`)
+	page(`{"action":"add","name":"Guitare"}`)
+	// La première page se désigne par son nom comme par une chaîne vide ; la casse est ignorée.
+	page(`{"action":"palette","name":"principale","to":"slate"}`)
+	page(`{"action":"palette","name":"musique","to":"ember"}`)
+	page(`{"action":"palette","name":"Guitare","to":"mist"}`)
+	palettes(map[string]string{"": "slate", "Musique": "ember", "Guitare": "mist"})
+
+	page(`{"action":"rename","name":"Musique","to":"Sons"}`)
+	palettes(map[string]string{"": "slate", "Sons": "ember", "Guitare": "mist"})
+	page(`{"action":"palette","name":"Guitare","to":""}`)
+	palettes(map[string]string{"": "slate", "Sons": "ember"})
+	// La première page supprimée, la suivante prend sa place, avec sa palette.
+	page(`{"action":"delete","name":"Principale"}`)
+	palettes(map[string]string{"": "ember"})
+	page(`{"action":"delete","name":"Guitare"}`)
+	state := palettes(map[string]string{"": "ember"})
+	if len(state.MacroPages) != 0 {
+		t.Errorf("une seule page restante : plus d'onglets, %v", state.MacroPages)
+	}
+}
+
+func TestAButtonHasAStyleAndAShapeFromClosedLists(t *testing.T) {
+	server, stream := startHubServer(t, ConfigStore{}, nil)
+	save := func(body string) int { return post(t, server, "/api/macros/save", body) }
+	if status := save(`{"index":1,"label":"Contour","mode":"toggle","style":"outline","shape":"pill"}`); status != http.StatusNoContent {
+		t.Fatalf("bouton en contour et en gélule : statut %d", status)
+	}
+	save(`{"index":2,"label":"Comme le pavé","mode":"pulse"}`)
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 2 })
+	if styled := macroByLabel(t, state, "Contour"); styled.Style != "outline" || styled.Shape != "pill" {
+		t.Errorf("style et forme gardés : %q, %q", styled.Style, styled.Shape)
+	}
+	if plain := macroByLabel(t, state, "Comme le pavé"); plain.Style != "" || plain.Shape != "" {
+		t.Errorf("sans choix, le bouton suit le pavé : %q, %q", plain.Style, plain.Shape)
+	}
+	// Un titre de zone n'a pas l'allure d'un bouton : son style et sa forme sont effacés.
+	save(`{"kind":"label","label":"Zone","style":"outline","shape":"pill"}`)
+	state = waitForState(t, stream, func(state State) bool { return len(state.Macros) == 3 })
+	if title := macroByLabel(t, state, "Zone"); title.Style != "" || title.Shape != "" {
+		t.Errorf("titre de zone : style %q, forme %q ; attendu aucun", title.Style, title.Shape)
+	}
+	for _, body := range []string{
+		`{"index":3,"label":"X","mode":"pulse","style":"neon"}`,
+		`{"index":3,"label":"X","mode":"pulse","shape":"star"}`,
+		`{"index":3,"label":"X","mode":"pulse","style":"Outline"}`,
+		`{"index":3,"label":"X","mode":"pulse","shape":"border-radius:0"}`,
+	} {
+		if status := save(body); status != http.StatusBadRequest {
+			t.Errorf("%s : statut %d ; attendu 400", body, status)
+		}
 	}
 }

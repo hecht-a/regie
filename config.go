@@ -58,6 +58,11 @@ const (
 var (
 	macroDisplays = []string{"", "icon", "label"}
 	macroSizes    = []string{"", "small", "large", "fit"}
+	// Style et forme d'un bouton ; vide : ceux que l'appareil a choisis pour tout le pavé.
+	macroStyles = []string{"", "solid", "outline", "subtle"}
+	macroShapes = []string{"", "rounded", "square", "pill"}
+	// Palettes de couleurs d'une page du pavé ; vide : les couleurs d'origine.
+	macroPalettes = []string{"", "pastel", "mist", "ocean", "ember", "slate"}
 )
 
 // appSoundPattern décrit l'identifiant d'une application du mélangeur de Windows : le nom
@@ -153,6 +158,8 @@ type Macro struct {
 	Confirm  bool         `json:"confirm,omitempty"` // demande un second appui avant d'agir
 	Display  string       `json:"display,omitempty"` // ce que montre le bouton : tout (vide), « icon » ou « label »
 	Size     string       `json:"size,omitempty"`    // taille de l'icône et du texte : normale (vide), « small », « large », « fit »
+	Style    string       `json:"style,omitempty"`   // plein (« solid »), contour (« outline »), discret (« subtle ») ; vide : comme le pavé
+	Shape    string       `json:"shape,omitempty"`   // coins doux (« rounded »), vifs (« square »), gélule (« pill ») ; vide : comme le pavé
 	ColorOn  string       `json:"colorOn,omitempty"` // couleur du bouton quand il est allumé ; vide : la même
 	Page     string       `json:"page,omitempty"`    // page du pavé où il se trouve ; vide : la première
 	Value    string       `json:"value,omitempty"`   // ce que montre une case en direct
@@ -212,6 +219,12 @@ func normalizeMacro(macro Macro) (Macro, error) {
 	if !slices.Contains(macroSizes, macro.Size) {
 		return macro, fmt.Errorf("taille inconnue : %q", macro.Size)
 	}
+	if !slices.Contains(macroStyles, macro.Style) {
+		return macro, fmt.Errorf("style inconnu : %q", macro.Style)
+	}
+	if !slices.Contains(macroShapes, macro.Shape) {
+		return macro, fmt.Errorf("forme inconnue : %q", macro.Shape)
+	}
 	if macro.Icon, err = normalizeIcon(macro.Icon); err != nil {
 		return macro, err
 	}
@@ -235,7 +248,8 @@ func normalizeMacro(macro Macro) (Macro, error) {
 		macro.LongPress = 0
 	}
 	if passive {
-		macro.Hidden = false
+		// Un titre ou une case en direct n'a pas l'allure d'un bouton : ni style ni forme.
+		macro.Hidden, macro.Style, macro.Shape = false, "", ""
 	}
 	if macro.Image != "" && !imageIDPattern.MatchString(macro.Image) {
 		return macro, errors.New("image invalide")
@@ -444,6 +458,9 @@ type Config struct {
 	Presets      []Preset       `json:"presets,omitempty"` // effets enregistrés depuis une voie
 	Macros       []Macro        `json:"macros"`
 	MacroPages   []string       `json:"macroPages,omitempty"` // pages du pavé ; vide : une seule grille
+	// Palette de chaque page, par son nom ; la première page se note par une clé vide,
+	// comme pour les boutons. Une page absente garde les couleurs d'origine.
+	MacroPalettes map[string]string `json:"macroPalettes,omitempty"`
 }
 
 // normalizeOrder valide un ordre d'affichage : des index de voies, sans doublon.

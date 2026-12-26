@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"runtime"
 	"slices"
 	"strings"
@@ -943,6 +944,8 @@ func (h *Hub) decorate(state *State) {
 	state.Scenes = h.config.sceneNames()
 	state.Presets = h.presetInfos()
 	state.MacroPages = append([]string{}, h.config.MacroPages...) // jamais nul : l'interface attend une liste
+	state.MacroPalettes = map[string]string{}
+	maps.Copy(state.MacroPalettes, h.config.MacroPalettes)
 	state.Macros = make([]MacroState, len(h.config.Macros))
 	for i, macro := range h.config.Macros {
 		state.Macros[i] = MacroState{Macro: macro, On: h.macroOn[macro.Index]}
