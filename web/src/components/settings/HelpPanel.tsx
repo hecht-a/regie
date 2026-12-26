@@ -68,6 +68,10 @@ export function HelpPanel() {
       <dd>À l'étape « Apparence », sous « Plus d'options », « Afficher ce bouton » le réserve aux moments où il sert : quand une application du PC est ouverte (Discord, un jeu), ou quand une scène est active, c'est-à-dire la dernière rappelée ou enregistrée, entourée dans la barre du haut. Le reste du temps il s'efface du pavé ; pendant le rangement il reste à sa place, estompé. Le PC ne sait pas dire si une application du Microsoft Store est ouverte : le bouton reste alors affiché.</dd>
       <dt>Verrouiller la disposition</dt>
       <dd>Dans Réglages › Interface, « Verrouiller la disposition » retire « Organiser » du pavé et « Réorganiser les voies » des réglages, sur cet appareil seulement : rien ne se déplace par erreur, et tout le reste continue de marcher.</dd>
+      <dt>Épingler une voie</dt>
+      <dd>Sur la console, quand les voies ne tiennent pas toutes à l'écran, elles défilent de côté. Touche le nom d'une voie puis « Épingler à gauche » : elle sort du rang et reste contre l'échelle pendant que les autres défilent. Une seule voie à la fois, sur cet appareil seulement ; le même interrupteur la remet à sa place.</dd>
+      <dt>Écran de repos</dt>
+      <dd>Dans Réglages › Interface, choisis après combien de temps sans appui l'écran s'assombrit pour ne montrer que l'heure et le morceau en cours, avec lecture ou pause et suivant. Un appui ailleurs le referme. « Afficher maintenant », ou un bouton du pavé d'action « Écran de repos », l'affiche à la demande. Régie ne peut pas empêcher la tablette de se mettre en veille : règle son verrouillage automatique sur « Jamais » si l'écran de repos doit rester affiché.</dd>
       <dt>Icône seule, taille, couleur allumé</dt>
       <dd>À l'étape « Apparence », sous « Plus d'options » : « Affichage » cache le libellé ou l'icône, « Taille » grossit l'icône et le texte ou les ajuste à la case, et une seconde couleur peut marquer le bouton quand il est allumé.</dd>
       <dt>Savoir ce qui marche chez toi</dt>

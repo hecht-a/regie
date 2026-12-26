@@ -237,6 +237,14 @@ runtime à installer.
   sait pas (application du Microsoft Store, raccourci internet), le bouton reste affiché.
 - **Verrou de disposition** : dans Réglages › Interface, retire « Organiser » du pavé et
   « Réorganiser les voies » sur cet appareil, pour ne rien déplacer par erreur.
+- **Voie épinglée** : dans le panneau d'une voie, « Épingler à gauche » la sort de sa
+  banque et la garde contre l'échelle pendant que les autres défilent. Une seule voie,
+  en vue console, retenue par appareil.
+- **Écran de repos** : après un délai sans appui réglé par appareil (Réglages › Interface),
+  ou à la demande (« Afficher maintenant », bouton d'action « Écran de repos »), l'écran
+  passe au noir avec l'heure, le morceau en cours et ses commandes. La page étant servie
+  en HTTP simple, elle ne peut pas retenir la veille de l'appareil : c'est son
+  verrouillage automatique qu'il faut régler sur « Jamais ».
 - **Image d'un bouton** : une photo ou un logo de l'appareil à la place de l'icône, dans
   l'onglet « Image » du sélecteur. La
   tablette la réduit à 256 px et l'envoie en PNG, sans les informations que porte une
