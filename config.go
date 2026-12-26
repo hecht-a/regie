@@ -43,6 +43,7 @@ const (
 	macroKindLabel  = "label"  // n'agit pas : un titre posé sur le pavé pour séparer des zones
 	macroKindValue  = "value"  // case en direct : montre le morceau en cours, un niveau, la charge du PC
 	macroKindFader  = "fader"  // curseur posé sur le pavé : le niveau d'une voie ou le volume d'une application
+	macroKindStrip  = "strip"  // tuile de voie : la tranche d'une voie posée sur le pavé (fader, vumètre, coupure)
 	macroKindFolder = "folder" // n'agit pas sur le PC : déplie un groupe d'autres boutons dans le pavé
 	macroKindRest   = "rest"   // n'agit pas sur le PC : affiche l'écran de repos de la tablette
 
@@ -61,7 +62,7 @@ var (
 	macroDisplays = []string{"", "icon", "label"}
 	macroSizes    = []string{"", "small", "large", "fit"}
 	// Style et forme d'un bouton ; vide : ceux que l'appareil a choisis pour tout le pavé.
-	macroStyles = []string{"", "solid", "outline", "subtle"}
+	macroStyles = []string{"", "solid", "outline", "subtle", "tinted"}
 	macroShapes = []string{"", "rounded", "square", "pill"}
 	// Palettes de couleurs d'une page du pavé ; vide : les couleurs d'origine.
 	macroPalettes = []string{"", "pastel", "mist", "ocean", "ember", "slate"}
@@ -160,7 +161,7 @@ type Macro struct {
 	Confirm  bool         `json:"confirm,omitempty"` // demande un second appui avant d'agir
 	Display  string       `json:"display,omitempty"` // ce que montre le bouton : tout (vide), « icon » ou « label »
 	Size     string       `json:"size,omitempty"`    // taille de l'icône et du texte : normale (vide), « small », « large », « fit »
-	Style    string       `json:"style,omitempty"`   // plein (« solid »), contour (« outline »), discret (« subtle ») ; vide : comme le pavé
+	Style    string       `json:"style,omitempty"`   // plein (« solid »), contour (« outline »), discret (« subtle »), teinté (« tinted ») ; vide : comme le pavé
 	Shape    string       `json:"shape,omitempty"`   // coins doux (« rounded »), vifs (« square »), gélule (« pill ») ; vide : comme le pavé
 	ColorOn  string       `json:"colorOn,omitempty"` // couleur du bouton quand il est allumé ; vide : la même
 	Page     string       `json:"page,omitempty"`    // page du pavé où il se trouve ; vide : la première
@@ -274,10 +275,10 @@ func normalizeMacro(macro Macro) (Macro, error) {
 }
 
 // isPassiveKind reconnaît ce qui ne se presse pas comme un bouton : un titre, une case en
-// direct, un curseur, et ce qui n'agit que sur la tablette : le dossier, qui déplie ses
-// boutons, et l'écran de repos.
+// direct, un curseur, une tuile de voie, et ce qui n'agit que sur la tablette : le dossier,
+// qui déplie ses boutons, et l'écran de repos.
 func isPassiveKind(kind string) bool {
-	return slices.Contains([]string{macroKindLabel, macroKindValue, macroKindFader, macroKindFolder, macroKindRest}, kind)
+	return slices.Contains([]string{macroKindLabel, macroKindValue, macroKindFader, macroKindStrip, macroKindFolder, macroKindRest}, kind)
 }
 
 // normalizeMacroAction valide ce que fait le bouton et efface les champs que son action
@@ -370,6 +371,16 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 			if len(action.Channels) != 1 {
 				return macro, errors.New("un curseur règle une seule voie")
 			}
+		}
+		action.Mode = macroPulse
+	case macroKindStrip:
+		// La tuile ne désigne que sa voie : niveau et coupure passent par les mêmes
+		// commandes que la console.
+		if action.Channels, err = normalizeChannels(macro.Channels); err != nil {
+			return macro, err
+		}
+		if len(action.Channels) != 1 {
+			return macro, errors.New("une tuile montre une seule voie")
 		}
 		action.Mode = macroPulse
 	case macroKindFolder:

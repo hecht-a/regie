@@ -213,6 +213,42 @@ func TestLiveCellsAndFadersAreDeclaredFromClosedLists(t *testing.T) {
 	}
 }
 
+func TestAStripTileShowsOneChannelAndATintedButtonIsAccepted(t *testing.T) {
+	server, _ := startPlayerServer(t, ConfigStore{}, &fakePlayer{}, nil)
+	stream := openStream(t, server)
+	waitForState(t, stream, func(State) bool { return true })
+	for _, body := range []string{
+		`{"label":"Micro","kind":"strip","channels":[{"target":"strip","index":0}],"style":"tinted","shape":"pill","confirm":true,"longPress":2,"hidden":true}`,
+		`{"label":"Casque","kind":"strip","channels":[{"target":"bus","index":0}]}`,
+		`{"label":"Bureau","kind":"scene","scene":"Bureau","style":"tinted"}`,
+	} {
+		if status := post(t, server, "/api/macros/save", body); status != http.StatusNoContent {
+			t.Fatalf("déclaration %s : statut %d", body, status)
+		}
+	}
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 3 })
+	// Une tuile n'a pas l'allure d'un bouton : ni style, ni forme, ni confirmation, ni appui long.
+	if tile := state.Macros[0]; len(tile.Channels) != 1 || tile.Style != "" || tile.Shape != "" || tile.Confirm || tile.Hidden || tile.LongPress != 0 || tile.On {
+		t.Errorf("tuile de voie : %+v", tile)
+	}
+	if button := state.Macros[2]; button.Style != "tinted" {
+		t.Errorf("bouton teinté : %+v", button)
+	}
+	if status := post(t, server, "/api/macros/trigger", `{"id":1,"on":true}`); status != http.StatusBadRequest {
+		t.Errorf("tuile touchée : statut %d ; attendu 400", status)
+	}
+	for _, body := range []string{
+		`{"label":"x","kind":"strip"}`,
+		`{"label":"x","kind":"strip","channels":[{"target":"strip","index":0},{"target":"strip","index":1}]}`,
+		`{"label":"x","kind":"strip","channels":[{"target":"strip","index":99}]}`,
+		`{"label":"x","kind":"scene","scene":"Bureau","style":"glossy"}`,
+	} {
+		if status := post(t, server, "/api/macros/save", body); status != http.StatusBadRequest {
+			t.Errorf("%s : statut %d ; attendu 400", body, status)
+		}
+	}
+}
+
 func TestButtonImagesAreCheckedStoredAndCleanedUp(t *testing.T) {
 	store := ConfigStore{path: filepath.Join(t.TempDir(), "config.json")}
 	server, hub := startPlayerServer(t, store, &fakePlayer{}, nil)
