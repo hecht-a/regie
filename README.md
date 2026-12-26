@@ -29,7 +29,9 @@ runtime à installer.
 - **Volume par application** (« Applications » dans le rail, sur tablette ; bouton au
   haut-parleur, en haut à droite, sur téléphone) : la liste des
   applications qui jouent du son sur le PC, détectée toute seule, avec pour chacune son
-  icône, son vrai volume et un Mute. C'est le mélangeur de volume de Windows : une
+  icône, son vrai volume et un Mute. Sur tablette, c'est une page, qui commence par la
+  sortie d'écoute (la première sortie affichée, A1 d'ordinaire) : son niveau et son Mute,
+  ceux de la console. C'est le mélangeur de volume de Windows : une
   application y apparaît quand elle commence à jouer, et y reste « en pause » un moment
   après. Son volume est réglé avant d'arriver dans Voicemeeter, donc avec toutes ses
   éditions et sans toucher au reste de l'entrée. Voicemeeter lui-même n'y figure
@@ -61,7 +63,9 @@ runtime à installer.
   ruban de la couleur de son entrée par envoi. On tire d'une carte à une autre pour
   créer un lien ; refaire le même glissé le retire (le tracé passe alors au rouge).
   Toucher un lien, une entrée ou une sortie ouvre un panneau en bas de l'écran, et fait
-  ressortir les liens concernés. Chaque carte porte le niveau de sa voie : une barre
+  ressortir les liens concernés. Sur tablette, ce panneau s'ancre sous la baie, qui reste
+  à portée : toucher une autre carte y passe directement, toucher à côté des cartes le
+  referme. Chaque carte porte le niveau de sa voie : une barre
   verticale verte, jaune puis rouge sur son bord intérieur, là où partent ou arrivent
   ses liens (à droite pour une entrée, à gauche pour une sortie, dont le nom se cale à
   droite). Une voie coupée garde sa barre, sans couleur.
@@ -83,9 +87,12 @@ runtime à installer.
   est simplement laissé de côté. Les réglages fins du compresseur et de la porte
   restent dans Voicemeeter. Les entrées virtuelles n'ont pas d'envoi vers
   les effets partagés, et les effets externes demandent un pilote ASIO sur la sortie A1.
-- **Réglages** (en bas du rail sur tablette, en haut à droite sur téléphone), en cinq rubriques : Voies (affichage et
-  ordre), Scènes, Macros, Aide (rappel des gestes) et Régie (version, mise à jour,
-  redémarrage du moteur audio). La fenêtre reste au-dessus du clavier de la tablette.
+- **Réglages** (en bas du rail sur tablette, en haut à droite sur téléphone). Sur
+  tablette, une page à deux colonnes : la liste des rubriques à gauche (Voies, Boutons,
+  Interface, Aide, Régie), la rubrique choisie à droite. Sur téléphone, une fenêtre à
+  onglets, avec en plus les scènes. Voies règle l'affichage et l'ordre, Aide rappelle les
+  gestes, Régie donne la version, la mise à jour et le redémarrage du moteur audio. La
+  page comme la fenêtre restent au-dessus du clavier.
 - **Messages** : chaque action des réglages est confirmée par un message bref, une
   erreur s'affiche en rouge. À la première ouverture, un message d'accueil renvoie vers
   l'aide ; il disparaît dès qu'une scène ou un bouton macro existe.
@@ -112,8 +119,12 @@ runtime à installer.
   appuis.
 - **Scènes** : un état complet du mixeur (gains, mutes, envois vers les sorties et leur
   niveau, effets des voies, envois et retours des effets partagés ; pas le solo)
-  enregistré sous un nom. Un premier appui sur la scène l'arme, un second la
-  rappelle : un appui accidentel ne change donc rien.
+  enregistré sous un nom. Sur tablette, la page « Scènes » du rail en montre une carte
+  chacune : « Rappeler », « Enregistrer ici » (remplace la scène par l'état actuel, en
+  deux appuis), « Renommer » (les boutons qui rappellent la scène ou en dépendent suivent
+  le nouveau nom) et supprimer, en deux appuis aussi ; une dernière carte en enregistre
+  une nouvelle. Sur téléphone, elles sont dans les réglages : un premier appui sur la
+  scène l'arme, un second la rappelle, un appui accidentel ne change donc rien.
 - **Boutons macro** : les boutons de l'application MacroButtons se pilotent depuis une
   colonne « Macros » (un onglet sur téléphone). Comme l'API ne donne ni leur liste ni
   leur nom, chaque bouton se déclare dans les réglages, rubrique Macros :
@@ -253,8 +264,10 @@ runtime à installer.
   photo ; le PC la range dans `images\` et la supprime quand plus aucun bouton ne s'en
   sert.
 - **Coquille de la tablette** : à partir de 720 px de large, un rail de navigation tient
-  le bord gauche (Console, Boutons, Liens, puis Applications, Scènes et Réglages, qui
-  ouvrent leur fenêtre). La barre du haut dit la page affichée, la scène en cours (une
+  le bord gauche, une entrée par page : Console, Boutons, Liens, Applications, Scènes et
+  Réglages. Les trois dernières se posent à la place de la vue, sans fenêtre ni voile : le
+  rail, la barre du haut et le bandeau restent à portée, et un second appui sur leur
+  entrée rend la vue quittée. La barre du haut dit la page affichée, la scène en cours (une
   pastille qui ouvre le menu des scènes : un appui y rappelle une scène) et l'état du PC ;
   le cadenas et l'écran de repos y restent. La console range les voies en trois groupes :
   entrées matérielles, entrées virtuelles, sorties. Le téléphone garde sa barre et ses
