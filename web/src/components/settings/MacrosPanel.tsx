@@ -1,11 +1,12 @@
 import { RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers";
 import { DragDropProvider } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
-import { memo, useCallback, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { post } from "../../api";
 import { useInk } from "../../hooks/useInk";
 import { usePagePalette } from "../../hooks/usePagePalette";
 import { colorProps } from "../../lib/color";
+import { foldersOf } from "../../lib/folders";
 import { moveItem } from "../../lib/format";
 import { dragSensors } from "../../lib/sortable";
 import { describeMacro } from "../../macros";
@@ -31,11 +32,12 @@ function saveMacroOrder(macros: Macro[]) {
 interface RowProps {
   macro: Macro;
   position: number;
+  folder?: string;   // le dossier où il est rangé
   onEdit: (macro: Macro) => void;
 }
 
 // Une ligne de la liste : elle se déplace par sa poignée, pas par le reste de la ligne.
-const MacroRow = memo(function MacroRow({ macro, position, onEdit }: RowProps) {
+const MacroRow = memo(function MacroRow({ macro, position, folder, onEdit }: RowProps) {
   const { ref, handleRef, isDragSource } = useSortable({ id: macro.id, index: position });
   const palette = usePagePalette(macro.page);
   const chip = useInk<HTMLSpanElement>(macro.color, palette);
@@ -50,7 +52,7 @@ const MacroRow = memo(function MacroRow({ macro, position, onEdit }: RowProps) {
       <span ref={chip} className="macro-chip" aria-hidden="true" data-palette={palette} {...colorProps(macro.color)}><MacroIcon macro={macro} /></span>
       <div className="macro-row-text">
         <strong>{macro.label}</strong>
-        <small>{[describeMacro(macro), macro.group, macro.page, macro.hidden && "masqué"].filter(Boolean).join(" · ")}</small>
+        <small>{[describeMacro(macro), macro.group, macro.page, folder && `dans « ${folder} »`, macro.showIf && "sous condition", macro.hidden && "masqué"].filter(Boolean).join(" · ")}</small>
       </div>
       <button type="button" data-action="edit" onClick={() => onEdit(macro)}>Modifier</button>
       <button type="button" data-action="delete" onClick={remove}>Supprimer</button>
@@ -60,6 +62,7 @@ const MacroRow = memo(function MacroRow({ macro, position, onEdit }: RowProps) {
 
 // Les lignes se déplacent par leur poignée ; l'ordre est enregistré au lâcher.
 function MacroRows({ macros, onEdit }: { macros: Macro[]; onEdit: (macro: Macro) => void }) {
+  const folders = useMemo(() => foldersOf(macros), [macros]);
   return (
     <DragDropProvider
       sensors={dragSensors}
@@ -71,7 +74,7 @@ function MacroRows({ macros, onEdit }: { macros: Macro[]; onEdit: (macro: Macro)
       }}
     >
       <ul id="settings-macros" className="macro-rows">
-        {macros.map((macro, position) => <MacroRow key={macro.id} macro={macro} position={position} onEdit={onEdit} />)}
+        {macros.map((macro, position) => <MacroRow key={macro.id} macro={macro} position={position} folder={folders.get(macro.id)?.label} onEdit={onEdit} />)}
       </ul>
     </DragDropProvider>
   );

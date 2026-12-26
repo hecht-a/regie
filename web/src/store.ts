@@ -40,6 +40,8 @@ export interface AppState {
   iconStroke: IconStroke;             // retenue sur cet appareil
   padStyle: PadStyle;                 // style et forme des boutons du pavé, sur cet appareil
   padShape: PadShape;
+  layoutLock: boolean;                // sur cet appareil, ni rangement du pavé ni réorganisation des voies
+  folder: number | null;              // dossier du pavé déplié : un seul à la fois
 }
 
 // Demande d'ouverture de l'éditeur de bouton. `id` nul : un nouveau bouton. `from` dit où
@@ -74,6 +76,8 @@ let state: AppState = {
   iconStroke: storedIconStroke(),
   padStyle: storedPadStyle(),
   padShape: storedPadShape(),
+  layoutLock: readFlag(STORAGE_KEYS.layoutLock),
+  folder: null,
 };
 
 const listeners = new Set<() => void>();

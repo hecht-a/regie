@@ -48,7 +48,9 @@ export type MacroMode = "pulse" | "toggle" | "hold";
 // Ce qu'un bouton montre, et à quelle taille ; une valeur vide est le réglage d'origine.
 export type MacroDisplay = "" | "icon" | "label";
 export type MacroSize = "" | "small" | "large" | "fit";
-export type MacroKind = "" | "scene" | "mute" | "gain" | "app" | "route" | "media" | "label" | "value" | "fader";
+export type MacroKind = "" | "scene" | "mute" | "gain" | "app" | "route" | "media" | "label" | "value" | "fader" | "folder";
+// Condition d'affichage d'un bouton ; vide : toujours visible.
+export type ShowIf = "" | "app" | "scene";
 // Ce que montre une case en direct.
 export type LiveValue = "playing" | "level" | "system";
 // Touches multimédia qu'un bouton peut presser sur le PC : la liste est fermée, côté PC aussi.
@@ -95,6 +97,10 @@ export interface MacroShape {
   value?: LiveValue;     // ce que montre une case en direct
   sound?: string;        // application dont un curseur règle le volume
   image?: string;        // empreinte d'une image envoyée, à la place de l'icône
+  items?: number[];      // boutons rangés dans un dossier, par identifiant, dans l'ordre
+  showIf?: ShowIf;       // n'apparaît que si une application est ouverte, ou une scène active
+  showApp?: string;      // l'application de la condition, par son identifiant du menu Démarrer
+  showScene?: string;    // la scène de la condition
 }
 
 // Place d'un bouton sur la grille du pavé, en cases.
@@ -104,6 +110,7 @@ export interface Macro extends MacroShape {
   id: number;
   on: boolean;
   cell?: MacroCell;      // absente tant que le bouton n'a pas été rangé à la main
+  dormant?: boolean;     // sa condition d'affichage n'est pas remplie : il n'est pas montré
 }
 
 // Un périphérique audio du PC, tel que Voicemeeter le propose, avec son pilote.
@@ -168,6 +175,7 @@ export interface MixerState {
   macros: Macro[];
   macroPages: string[];  // pages du pavé ; vide : une seule grille
   macroPalettes: Record<string, string>;   // palette des pages qui en ont une ; la première a un nom vide
+  activeScene: string;   // dernière scène rappelée ou enregistrée ; vide : aucune
   strips: Channel[];
   buses: Channel[];
 }

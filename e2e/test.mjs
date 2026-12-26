@@ -531,8 +531,8 @@ check("« Ajouter un bouton » ouvre l'éditeur à la place de la liste", await 
 check("un nouveau bouton commence par son action, « Bouton de MacroButtons » choisi comme avant",
   await editorStep() === "action" && await evaluate(`document.querySelector('#macro-actions [aria-checked="true"]').dataset.kind`) === ""
   && await count("#macro-submit") === 0 && await count("#macro-back") === 0, await editorStep());
-check("les actions sont rangées en trois familles", (await texts("#macro-actions .editor-caption")).join("|") === "Sur les voies du mixeur|Sur le PC|Sur le pavé, sans appui"
-  && await count("#macro-actions .action-card") === 10, await texts("#macro-actions .editor-caption"));
+check("les actions sont rangées en trois familles", (await texts("#macro-actions .editor-caption")).join("|") === "Sur les voies du mixeur|Sur le PC|Sur le pavé lui-même"
+  && await count("#macro-actions .action-card") === 11, await texts("#macro-actions .editor-caption"));
 await tap("#macro-next");
 check("« Suivant » mène aux réglages de l'action", await editorStep() === "settings" && (await texts("#macro-action-line b"))[0] === "Bouton de MacroButtons", await editorStep());
 await tap("#macro-next");
@@ -1883,6 +1883,172 @@ await sleep(600);
 check("revenir à « Régie » rend les couleurs d'origine", await tintOf("Micro pavé") === "|rgb(229, 72, 77)|dark", await tintOf("Micro pavé"));
 await tap("#pad-arrange-done");
 check("le rangement terminé, les palettes se replient", await count("#pad-palettes") === 0);
+
+section("Dossier, bouton conditionnel et verrou de disposition");
+const folderOpen = async () => await count("#folder-band") === 1;
+const folderItemLabels = () => texts("#macro-list [data-folder-item] .macro-label");
+// Le haut de chaque case du pavé, hors boutons dépliés d'un dossier, et le bas du dossier.
+const cellTops = () => evaluate(`Object.fromEntries([...document.querySelectorAll("#macro-list .macro-cell:not([data-folder-item])")].map(cell => [cell.dataset.id, Math.round(cell.getBoundingClientRect().top)]))`);
+await api("/api/macros/save", { index: 50, label: "Rangé un", mode: "toggle" });
+await api("/api/macros/save", { index: 51, label: "Rangé deux", mode: "pulse" });
+await sleep(700);
+check("avant le dossier, les deux boutons sont sur le pavé", (await padLabels()).includes("Rangé un") && (await padLabels()).includes("Rangé deux"), await padLabels());
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='macros']");
+await tap("#macro-add");
+await chooseAction("folder");
+const folderChoices = () => texts("#macro-folder-items button span");
+check("un dossier propose les boutons à ranger, sans les titres de zone", (await folderChoices()).includes("Rangé un") && (await folderChoices()).includes("Rangé deux")
+  && await evaluate(`[...document.querySelectorAll("#macro-folder-items button small")].every(detail => detail.textContent !== "Titre de zone" && !detail.textContent.startsWith("Dossier"))`), await folderChoices());
+await tap("#macro-next");
+check("un dossier vide ne s'enregistre pas : il reste à l'étape des réglages", await editorStep() === "settings", await editorStep());
+await tap("#macro-folder-items button", (await folderChoices()).indexOf("Rangé un"));
+await tap("#macro-folder-items button", (await folderChoices()).indexOf("Rangé deux"));
+await typeLabel("Rangement");
+check("le résumé dit ce que contient le dossier", (await texts("#macro-recap-title"))[0] === "Dossier · 2 boutons", await texts("#macro-recap-title"));
+await openMore();
+check("un dossier se présente comme un bouton, sans appui long ni masquage", await count("#macro-style") === 1 && await count("#macro-hidden") === 0 && await count("#macro-swatches-on") === 0);
+await submitMacro();
+await sleep(800);
+const rowDetail = async label => (await texts("#settings-macros li small"))[(await texts("#settings-macros li strong")).indexOf(label)];
+check("la liste des réglages dit où un bouton est rangé", /dans « Rangement »/.test(await rowDetail("Rangé un")) && /^Dossier · 2 boutons/.test(await rowDetail("Rangement")), await rowDetail("Rangé un"));
+await tap("#macro-add");
+await chooseAction("folder");
+check("un bouton déjà rangé n'est pas proposé à un autre dossier", !(await folderChoices()).includes("Rangé un") && !(await folderChoices()).includes("Rangement"), await folderChoices());
+await tap("#macro-cancel");
+await tap("#settings-close");
+await sleep(400);
+check("les boutons rangés quittent le pavé, le dossier y prend place", (await padLabels()).includes("Rangement") && !(await padLabels()).includes("Rangé un") && !(await padLabels()).includes("Rangé deux"), await padLabels());
+// De quoi remplir la rangée du dossier : au moins un bouton se trouve plus bas que lui.
+for (const index of [60, 61, 62, 63, 64, 65]) await api("/api/macros/save", { index, label: `Bas ${index}`, mode: "pulse" });
+await sleep(800);
+const folded = await cellTops();
+const folderGeometry = () => evaluate(`(() => {
+  const folder = [...document.querySelectorAll("#macro-list .macro[data-folder]")].find(face => face.textContent.includes("Rangement"));
+  const band = document.getElementById("folder-band")?.getBoundingClientRect();
+  const items = [...document.querySelectorAll("#macro-list [data-folder-item]")].map(item => item.getBoundingClientRect());
+  return {
+    expanded: folder.getAttribute("aria-expanded"),
+    folderBottom: Math.round(folder.getBoundingClientRect().bottom),
+    bandTop: band ? Math.round(band.top) : null,
+    bandHeight: band ? Math.round(band.height) : 0,
+    inside: Boolean(band) && items.every(item => item.top >= band.top && item.bottom <= band.bottom),
+  };
+})()`);
+check("replié, le dossier ne montre pas ses boutons", !(await folderOpen()) && (await folderGeometry()).expanded === "false" && (await folderItemLabels()).length === 0);
+await tapMacro("Rangement");
+await sleep(700);
+const opened = await folderGeometry();
+check("toucher le dossier déplie ses boutons juste sous lui, dans la grille", await folderOpen() && (await folderItemLabels()).join("|") === "Rangé un|Rangé deux"
+  && opened.expanded === "true" && opened.inside && opened.bandTop >= opened.folderBottom && opened.bandTop - opened.folderBottom < 20, opened);
+const unfolded = await cellTops();
+const pushed = Object.keys(folded).filter(id => unfolded[id] !== folded[id]);
+check("les boutons du dessous sont poussés d'autant, ceux du dessus ne bougent pas", pushed.length > 0
+  && pushed.every(id => folded[id] >= opened.folderBottom && unfolded[id] - folded[id] === unfolded[pushed[0]] - folded[pushed[0]] && unfolded[id] > folded[id])
+  && Object.keys(folded).every(id => folded[id] < opened.folderBottom || pushed.includes(id)), { pushed, opened });
+await tap("#macro-list [data-folder-item] .macro", 0);
+await sleep(700);
+check("un bouton du dossier agit, et le dossier reste déplié", await pressed("#macro-list [data-folder-item] .macro", 0) === "true" && await folderOpen());
+await tap("#macro-list [data-folder-item] .macro", 0);
+await sleep(600);
+await tapMacro("Rangement");
+await sleep(700);
+const refolded = await cellTops();
+check("un second appui replie le dossier, et chaque bouton retrouve sa place", !(await folderOpen()) && Object.keys(folded).every(id => refolded[id] === folded[id]), refolded);
+// Dans la liste (vue console), le dossier se déplie aussi sur place.
+await tap("#pad-toggle");
+await sleep(700);
+await tapMacro("Rangement");
+await sleep(400);
+const inlineBand = await evaluate(`(() => {
+  const band = document.getElementById("folder-band");
+  return { inline: Boolean(band?.classList.contains("folder-inline")), after: band?.previousElementSibling?.textContent ?? "", labels: [...(band?.querySelectorAll(".macro-label") ?? [])].map(label => label.textContent).join("|") };
+})()`);
+check("dans la liste, ses boutons se déplient sous lui et poussent la suite", inlineBand.inline && inlineBand.after.includes("Rangement") && inlineBand.labels === "Rangé un|Rangé deux", inlineBand);
+await tap("#pad-toggle");
+await sleep(700);
+check("changer de vue replie le dossier", !(await folderOpen()));
+
+// Bouton conditionnel : une scène.
+await api("/api/scenes/save", { name: "Jeu e2e" });
+await api("/api/scenes/save", { name: "Calme e2e" });
+await sleep(600);
+const activeScenes = () => evaluate(`[...document.querySelectorAll("#scenes .scene[aria-current='true']")].map(scene => scene.textContent).join("|")`);
+check("la scène qu'on vient d'enregistrer est la scène active, entourée", await activeScenes() === "Calme e2e", await activeScenes());
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='macros']");
+await tap("#macro-add");
+await goStep("settings");
+await page.fill("#macro-index", "52");
+await typeLabel("En jeu seulement");
+await openMore();
+check("un bouton est affiché « Toujours » tant qu'on ne lui met pas de condition", await evaluate(`document.getElementById("macro-show-if").value`) === "" && await count("#macro-show-scene") === 0 && await count("#macro-show-app") === 0);
+await page.fill("#macro-show-if", "scene");
+check("la condition « scène » propose les scènes enregistrées", (await texts("#macro-show-scene option")).includes("Jeu e2e") && (await texts("#macro-show-scene option")).includes("Calme e2e"), await texts("#macro-show-scene option"));
+await page.fill("#macro-show-scene", "Jeu e2e");
+await submitMacro();
+await sleep(800);
+check("la liste des réglages signale un bouton sous condition", /sous condition/.test(await rowDetail("En jeu seulement")), await rowDetail("En jeu seulement"));
+await tap("#settings-close");
+await sleep(300);
+check("sa scène n'est pas active : le bouton n'est pas sur le pavé", !(await padLabels()).includes("En jeu seulement"), await padLabels());
+await api("/api/scenes/apply", { name: "Jeu e2e" });
+await sleep(700);
+check("sa scène rappelée, le bouton apparaît", (await padLabels()).includes("En jeu seulement") && await activeScenes() === "Jeu e2e", await padLabels());
+await api("/api/scenes/apply", { name: "Calme e2e" });
+await sleep(700);
+check("une autre scène rappelée, il s'efface", !(await padLabels()).includes("En jeu seulement"), await padLabels());
+await tapMacro("Rangement");
+await sleep(500);
+await tap("#pad-arrange");
+await sleep(400);
+check("le rangement replie le dossier resté déplié", !(await folderOpen()) && (await folderItemLabels()).length === 0);
+const dormantCells = await evaluate(`[...document.querySelectorAll('#macro-list .macro-cell-face[data-dormant="true"] .macro-label')].map(label => label.textContent).join("|")`);
+check("pendant le rangement, le bouton en sommeil reste à portée, estompé", dormantCells === "En jeu seulement", dormantCells);
+await tap("#pad-arrange-done");
+await sleep(300);
+
+// Bouton conditionnel : une application du PC. La démonstration tient une application pour
+// ouverte après un premier lancement, et pour refermée après le suivant.
+const demoApp = await evaluate(`fetch("/api/apps").then(response => response.json()).then(({ apps }) => apps[0].id)`);
+await api("/api/macros/save", { kind: "app", app: demoApp, label: "Lance appli" });
+await api("/api/macros/save", { index: 53, label: "Avec appli", mode: "pulse", showIf: "app", showApp: demoApp });
+await sleep(2800);
+check("l'application fermée, le bouton qui en dépend n'est pas affiché", !(await padLabels()).includes("Avec appli") && (await padLabels()).includes("Lance appli"), await padLabels());
+await tapMacro("Lance appli");
+await sleep(2800);
+check("l'application ouverte, il apparaît", (await padLabels()).includes("Avec appli"), await padLabels());
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='macros']");
+await tap("#settings-macros [data-action='edit']", (await texts("#settings-macros li strong")).indexOf("Avec appli"));
+await sleep(600);
+check("l'éditeur montre la condition et son application", await evaluate(`document.getElementById("macro-show-if").value + "|" + (document.getElementById("macro-show-app").value === ${JSON.stringify(demoApp)})`) === "app|true"
+  && await count("#macro-show-app option") > 2);
+await tap("#macro-cancel");
+
+// Verrou de disposition, par appareil.
+await tap("#settings [data-settings-tab='interface']");
+check("la disposition n'est pas verrouillée d'origine", await evaluate(`document.getElementById("layout-lock").checked`) === false);
+await tap("#layout-lock");
+check("verrouillée, la rubrique Interface ne glisse pas de côté", await evaluate(`document.getElementById("layout-lock").checked`) === true && (await slidesSideways()).length === 0);
+await tap("#settings [data-settings-tab='channels']");
+check("verrouillée : « Réorganiser les voies » laisse place à une explication", await count("#reorder-start") === 0 && await count("#reorder-locked") === 1);
+await tap("#settings-close");
+check("verrouillée : « Organiser » n'est plus proposé sur le pavé", !(await page.visible("#pad-arrange")));
+await tapMacro("Rangement");
+await sleep(500);
+check("verrouillée, les boutons et les dossiers marchent toujours", await folderOpen());
+await tapMacro("Rangement");
+await page.reload();
+await sleep(500);
+check("le verrou est retenu sur cet appareil", !(await page.visible("#pad-arrange")));
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='interface']");
+await tap("#layout-lock");
+await tap("#settings [data-settings-tab='channels']");
+check("déverrouillée, « Réorganiser les voies » revient", await count("#reorder-start") === 1 && await count("#reorder-locked") === 0);
+await tap("#settings-close");
+check("déverrouillée, « Organiser » revient", await page.visible("#pad-arrange"));
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

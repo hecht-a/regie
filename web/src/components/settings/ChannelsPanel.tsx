@@ -33,6 +33,7 @@ function groupChannels(channels: Channel[]): ChannelGroup[] {
 
 // Rubrique « Voies » : choisir les voies affichées, puis lancer leur réorganisation.
 export function ChannelsPanel() {
+  const layoutLock = useStore(state => state.layoutLock);
   // L'état du serveur, pas l'affichage : une voie masquée doit rester proposée ici.
   const strips = useStore(state => state.server?.strips);
   const buses = useStore(state => state.server?.buses);
@@ -63,7 +64,9 @@ export function ChannelsPanel() {
           </div>
         )))}
       </div>
-      <button type="button" id="reorder-start" className="sheet-action" onClick={startReordering}>Réorganiser les voies</button>
+      {layoutLock
+        ? <p id="reorder-locked" className="settings-hint">La disposition est verrouillée sur cet appareil : pour réorganiser les voies, lève le verrou dans Réglages › Interface.</p>
+        : <button type="button" id="reorder-start" className="sheet-action" onClick={startReordering}>Réorganiser les voies</button>}
     </>
   );
 }

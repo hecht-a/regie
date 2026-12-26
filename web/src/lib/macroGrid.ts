@@ -54,6 +54,40 @@ export function placeMacros(macros: Macro[]): Map<number, MacroCell> {
   return cells;
 }
 
+// Déplie un dossier dans la grille : ses boutons s'alignent sous lui, sur toute la largeur,
+// et tout ce qui se trouvait plus bas descend d'autant. Rend les cases de tous les boutons
+// et la bande qu'occupent ceux du dossier ; null s'il n'y a rien à déplier.
+export function unfoldFolder(cells: Map<number, MacroCell>, folderId: number, items: Macro[]): { cells: Map<number, MacroCell>; band: MacroCell } | null {
+  const folder = cells.get(folderId);
+  if (!folder || items.length === 0) return null;
+  // La bande s'ouvre sous le dossier, et sous tout voisin plus haut que lui qu'elle couperait.
+  let top = folder.y + folder.h;
+  for (let lowered = true; lowered;) {
+    lowered = false;
+    for (const cell of cells.values()) {
+      if (cell.y < top && cell.y + cell.h > top) {
+        top = cell.y + cell.h;
+        lowered = true;
+      }
+    }
+  }
+  const unfolded = new Map<number, MacroCell>();
+  let x = 0;
+  let line = 0;
+  for (const item of items) {
+    const w = startsWide(item) ? AUTO_WIDTH_WIDE : AUTO_WIDTH;
+    if (x + w > MACRO_GRID_COLUMNS) {
+      x = 0;
+      line++;
+    }
+    unfolded.set(item.id, { x, y: top + line * AUTO_HEIGHT, w, h: AUTO_HEIGHT });
+    x += w;
+  }
+  const height = (line + 1) * AUTO_HEIGHT;
+  for (const [id, cell] of cells) unfolded.set(id, cell.y >= top ? { ...cell, y: cell.y + height } : cell);
+  return { cells: unfolded, band: { x: 0, y: top, w: MACRO_GRID_COLUMNS, h: height } };
+}
+
 // Ce qui décide du placement, en une chaîne : tant qu'elle ne change pas, la grille n'a
 // pas à être recalculée (l'état allumé ou éteint d'un bouton ne la concerne pas).
 export const placementKey = (macros: Macro[]) => macros

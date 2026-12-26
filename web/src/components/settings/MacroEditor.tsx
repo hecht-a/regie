@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage, getJSON, post, postForJSON } from "../../api";
 import { displayName, GAIN_MAX, GAIN_MIN, searchKey } from "../../lib/format";
+import { foldersOf } from "../../lib/folders";
 import { iconCaption } from "../../lib/icons";
 import { BUTTON_SHAPES, BUTTON_STYLES, paletteName } from "../../lib/look";
 import { macroImageUrl, uploadMacroImage } from "../../lib/image";
@@ -12,7 +13,7 @@ import {
   type ButtonStyle,
   BANK_CAPTIONS, TARGETS,
   type AppSound, type Bank, type Channel, type ChannelRef, type LiveValue, type Macro, type MacroDisplay, type MacroKind, type MacroMode,
-  type MacroShape, type MacroSize, type MediaKey, type PcApp,
+  type MacroShape, type MacroSize, type MediaKey, type PcApp, type ShowIf,
 } from "../../types";
 import { usePagePalette } from "../../hooks/usePagePalette";
 import { useSecondTap } from "../../hooks/useSecondTap";
@@ -75,11 +76,12 @@ const ACTION_FAMILIES: readonly { caption: string; actions: readonly ActionCard[
     ],
   },
   {
-    caption: "Sur le pavé, sans appui",
+    caption: "Sur le pavé lui-même",
     actions: [
       { kind: "value", icon: "meter", title: "Case en direct", detail: "Morceau, niveau ou charge du PC" },
       { kind: "fader", icon: "fader", title: "Curseur de volume", detail: "Une voie ou une application" },
       { kind: "label", icon: "title", title: "Titre de zone", detail: "Un intertitre, qui n'agit pas" },
+      { kind: "folder", icon: "folder", title: "Dossier", detail: "Déplie un groupe de boutons" },
     ],
   },
 ];
@@ -91,6 +93,12 @@ function actionCard(kind: MacroKind): { family: string; card: ActionCard } {
   }
   throw new Error(`action inconnue : ${kind}`);
 }
+const SHOW_IFS: Options<ShowIf> = [
+  ["", "Toujours"],
+  ["app", "Quand une application est ouverte sur le PC"],
+  ["scene", "Quand une scène est active"],
+];
+const FOLDER_ITEMS_MAX = 16;   // le serveur n'en accepte pas davantage
 const LIVE_VALUES: Options<LiveValue> = [
   ["playing", "Le morceau en cours, avec ses commandes"],
   ["level", "Le niveau d'une voie"],
@@ -159,6 +167,10 @@ interface Fields {
   cellChannel: string;      // voie d'une case de niveau ou d'un curseur, écrite « strip:0 »
   sound: string;            // application d'un curseur ; vide : le curseur règle la voie
   image: string;            // empreinte de l'image envoyée ; vide : pas d'image
+  items: number[];          // boutons rangés dans un dossier, dans l'ordre où on les coche
+  showIf: ShowIf;           // condition d'affichage ; vide : toujours visible
+  showApp: string;
+  showScene: string;
 }
 
 type SetField = <K extends keyof Fields>(name: K, value: Fields[K]) => void;
@@ -177,6 +189,7 @@ interface Surroundings {
   pages: string[];    // pages du pavé
   padPage: string;    // celle qui est ouverte : un nouveau bouton y va
   others: Macro[];    // les autres boutons qu'un appui long peut déclencher
+  foldable: Macro[];  // ceux qu'un dossier peut contenir
 }
 
 interface MacroDraft extends MacroShape {
@@ -185,7 +198,11 @@ interface MacroDraft extends MacroShape {
 
 function readSurroundings(macro: Macro | null): Surroundings {
   const { server, view, padPage } = getState();
+  const folders = foldersOf(server?.macros ?? []);
   return {
+    // Ni lui-même, ni un dossier, ni un titre, ni un bouton déjà rangé dans un autre dossier.
+    foldable: (server?.macros ?? []).filter(other => other.id !== macro?.id && other.kind !== "folder" && other.kind !== "label"
+      && (!folders.has(other.id) || folders.get(other.id)?.id === macro?.id)),
     pages: server?.macroPages ?? [],
     padPage,
     // Ni lui-même, ni un bouton maintenu, ni un titre : un appui long déclenche d'un coup.
@@ -240,6 +257,10 @@ function initialFields(macro: Macro | null, { scenes, routes, pages, padPage }: 
     cellChannel: action === "value" || action === "fader" ? channelKey(macro?.channels?.[0]) : "strip:0",
     sound: macro?.sound ?? "",
     image: macro?.image ?? "",
+    items: action === "folder" ? [...(macro?.items ?? [])] : [],
+    showIf: macro?.showIf ?? "",
+    showApp: macro?.showApp ?? "",
+    showScene: macro?.showScene || scenes[0] || "",
   };
 }
 
@@ -250,6 +271,8 @@ function toDraft(id: number, fields: Fields): MacroDraft {
   const held = kind === "mute" && fields.muteStyle !== "toggle";
   // Un titre, une case en direct ou un curseur ne se pressent pas comme un bouton.
   const passive = kind === "label" || kind === "value" || kind === "fader";
+  // Un dossier a l'allure d'un bouton, mais ne fait qu'ouvrir les siens.
+  const inert = passive || kind === "folder";
   const mode: MacroMode = kind === "" ? fields.mode : held ? "hold" : kind === "mute" || kind === "route" ? "toggle" : "pulse";
   return {
     id,
@@ -277,10 +300,13 @@ function toDraft(id: number, fields: Fields): MacroDraft {
     wide: fields.wide,
     group: fields.group.trim(),
     // Un bouton maintenu agit dès que le doigt se pose : il n'y a rien à confirmer.
-    confirm: fields.confirm && mode !== "hold",
+    confirm: fields.confirm && mode !== "hold" && !inert,
     page: fields.page,
-    ...(fields.longPress && mode !== "hold" && !passive && { longPress: Number(fields.longPress) }),
-    hidden: fields.hidden && !passive,
+    ...(fields.longPress && mode !== "hold" && !inert && { longPress: Number(fields.longPress) }),
+    hidden: fields.hidden && !inert,
+    ...(kind === "folder" && { items: fields.items }),
+    ...(fields.showIf === "app" && { showIf: fields.showIf, showApp: fields.showApp }),
+    ...(fields.showIf === "scene" && { showIf: fields.showIf, showScene: fields.showScene }),
     ...(kind === "value" && { value: fields.value }),
     ...(kind === "value" && fields.value === "level" && { channels: [channelOf(fields.cellChannel)] }),
     ...(kind === "fader" && (fields.sound ? { sound: fields.sound } : { channels: [channelOf(fields.cellChannel)] })),
@@ -465,6 +491,75 @@ function AppFields({ action, chosen, onChoose }: AppFieldsProps) {
       <p id="macro-apps-status" className="settings-hint" role="status">{status}</p>
       <p className="settings-hint">La liste est celle du menu Démarrer du PC, applications du Microsoft Store comprises. Pour une application absente, crée-lui un raccourci dans le menu Démarrer. Son icône s'affiche sur le bouton, sauf si tu lui en choisis une autre à l'étape suivante.</p>
     </ActionFields>
+  );
+}
+
+// ───────────── Ranger des boutons dans un dossier ─────────────
+
+function FolderFields({ fields, set, choices }: FieldsProps & { choices: Macro[] }) {
+  const full = fields.items.length >= FOLDER_ITEMS_MAX;
+  const toggle = (id: number) => set("items", fields.items.includes(id) ? fields.items.filter(other => other !== id) : [...fields.items, id]);
+  return (
+    <ActionFields kinds="folder" action={fields.action}>
+      <div className="field">
+        <span>Boutons rangés dans le dossier</span>
+        <div id="macro-folder-items" className="folder-choices">
+          {choices.map(choice => {
+            const chosen = fields.items.includes(choice.id);
+            return (
+              <button key={choice.id} type="button" className="toggle visibility" data-id={choice.id} aria-pressed={chosen} disabled={full && !chosen} onClick={() => toggle(choice.id)}>
+                <span>{choice.label}</span>
+                <small>{describeMacro(choice)}</small>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <p className="settings-hint">
+        {choices.length === 0
+          ? "Crée d'abord les boutons à ranger. Un dossier ne contient ni dossier ni titre de zone, et un bouton ne va que dans un seul dossier."
+          : `Un bouton rangé quitte le pavé : il ne se montre plus que dans son dossier, dans l'ordre où tu le coches. ${FOLDER_ITEMS_MAX} boutons au plus.`}
+      </p>
+    </ActionFields>
+  );
+}
+
+// ───────────── N'afficher le bouton que sous condition ─────────────
+
+function ShowFields({ fields, set, scenes }: FieldsProps & { scenes: string[] }) {
+  const { apps, notice } = useApps(fields.showIf === "app");
+  // L'application choisie reste proposée même si le PC ne la liste plus.
+  const kept = fields.showApp && !apps?.some(app => app.id === fields.showApp);
+  return (
+    <>
+      <Field label="Afficher ce bouton">
+        <select id="macro-show-if" value={fields.showIf} onChange={event => set("showIf", SHOW_IFS.find(([id]) => id === event.target.value)?.[0] ?? "")}>
+          {SHOW_IFS.map(([id, caption]) => <option key={id} value={id}>{caption}</option>)}
+        </select>
+      </Field>
+      {fields.showIf === "app" && (
+        <>
+          <Field label="Application">
+            <select id="macro-show-app" value={fields.showApp} onChange={event => set("showApp", event.target.value)}>
+              <option value="">{apps ? "Choisir dans le menu Démarrer" : notice || "Lecture du menu Démarrer du PC…"}</option>
+              {kept && <option value={fields.showApp}>{appName(fields.showApp)}</option>}
+              {apps?.map(app => <option key={app.id} value={app.id}>{app.name}</option>)}
+            </select>
+          </Field>
+          <small className="editor-hint">Le bouton se montre tant que l'application a une fenêtre ouverte, même réduite. Quand le PC ne sait pas le dire (application du Microsoft Store, raccourci internet), il reste affiché.</small>
+        </>
+      )}
+      {fields.showIf === "scene" && (
+        <>
+          <Field label="Scène">
+            <select id="macro-show-scene" value={fields.showScene} onChange={event => set("showScene", event.target.value)}>
+              {scenes.map(scene => <option key={scene}>{scene}</option>)}
+            </select>
+          </Field>
+          <small className="editor-hint">La scène active est la dernière rappelée ou enregistrée ; elle est entourée dans la barre du haut.</small>
+        </>
+      )}
+    </>
   );
 }
 
@@ -801,7 +896,7 @@ const STEPS: readonly (readonly [id: Step, caption: string])[] = [
 function traitsOf(draft: MacroDraft) {
   const live = draft.kind === "value" || draft.kind === "fader";   // case en direct, curseur
   const title = draft.kind === "label";
-  const acts = !live && !title;                                    // se presse
+  const acts = !live && !title && draft.kind !== "folder";         // se presse et agit
   return { live, title, acts, lights: acts && draft.mode !== "pulse", holds: draft.mode === "hold" };
 }
 
@@ -852,6 +947,7 @@ function SettingsStep({ fields, set, around, draft, onChooseApp, onChangeAction 
       <MediaFields fields={fields} set={set} />
       <ValueFields fields={fields} set={set} view={around.view} />
       <FaderFields fields={fields} set={set} view={around.view} />
+      <FolderFields fields={fields} set={set} choices={around.foldable} />
       <GainFields fields={fields} set={set} />
       {title && <p className="settings-hint">Un titre de zone n'a rien à régler : il sépare les boutons du pavé. Son texte se saisit à l'étape suivante.</p>}
       {/* Un bouton maintenu agit dès que le doigt se pose : ni appui long, ni confirmation. */}
@@ -876,12 +972,12 @@ function SettingsStep({ fields, set, around, draft, onChooseApp, onChangeAction 
 function LookStep({ fields, set, around, draft }: StepProps) {
   const { live, title, acts, lights } = traitsOf(draft);
   // Un bouton qui porte déjà un de ces réglages les montre d'emblée.
-  const [more, setMore] = useState(() => Boolean(fields.colorOn || fields.display || fields.size || fields.style || fields.shape || fields.wide || fields.group || fields.hidden));
+  const [more, setMore] = useState(() => Boolean(fields.colorOn || fields.display || fields.size || fields.style || fields.shape || fields.wide || fields.group || fields.hidden || fields.showIf));
   const palette = usePagePalette(fields.page);
   const shows = !live && !title;   // une icône et un libellé, que l'affichage peut masquer
   const paged = around.pages.length > 0;
   const longTarget = around.others.find(other => other.id === draft.longPress);
-  const extras = [lights && "couleur allumée", shows && "style", shows && "forme", shows && "affichage", "taille", !live && "double largeur", paged && "page", "groupe", acts && "masquer"]
+  const extras = [lights && "couleur allumée", shows && "style", shows && "forme", shows && "affichage", "taille", !live && "double largeur", paged && "page", "groupe", "condition", acts && "masquer"]
     .filter((name): name is string => Boolean(name));
   return (
     <>
@@ -954,6 +1050,7 @@ function LookStep({ fields, set, around, draft }: StepProps) {
               {around.groups.map(group => <option key={group}>{group}</option>)}
             </datalist>
           </Field>
+          <ShowFields fields={fields} set={set} scenes={around.scenes} />
           {acts && <Switch id="macro-hidden" title="Ne pas afficher ce bouton" detail="Réservé à l'appui long d'un autre bouton" checked={fields.hidden} onChange={hidden => set("hidden", hidden)} />}
         </div>
       )}
@@ -980,6 +1077,9 @@ function problemOf(draft: MacroDraft, fields: Fields): Problem | null {
   if (draft.kind === "gain" && !inRange(fields.gain, GAIN_MIN, GAIN_MAX)) return settings(`Indique un niveau de ${GAIN_MIN} à +${GAIN_MAX} dB`);
   if (draft.kind === "route" && !draft.route) return settings("Choisis une sortie");
   if (draft.kind === "app" && !draft.app) return settings("Choisis une application");
+  if (draft.kind === "folder" && !draft.items?.length) return settings("Choisis au moins un bouton à ranger dans le dossier");
+  if (fields.showIf === "app" && !fields.showApp) return { step: "look", message: "Choisis l'application qui fait apparaître le bouton" };
+  if (fields.showIf === "scene" && !fields.showScene) return { step: "look", message: "Enregistre d'abord une scène, dans la rubrique Scènes" };
   if (!draft.label) return { step: "look", message: "Donne un libellé au bouton" };
   return null;
 }

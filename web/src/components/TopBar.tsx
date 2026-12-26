@@ -27,8 +27,10 @@ function SceneButton({ name }: { name: string }) {
     if (!confirm()) return;
     post("/api/scenes/apply", { name }).then(notify(`Scène « ${name} » rappelée`)).catch(report);
   };
+  // La dernière scène rappelée : c'est elle que regardent les boutons conditionnels.
+  const active = useStore(state => state.server?.activeScene === name);
   return (
-    <button type="button" className="scene" data-armed={armed} onClick={recall}>
+    <button type="button" className="scene" data-armed={armed} aria-current={active ? "true" : undefined} onClick={recall}>
       {armed ? `Rappeler ${name} ?` : name}
     </button>
   );

@@ -2198,3 +2198,65 @@ body[data-view="patch"] .tabs { display: none; }
 .palette-dots { display: flex; gap: 4px; }
 .palette-dots i { width: 13px; height: 13px; border-radius: 50%; background: var(--channel); }
 .macro-grid-bar button[aria-expanded="true"] { border-color: var(--accent); }
+
+/* ───────────── Dossier, bouton conditionnel, verrou de disposition ───────────── */
+
+/* Un dossier se reconnaît à son onglet, en haut à gauche ; déplié, il est entouré. */
+.macro[data-folder="true"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 12px;
+  width: 26px;
+  height: 5px;
+  border-radius: 0 0 5px 5px;
+  background: currentColor;
+  opacity: 0.5;
+}
+.macro[data-folder="true"][aria-expanded="true"] { outline: 3px solid var(--accent); outline-offset: -3px; }
+
+/* Les boutons d'un dossier déplié : une bande sous lui, qui pousse ce qui suit. Sur le pavé
+   c'est un fond glissé derrière les cases ; dans la liste, un bloc sur toute la largeur. */
+.folder-band { border-radius: 18px; background: var(--strip); animation: fade-in 160ms ease-out; }
+.macro-grid-board > .folder-band { position: absolute; right: 0; left: 0; }
+.macro-grid-board > .folder-band::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: var(--notch);
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 3px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.macro-cell[data-folder-item="true"] { animation: fade-in 200ms ease-out; }
+.folder-inline { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px; }
+.folder-inline .macro-live { grid-column: 1 / -1; }
+
+/* Choix des boutons d'un dossier, dans son éditeur. */
+.folder-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.folder-choices .visibility { display: grid; gap: 1px; align-content: center; min-height: 52px; padding: 6px 10px; text-align: left; }
+.folder-choices .visibility small { overflow: hidden; color: var(--muted); font-size: 11.5px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.folder-choices .visibility:disabled { opacity: 0.45; }
+
+/* Pendant le rangement, un bouton en sommeil reste à sa place, estompé. */
+.macro-cell-face[data-dormant="true"] { position: relative; }
+.macro-cell-face[data-dormant="true"] > * { opacity: 0.4; }
+.macro-cell-face[data-dormant="true"]::after {
+  content: "En sommeil";
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 650;
+  pointer-events: none;
+}
+
+/* La scène active : celle que regardent les boutons conditionnels. */
+.scene[aria-current="true"] { border-color: var(--accent); }

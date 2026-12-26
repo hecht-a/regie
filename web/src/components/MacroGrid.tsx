@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import ReactGridLayout, { noCompactor, type Compactor, type Layout } from "react-grid-layout";
 import { GridBackground } from "react-grid-layout/extras";
 import { post } from "../api";
@@ -8,10 +8,11 @@ import { useSecondTap } from "../hooks/useSecondTap";
 import { useTap } from "../hooks/useTap";
 import { COLORS } from "../lib/color";
 import { PALETTES } from "../lib/look";
-import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, pageOf, placeMacros, placementKey } from "../lib/macroGrid";
+import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, pageOf, placeMacros, placementKey, unfoldFolder } from "../lib/macroGrid";
 import { arrangeMacros, saveMacro } from "../macros";
+import { folderItems, placedMacros } from "../lib/folders";
 import { useStore } from "../store";
-import type { Macro, PadPalette } from "../types";
+import type { Macro, MacroCell, PadPalette } from "../types";
 import { editMacro, notify, report, setArranging, setPadPage, showToast } from "../ui";
 import { MacroButton, MacroFace } from "./MacroButton";
 import { Swatches } from "./Swatches";
@@ -42,6 +43,18 @@ const MARGIN: [number, number] = [GAP, GAP];
 const CONTAINER_PADDING: [number, number] = [PADDING, PADDING];
 const GRID = { cols: MACRO_GRID_COLUMNS, rowHeight: ROW_HEIGHT, margin: MARGIN, containerPadding: CONTAINER_PADDING, maxRows: MACRO_GRID_ROWS };
 const NO_PAGES: string[] = [];
+const NO_ITEMS: Macro[] = [];
+const BAND_OUTSET = 4;      // le fond d'un dossier déplié déborde un peu de ses boutons
+
+// Le fond d'un dossier déplié : la bande de ses boutons, avec une encoche sous le dossier.
+function bandStyle(band: MacroCell, folder: MacroCell, width: number): CSSProperties {
+  const column = (width - 2 * PADDING - (MACRO_GRID_COLUMNS - 1) * GAP) / MACRO_GRID_COLUMNS;
+  return {
+    top: PADDING + band.y * (ROW_HEIGHT + GAP) - BAND_OUTSET,
+    height: band.h * (ROW_HEIGHT + GAP) - GAP + 2 * BAND_OUTSET,
+    "--notch": `${PADDING + folder.x * (column + GAP) + (folder.w * column + (folder.w - 1) * GAP) / 2}px`,
+  } as CSSProperties;
+}
 
 const gridHeight = (rows: number) => rows * (ROW_HEIGHT + GAP) - GAP + 2 * PADDING;
 const editPages = (body: { action: "add" | "rename" | "delete" | "palette"; name: string; to?: string }) => post("/api/macros/pages", body);
@@ -60,7 +73,8 @@ interface BarProps {
 }
 
 function ArrangeBar({ arranging, selecting, selected, onSelecting, paletting, onPaletting, onAuto, onAddPage }: BarProps) {
-  const blocked = useStore(state => state.stale || state.locked);
+  // Le verrou de disposition retire l'entrée du rangement, sur cet appareil.
+  const blocked = useStore(state => state.stale || state.locked || state.layoutLock);
   const [armed, confirm] = useSecondTap();
   if (!arranging) {
     return (
@@ -253,7 +267,7 @@ interface ArrangedProps {
 function ArrangedMacro({ macro, selecting, selected, onToggle }: ArrangedProps) {
   const tap = useTap(() => (selecting ? onToggle(macro.id) : editMacro(macro.id, "pad")), DRAG_THRESHOLD_PX);
   return (
-    <div className="macro-cell-face" data-selected={selected} {...tap}>
+    <div className="macro-cell-face" data-selected={selected} data-dormant={macro.dormant || undefined} {...tap}>
       <MacroFace macro={macro} tabIndex={-1} />
     </div>
   );
@@ -264,6 +278,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
   const editable = useStore(state => state.arranging && !state.stale && !state.locked);
   const pages = useStore(state => state.server?.macroPages) ?? NO_PAGES;
   const wantedPage = useStore(state => state.padPage);
+  const folderId = useStore(state => state.folder);
   const page = pages.includes(wantedPage) ? wantedPage : pages[0] ?? "";
   const frame = useRef<HTMLDivElement>(null);
   const size = useElementSize(frame);
@@ -272,8 +287,9 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
   const [naming, setNaming] = useState<PageNaming | null>(null);
   const [paletting, setPaletting] = useState(false);
 
-  // Un bouton masqué ne sert qu'à l'appui long d'un autre : il n'a pas de case.
-  const shown = useMemo(() => macros.filter(macro => !macro.hidden && pageOf(macro, pages) === page), [macros, pages, page]);
+  // Ni case pour un bouton masqué, ni pour un bouton rangé dans un dossier. Un bouton en
+  // sommeil garde la sienne pendant le rangement, pour rester à portée.
+  const shown = useMemo(() => placedMacros(macros, arranging).filter(macro => pageOf(macro, pages) === page), [macros, pages, page, arranging]);
   const members = useMemo(() => shown.map(macro => macro.id), [shown]);
   const picked = shown.filter(macro => selection.includes(macro.id));
 
@@ -287,13 +303,28 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
     }
   }, [arranging, page]);
 
+  // Le dossier déplié de cette page, et ses boutons ; le rangement le replie.
+  const unfoldedFolder = arranging ? undefined : shown.find(macro => macro.id === folderId && macro.kind === "folder");
+  const items = useMemo(() => (unfoldedFolder ? folderItems(unfoldedFolder, macros) : NO_ITEMS), [unfoldedFolder, macros]);
+
   // La grille ne dépend que des cases : elle garde son identité quand un bouton s'allume.
-  const key = `${page}|${placementKey(shown)}`;
-  const layout = useMemo<Layout>(() => {
-    const cells = placeMacros(shown);
-    return shown.map(macro => ({ i: String(macro.id), ...cells.get(macro.id)! }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` résume ce que `shown` apporte ici
+  const key = `${page}|${placementKey(shown)}|${unfoldedFolder ? `${unfoldedFolder.id}>${placementKey(items)}` : ""}`;
+  const { layout, band } = useMemo<{ layout: Layout; band: { cell: MacroCell; folder: MacroCell } | null }>(() => {
+    const placed = placeMacros(shown);
+    const unfolded = unfoldedFolder ? unfoldFolder(placed, unfoldedFolder.id, items) : null;
+    const cells = unfolded?.cells ?? placed;
+    return {
+      layout: [...shown, ...(unfolded ? items : [])].map(macro => ({ i: String(macro.id), ...cells.get(macro.id)! })),
+      band: unfolded && unfoldedFolder ? { cell: unfolded.band, folder: placed.get(unfoldedFolder.id)! } : null,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` résume ce que `shown` et `items` apportent ici
   }, [key]);
+  const bandItems = band ? items : NO_ITEMS;
+  // Un dossier déplié en bas de l'écran amène ses boutons à la vue.
+  const bandTop = band?.cell.y;
+  useEffect(() => {
+    if (bandTop !== undefined) document.getElementById("folder-band")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [bandTop, folderId]);
   const usedRows = layout.reduce((bottom, item) => Math.max(bottom, item.y + item.h), 0);
   // Pendant le rangement, le quadrillage couvre l'écran et dépasse le dernier bouton.
   const rows = Math.min(MACRO_GRID_ROWS, Math.max(usedRows + SPARE_ROWS, Math.floor((size.height - 2 * PADDING + GAP) / (ROW_HEIGHT + GAP))));
@@ -301,13 +332,20 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
   const saveLayout = (next: Layout) => arrangeMacros(page, members, next.map(({ i, x, y, w, h }) => ({ id: Number(i), x, y, w, h })));
   const toggle = (id: number) => setSelection(current => (current.includes(id) ? current.filter(other => other !== id) : [...current, id]));
 
-  const children = useMemo(() => shown.map(macro => (
-    <div key={macro.id} className="macro-cell" data-id={macro.id}>
-      {arranging
-        ? <ArrangedMacro macro={macro} selecting={selecting} selected={selection.includes(macro.id)} onToggle={toggle} />
-        : <MacroButton macro={macro} />}
-    </div>
-  )), [shown, arranging, selecting, selection]);
+  const children = useMemo(() => [
+    ...shown.map(macro => (
+      <div key={macro.id} className="macro-cell" data-id={macro.id}>
+        {arranging
+          ? <ArrangedMacro macro={macro} selecting={selecting} selected={selection.includes(macro.id)} onToggle={toggle} />
+          : <MacroButton macro={macro} />}
+      </div>
+    )),
+    ...bandItems.map(macro => (
+      <div key={macro.id} className="macro-cell" data-id={macro.id} data-folder-item="true">
+        <MacroButton macro={macro} />
+      </div>
+    )),
+  ], [shown, bandItems, arranging, selecting, selection]);
 
   return (
     <section className="macro-pad" data-arranging={arranging} data-selecting={selecting}>
@@ -339,6 +377,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
                 borderRadius={12}
               />
             )}
+            {band && <div id="folder-band" className="folder-band" style={bandStyle(band.cell, band.folder, size.width)} />}
             <ReactGridLayout
               key={page}
               width={size.width}

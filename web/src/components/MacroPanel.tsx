@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { useConsoleLayout } from "../hooks/useMediaQuery";
 import { classes } from "../lib/format";
+import { folderItems, placedMacros } from "../lib/folders";
 import { pageOf } from "../lib/macroGrid";
 import { useStore } from "../store";
 import type { Macro } from "../types";
@@ -8,12 +9,11 @@ import { MacroButton } from "./MacroButton";
 import { MacroGrid } from "./MacroGrid";
 
 // Page par page, les boutons sans groupe d'abord, puis chaque groupe dans l'ordre où il
-// apparaît. Un bouton masqué ne sert qu'à l'appui long d'un autre : il n'est pas listé.
+// apparaît. Un bouton masqué, rangé dans un dossier ou en sommeil n'est pas listé.
 function groupMacros(macros: Macro[], pages: readonly string[]) {
   const groups = new Map<string, { page: string; name: string; members: Macro[] }>();
   for (const page of pages.length > 0 ? pages : [""]) groups.set(`${page}\n`, { page, name: "", members: [] });
-  for (const macro of macros) {
-    if (macro.hidden) continue;
+  for (const macro of placedMacros(macros)) {
     const [page, name] = [pageOf(macro, pages), macro.group ?? ""];
     const key = `${page}\n${name}`;
     const group = groups.get(key) ?? { page, name, members: [] };
@@ -24,6 +24,18 @@ function groupMacros(macros: Macro[], pages: readonly string[]) {
   return [...groups.values()].sort((a, b) => pages.indexOf(a.page) - pages.indexOf(b.page));
 }
 
+// Les boutons d'un dossier déplié : une bande sur toute la largeur, sous le dossier, qui
+// pousse la suite de la liste.
+function FolderBand({ folder, macros }: { folder: Macro; macros: Macro[] }) {
+  const items = folderItems(folder, macros);
+  if (items.length === 0) return null;
+  return (
+    <div id="folder-band" className="folder-band folder-inline" role="group" aria-label={`Dossier ${folder.label}`}>
+      {items.map(item => <MacroButton key={item.id} macro={item} />)}
+    </div>
+  );
+}
+
 const NO_MACROS: Macro[] = [];
 const NO_PAGES: string[] = [];
 
@@ -32,6 +44,7 @@ const NO_PAGES: string[] = [];
 export function MacroPanel() {
   const macros = useStore(state => state.server?.macros) ?? NO_MACROS;
   const pages = useStore(state => state.server?.macroPages) ?? NO_PAGES;
+  const folder = useStore(state => state.folder);
   const active = useStore(state => state.tab === "macros");
   const pad = useStore(state => state.screen === "pad");
   const wide = useConsoleLayout();
@@ -55,7 +68,12 @@ export function MacroPanel() {
               {name && <h3 className="macro-group">{name}</h3>}
               {members.map(macro => (macro.kind === "label"
                 ? <h3 key={macro.id} className="macro-group" data-title="true">{macro.label}</h3>
-                : <MacroButton key={macro.id} macro={macro} />))}
+                : (
+                  <Fragment key={macro.id}>
+                    <MacroButton macro={macro} />
+                    {macro.id === folder && macro.kind === "folder" && <FolderBand folder={macro} macros={macros} />}
+                  </Fragment>
+                )))}
             </Fragment>
           ))}
         </div>

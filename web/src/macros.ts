@@ -127,6 +127,10 @@ export function describeMacro(macro: MacroShape) {
     }
     case "media": return `Touche « ${macro.media ? MEDIA_KEYS[macro.media].caption : "?"} »`;
     case "label": return "Titre de zone";
+    case "folder": {
+      const items = macro.items?.length ?? 0;
+      return `Dossier · ${items} bouton${items > 1 ? "s" : ""}`;
+    }
     case "value": return { playing: "Affiche le morceau en cours", level: "Affiche le niveau d'une voie", system: "Affiche la charge du PC" }[macro.value ?? "system"];
     case "fader": return macro.sound ? `Curseur du volume de ${appName(macro.sound)}` : "Curseur du niveau d'une voie";
     case "gain": return `Met ${channels} à ${formatGain(macro.gain ?? 0)}`;

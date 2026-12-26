@@ -1,4 +1,5 @@
 import { errorMessage } from "./api";
+import { folderItems } from "./lib/folders";
 import type { PadShape, PadStyle } from "./lib/look";
 import { STORAGE_KEYS, store, storeFlag } from "./lib/storage";
 import { getState, setState, type IconStroke, type Screen, type SettingsTab, type ShownTab } from "./store";
@@ -30,13 +31,15 @@ export function setScreen(screen: Screen) {
     reordering: screen === "console" && current.reordering,
     arranging: screen === "pad" && current.arranging,
     linkSheet: null,
+    folder: null,
   }));
 }
 
 export const selectTab = (tab: ShownTab) => setState({ tab });
 export const setReordering = (reordering: boolean) => setState({ reordering });
-export const setArranging = (arranging: boolean) => setState({ arranging });
-export const setPadPage = (padPage: string) => setState({ padPage });
+// Le rangement et le changement de page replient le dossier ouvert.
+export const setArranging = (arranging: boolean) => setState({ arranging, folder: null });
+export const setPadPage = (padPage: string) => setState({ padPage, folder: null });
 
 export const openSheet = (bank: Bank, index: number) => setState({ sheet: { bank, index } });
 export const closeSheet = () => setState({ sheet: null });
@@ -84,6 +87,29 @@ export function setPadShape(padShape: PadShape) {
 export const openApps = () => setState({ apps: true });
 export const closeApps = () => setState({ apps: false });
 
+// Un dossier se déplie sur place et se replie d'un second appui ; un seul est ouvert à la fois.
+export function toggleFolder(id: number) {
+  const { folder, server } = getState();
+  if (folder === id) {
+    setState({ folder: null });
+    return;
+  }
+  const macros = server?.macros ?? [];
+  const target = macros.find(macro => macro.id === id);
+  if (!target || folderItems(target, macros).length === 0) {
+    showToast("Ce dossier n'a aucun bouton à montrer : ils se choisissent dans son éditeur");
+    return;
+  }
+  setState({ folder: id });
+}
+
+// Verrou de disposition : sur cet appareil, plus moyen d'entrer par erreur dans le rangement
+// du pavé ni dans la réorganisation des voies. Les boutons et les réglages restent en service.
+export function setLayoutLock(layoutLock: boolean) {
+  storeFlag(STORAGE_KEYS.layoutLock, layoutLock);
+  setState(current => ({ layoutLock, arranging: current.arranging && !layoutLock, reordering: current.reordering && !layoutLock }));
+}
+
 // Les réglages se rouvrent toujours sur une liste, jamais sur un éditeur laissé ouvert.
 export const closeSettings = () => setState(current => ({ settings: { ...current.settings, open: false }, macroEditor: null }));
 
@@ -97,7 +123,7 @@ export function setLocked(locked: boolean) {
   storeFlag(STORAGE_KEYS.locked, locked);
   // Un écran verrouillé ne garde aucune fenêtre ouverte.
   setState(current => (locked
-    ? { locked, arranging: false, sheet: null, linkSheet: null, settings: { ...current.settings, open: false } }
+    ? { locked, arranging: false, sheet: null, linkSheet: null, folder: null, settings: { ...current.settings, open: false } }
     : { locked }));
 }
 
