@@ -105,6 +105,9 @@ export const INSERTS: Insert[] = [
 const value = (channel: Channel, key: string) => channel.controls?.[key];
 
 // Les effets que cette voie possède : ceux dont le serveur lui donne le réglage principal.
+// La position dans l'espace : le détail d'une voie lui donne sa rubrique, à part des effets.
+export const isPosition = (insert: Insert) => insert.key === "position";
+
 export const insertsOf = (target: Target, channel: Channel) =>
   INSERTS.filter(insert => insert.target === target && value(channel, insert.main) !== undefined);
 

@@ -33,6 +33,8 @@ export const ChannelStrip = memo(function ChannelStrip({ bank, index, position }
   const channel = useStore(state => state.view[bank][index]);
   const routes = useStore(state => state.server?.routes);
   const reordering = useStore(state => state.reordering);
+  // La voie dont le détail est ouvert : sur tablette, son panneau s'affiche à côté de la console.
+  const selected = useStore(state => state.sheet?.bank === bank && state.sheet.index === index);
   const vertical = useConsoleLayout();
   const fader = useFaderDrag(bank, index, vertical);
   const meter = useMemo(() => meterRef(bank, index), [bank, index]);
@@ -51,6 +53,7 @@ export const ChannelStrip = memo(function ChannelStrip({ bank, index, position }
       className={classes("channel", !isStrip && "is-bus")}
       data-index={index}
       data-muted={channel.mute}
+      data-selected={selected}
       data-dragging={fader.dragging}
       data-fine={fader.fine}
       data-moving={isDragSource}

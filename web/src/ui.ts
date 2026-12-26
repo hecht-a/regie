@@ -30,6 +30,7 @@ export function setScreen(screen: Screen) {
     screen,
     reordering: screen === "console" && current.reordering,
     arranging: screen === "pad" && current.arranging,
+    sheet: screen === current.screen ? current.sheet : null,
     linkSheet: null,
     folder: null,
   }));
@@ -41,7 +42,7 @@ export const setReordering = (reordering: boolean) => setState({ reordering });
 export const setArranging = (arranging: boolean) => setState({ arranging, folder: null });
 export const setPadPage = (padPage: string) => setState({ padPage, folder: null });
 
-export const openSheet = (bank: Bank, index: number) => setState({ sheet: { bank, index } });
+export const openSheet = (bank: Bank, index: number) => setState(current => ({ ...shownPage(current, null), macroEditor: null, sheet: { bank, index } }));
 export const closeSheet = () => setState({ sheet: null });
 export const openLinkSheet = (selection: LinkSelection) => setState({ linkSheet: selection });
 export const closeLinkSheet = () => setState({ linkSheet: null });
@@ -53,6 +54,7 @@ function shownPage(current: AppState, page: "apps" | "scenes" | "settings" | nul
     apps: page === "apps",
     scenes: page === "scenes",
     settings: { open: page === "settings", tab: tab ?? current.settings.tab },
+    sheet: page === null ? current.sheet : null,
     linkSheet: null,
   };
 }

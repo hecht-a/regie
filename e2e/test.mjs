@@ -79,8 +79,9 @@ const pickFirstEmoji = async () => {
 // puis ramène en place toute zone qui défile dans les deux sens).
 const slidesSideways = () => evaluate(`(() => {
   // La dernière ouverte est celle du dessus (le sélecteur d'icône s'ouvre par-dessus les réglages).
-  // Sur tablette, réglages et applications sont des pages, le panneau d'un lien est ancré.
-  const dialog = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document.querySelector(".page:not([hidden]), .dock:not([hidden])");
+  // Sur tablette, réglages et applications sont des pages, le panneau d'un lien est ancré,
+  // le détail d'une voie se pose à droite de la console.
+  const dialog = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document.querySelector(".page:not([hidden]), .dock:not([hidden]), .side:not([hidden])");
   if (!dialog) return ["aucune fenêtre ouverte"];
   return [dialog, ...dialog.querySelectorAll("*")].filter(element => {
     const style = getComputedStyle(element);
@@ -118,6 +119,8 @@ const settingsTab = () => evaluate(`document.querySelector('#settings [role="tab
 // des pages et un panneau ancré, qui ne sont plus des <dialog>.
 const isOpen = id => `(element => element.open ?? !element.hidden)(document.getElementById("${id}"))`;
 // Sur téléphone on ferme la fenêtre ; sur tablette on quitte la page d'un second appui sur le rail.
+// Sur tablette, le détail d'une voie range ses réglages en rubriques ; sur téléphone, tout se suit.
+const sheetTab = async name => { if (await count(`#sheet [data-sheet-tab="${name}"]`)) await tap(`#sheet [data-sheet-tab="${name}"]`); };
 const leave = async name => tap(await count(`#${name}-close`) ? `#${name}-close` : `#${name}-open`);
 const settingsOpen = () => evaluate(isOpen("settings"));
 check("une installation vierge affiche le message d'accueil", await visible("#welcome"));
@@ -174,8 +177,9 @@ check("l'alerte désactive le solo", !(await visible("#solo-alert")) && await pr
 
 section("Panneau d'une voie");
 await tap("#strips .channel-head");
-check("un appui sur le nom ouvre le panneau", await evaluate(`document.getElementById("sheet").open`));
+check("un appui sur le nom ouvre le panneau", await evaluate(isOpen("sheet")));
 check("le panneau d'une voie ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
+await sheetTab("routes");
 await tap("#sheet-routes .route", 6);
 await tap(`#sheet [data-step="0.5"]`);
 await tap(`#sheet [data-step="0.5"]`);
@@ -216,6 +220,7 @@ check("la valeur s'affiche en grand à la place du nom", during.shown === `"${du
 
 section("Couleurs");
 await tap("#strips .channel-head");
+await sheetTab("look");
 await tap("#sheet-swatches .swatch", 1);                  // rouge
 await sleep(400);
 const colored = await evaluate(`(() => {
@@ -1154,8 +1159,9 @@ check("le suivant le remet comme avant", await linkedToA1() === linkedBefore && 
 
 section("Nom d'une voie et niveau exact");
 const renamedHead = `#strips .channel[data-index="2"] .channel-head`;
-const sheetOpen = () => evaluate(`document.getElementById("sheet").open`);
+const sheetOpen = () => evaluate(isOpen("sheet"));
 await tap(renamedHead);
+await sheetTab("look");
 const formerTitle = (await texts("#sheet-title"))[0];
 check("rien à enregistrer tant que le nom n'a pas changé", await evaluate(`document.getElementById("sheet-rename").disabled`));
 await tap("#sheet-icon");
@@ -1794,6 +1800,7 @@ check("éteint de nouveau, il revient à la première", await macroPressed("Paro
 
 const iconHead = `#strips .channel[data-index="3"] .channel-head`;
 await tap(iconHead);
+await sheetTab("look");
 await tap("#sheet-icon");
 check("une voie n'a qu'une icône, et pas d'image", await count("#icon-slot-rest") === 0 && await count("[data-icon-tab]") === 0);
 await tap("[data-icon-choice='guitar']");
@@ -2125,7 +2132,7 @@ const firstStrip = await evaluate(`Number(document.querySelector("#strips .chann
 const stripsInBank = () => count("#strips .channel");
 const stripsBefore = await stripsInBank();
 const pinnedIndex = () => evaluate(`Number(document.querySelector("#pinned .channel")?.dataset.index ?? -1)`);
-const pinChecked = () => evaluate(`document.getElementById("sheet-pin").checked`);
+const pinChecked = () => evaluate(`document.getElementById("sheet-pin").getAttribute("aria-pressed") === "true"`);
 await tap("#strips .channel-head", 0);
 await sleep(400);
 check("le panneau d'une voie propose de l'épingler, et rien ne l'est d'origine", await count("#sheet-pin") === 1 && await pinChecked() === false && await pinnedIndex() === -1);
@@ -2357,6 +2364,111 @@ pages = await pageBoxes();
 check("quitter une page rend la vue du dessous", pages.title === "Liens" && pages.settings === null && await visible("#patch"), pages);
 await tap("#nav-console");
 await sleep(300);
+
+// Détail d'une voie : un panneau à droite de la console, qui reste à portée.
+const sideBoxes = () => evaluate(`(() => {
+  const box = selector => { const element = document.querySelector(selector); if (!element || element.hidden) return null; const r = element.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) }; };
+  const selected = document.querySelector('.channel[data-selected="true"]');
+  return {
+    sheet: box("#sheet"), main: box("main"), top: box(".top"), strip: box("#player-strip"),
+    aside: document.querySelector("aside#sheet") !== null, dialogs: document.querySelectorAll("dialog[open]").length,
+    title: document.getElementById("sheet-title")?.textContent, about: document.getElementById("sheet-name")?.textContent,
+    selected: selected ? selected.closest(".bank").id + ":" + selected.dataset.index : null,
+    selectedInView: selected ? selected.getBoundingClientRect().right <= document.querySelector("main").getBoundingClientRect().right + 1 : null,
+    tabs: [...document.querySelectorAll("#sheet [role='tab']")].map(tab => tab.textContent).join("|"),
+    shown: document.querySelector("#sheet [role='tab'][aria-selected='true']")?.dataset.sheetTab,
+    panels: [...document.querySelectorAll("#sheet [data-sheet-panel]:not([hidden])")].map(panel => panel.dataset.sheetPanel).join(),
+    sideways: document.documentElement.scrollWidth - innerWidth,
+  };
+})()`);
+const inPanel = name => `#sheet [data-sheet-panel="${name}"]`;
+await tap(sheetHead("strips", 0));
+await sleep(600);
+let side = await sideBoxes();
+check("le détail d'une voie s'ouvre à droite de la console, sans fenêtre ni voile",
+  side.aside && side.dialogs === 0 && side.sheet.left === side.main.right && side.sheet.right === innerSize.width
+  && side.sheet.top === side.top.bottom && side.sheet.bottom === side.strip.top && side.sideways === 0, side);
+check("il dit de quelle voie il s'agit, et la console l'entoure", side.title === "Micro" && side.about === "IN 1 · entrée matérielle" && side.selected === "strips:0", side);
+check("ses réglages sont rangés en rubriques, une seule affichée", side.tabs === "Son|Sorties|Position|Apparence" && side.shown === "sound" && side.panels === "sound", side);
+const liseré = await evaluate(`(style => ({ border: style.borderTopColor, bar: style.backgroundImage.includes("gradient"), size: style.backgroundSize }))(getComputedStyle(document.querySelector('#strips .channel[data-index="0"]')))`);
+check("le liseré de couleur d'une voie est un trait droit, pas une bordure arrondie", liseré.border === "rgba(0, 0, 0, 0)" && liseré.bar && liseré.size.endsWith("3px"), liseré);
+check("Son : les effets préfaits et les effets de la voie, sans la position",
+  await count(`${inPanel("sound")} [data-preset]`) >= 3 && await count(`${inPanel("sound")} .link-effect`) === 3 && await count(`${inPanel("sound")} [data-add="position"]`) === 0,
+  [await count(`${inPanel("sound")} [data-preset]`), await count(`${inPanel("sound")} .link-effect`)]);
+await tap(`${inPanel("sound")} [data-preset="Anti-bruit"]`);
+await sleep(600);
+check("un message bref s'affiche à côté du panneau, hors de toute fenêtre",
+  /^« Anti-bruit » appliqué à /.test(await lastToast()) && await visible("#toast") && await evaluate(`document.getElementById("toast").closest("dialog, aside") === null`), await lastToast());
+await tap(`${inPanel("sound")} [data-add="eq"]`);
+await tap(`${inPanel("sound")} [data-eq-open]`);
+await sleep(700);
+check("« Régler les six bandes » ouvre l'égaliseur dans le panneau", await visible("#eq-back") && await count(`${inPanel("sound")} .eq-bands`) === 1 && await count(`${inPanel("sound")} [data-preset]`) === 0);
+check("le panneau ne glisse pas de côté, égaliseur ouvert", (await slidesSideways()).length === 0, await slidesSideways());
+await tap("#eq-back");
+check("« Retour » rend les effets", await count(`${inPanel("sound")} [data-preset]`) >= 3 && !(await visible("#eq-back")));
+await tap(`${inPanel("sound")} [data-insert="eq"] .link-effect-remove`);
+await tap(`${inPanel("sound")} [data-preset="Neutre"]`);
+
+await tap(`#strips .channel[data-index="0"] .mute`);
+await sleep(400);
+check("la console reste à portée : un Mute sur la tranche se voit dans le panneau", await pressed("#sheet-mute") === "true" && (await sideBoxes()).sheet !== null);
+await tap("#sheet-mute");
+await sleep(400);
+check("et inversement", await stripMuted(0) === "false");
+await sheetTab("routes");
+const routesOf = index => texts(`#strips .channel[data-index="${index}"] .channel-routes`);
+const routesBefore = (await routesOf(0))[0];
+await tap("#sheet-routes .route", 1);
+await sleep(500);
+check("Sorties : un appui envoie la voie vers une sortie de plus", (await routesOf(0))[0] === routesBefore.replace("A1", "A1A2") && await count(`${inPanel("routes")} .link-effect`) === 4, await routesOf(0));
+await tap("#sheet-routes .route", 1);
+await sleep(400);
+
+await tap(sheetHead("strips", 5));
+await sleep(500);
+side = await sideBoxes();
+check("toucher le nom d'une autre voie y passe directement, sur la même rubrique",
+  side.sheet !== null && side.about === "VAIO · entrée virtuelle" && side.selected === "strips:5" && side.shown === "routes", side);
+check("une entrée virtuelle n'a pas d'envoi vers les effets partagés : le panneau le dit", await count(`${inPanel("routes")} .link-effect`) === 0 && await count(`${inPanel("routes")} .link-note`) === 1);
+await tap(sheetHead("buses", 5));
+await sleep(600);
+side = await sideBoxes();
+check("le panneau d'une sortie parle d'entrées, et n'a pas de rubrique Position",
+  side.tabs === "Son|Entrées|Apparence" && side.about === "B1 · sortie virtuelle" && side.selected === "buses:5" && side.selectedInView, side);
+const arriving = () => evaluate(`[...document.querySelectorAll("#sheet-sources .route[aria-pressed='true'] strong")].map(name => name.textContent).join("|")`);
+const arrivingBefore = await arriving();
+check("Entrées : ce qui arrive dans la sortie", arrivingBefore.split("|").includes("Micro") && !arrivingBefore.split("|").includes("Guitare"), arrivingBefore);
+await tap("#sheet-sources .route", 1);
+await sleep(500);
+check("un appui y fait arriver une entrée de plus, comme sur sa tranche", (await arriving()).split("|").includes("Guitare") && (await routesOf(1))[0].includes("B1"), [await arriving(), await routesOf(1)]);
+await tap("#sheet-sources .route", 1);
+await sleep(400);
+
+await tap(sheetHead("strips", 1));
+await sheetTab("position");
+check("Position : la place de la voie dans l'espace, à part des effets", await count(`${inPanel("position")} [data-add="position"]`) + await count(`${inPanel("position")} [data-insert="position"]`) === 1);
+await tap("#sheet-pin");
+await sleep(500);
+side = await sideBoxes();
+check("« Épingler », dans l'en-tête, accroche la voie au bord gauche sans fermer le panneau",
+  await pinChecked() && (await texts("#sheet-pin"))[0] === "Épinglée" && await pinnedIndex() === 1 && side.selected === "pinned:1", [await texts("#sheet-pin"), side.selected]);
+await tap("#sheet-pin");
+await sleep(400);
+check("un second appui la rend à sa banque", !(await pinChecked()) && await pinnedIndex() === -1);
+
+await tap("#pad-toggle");
+await sleep(400);
+check("changer de vue referme le panneau", (await sideBoxes()).sheet === null);
+await tap("#nav-console");
+await tap(sheetHead("strips", 0));
+await tap("#settings-open");
+await sleep(300);
+await tap("#settings-open");
+await sleep(300);
+check("ouvrir une page aussi, et il ne revient pas tout seul", (await sideBoxes()).sheet === null && await visible("#mixer"));
+await tap(sheetHead("strips", 0));
+await tap("#sheet-close");
+check("la croix le referme et rend toute la largeur à la console", (await sideBoxes()).sheet === null && await evaluate(`document.querySelector("main").getBoundingClientRect().right`) === innerSize.width);
 
 // Bandeau : le morceau en cours, ses commandes, trois boutons du pavé.
 const stripState = () => evaluate(`(() => ({

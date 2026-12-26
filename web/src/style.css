@@ -2327,7 +2327,6 @@ body[data-view="patch"] .tabs { display: none; }
    autres défilent dessous. */
 .bank.pinned { position: sticky; z-index: 1; left: 26px; padding-right: 8px; border-right: 1px solid var(--line); background: var(--bg); box-shadow: 14px 0 14px -12px rgb(0 0 0 / 0.7); }
 .pinned .group-caption { overflow: hidden; color: var(--accent); text-overflow: ellipsis; }
-.sheet-pin { margin: 0; }
 
 /* Écran de repos : l'heure et le morceau en cours, estompés sur fond noir. */
 .rest { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #8f99a5; }
@@ -2373,6 +2372,9 @@ body[data-view="patch"] .tabs { display: none; }
 /* Tout ce qui n'est pas le rail : barre du haut, messages, page, bandeau. Sur téléphone, la
    scène est toute la page. */
 .stage { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+/* La vue, et à sa droite sur tablette le détail de la voie choisie. */
+.stage-body { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.stage-body > main { min-width: 0; }
 
 @media (min-width: 720px) {
   :root { --group-pad: 6px; }
@@ -2647,4 +2649,59 @@ body[data-view="patch"] .tabs { display: none; }
     background: var(--bar);
   }
   #link-sheet.dock[inert] { opacity: 0.5; }
+}
+
+/* ───────────── Détail d'une voie (tablette) ───────────── */
+
+/* Un panneau à droite de la vue, qui se resserre pour lui faire place : la console reste à
+   portée, et toucher le nom d'une autre voie y passe directement. */
+@media (min-width: 720px) {
+  .sheet.side {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 12px;
+    width: clamp(380px, 43%, 520px);
+    max-width: none;
+    margin: 0;
+    padding: 12px calc(env(safe-area-inset-right) + 16px) 12px 16px;
+    overflow: hidden;
+    border-left: 1px solid var(--hair);
+    border-radius: 0;
+    background: var(--bar);
+  }
+  .sheet.side[inert] { opacity: 0.5; }
+  .side-head { display: flex; align-items: center; gap: 8px; }
+  .side-title { flex: 1; min-width: 0; }
+  .side-title h2 { margin: 0; overflow: hidden; font-size: 21px; font-weight: 700; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
+  .side-title p { margin: 2px 0 0; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+  .side-pin { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px 0 10px; border: 1px solid var(--line); border-radius: 22px; background: transparent; font-size: 13.5px; font-weight: 650; }
+  .side-pin .glyph { width: 18px; height: 18px; }
+  .side-pin[aria-pressed="true"] { border-color: transparent; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-ink); }
+  .side-head .icon-button { flex: none; }
+
+  .side-level { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+  .side-level .sheet-gain { grid-template-columns: 46px minmax(0, 1fr) 46px; gap: 6px; }
+  .side-level .sheet-gain button, .side-level .sheet-gain .sheet-gain-value, .side-level .sheet-gain input { height: 52px; }
+  .side-level .sheet-gain .sheet-gain-value, .side-level .sheet-gain input { font-size: 24px; }
+  .side-level .sheet-zero { min-height: 52px; padding: 0 10px; border-radius: 12px; color: var(--muted); font-size: 13px; }
+  .side-level .sheet-toggles { gap: 8px; }
+  .side-level .toggle { min-width: 68px; padding: 0 10px; font-size: 12.5px; }
+
+  .side-tabs { display: grid; flex: none; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 4px; padding: 4px; border-radius: 12px; background: var(--groove); }
+  .side-tabs button { min-width: 0; min-height: 44px; padding: 0 4px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 14.5px; font-weight: 600; }
+  .side-tabs button[aria-selected="true"] { background: var(--control); color: var(--text); }
+  /* La marge intérieure laisse leur place aux contours, que la zone défilante rognerait. */
+  .side-body { flex: 1; min-height: 0; margin: -4px; padding: 4px 4px 12px; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+  .side-body > section { display: grid; align-content: start; gap: 12px; }
+  .side-body h3, .side .link-presets h4 { margin: 4px 0 0; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; }
+  .side-body section > section { display: grid; gap: 8px; }
+  .side-eq-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .side-eq-head h3 { margin: 0; }
+  .side .sheet-routes { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+
+  /* La voie dont le détail est ouvert. */
+  .channel[data-selected="true"] { border-radius: 12px; background-color: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  /* La colonne de boutons de la console cède sa place au panneau. */
+  .stage-body:has(> .side:not([hidden])) main:not(.is-pad) > :is(.splitter, #macros) { display: none; }
 }

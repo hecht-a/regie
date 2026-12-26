@@ -84,7 +84,7 @@ export function App() {
   // de la vue, entre la barre du haut et le bandeau. Le panneau d'un lien s'ancre sous la baie.
   const page = useStore(currentPage);
   const fullPage = wide && (page === "apps" || page === "scenes" || page === "settings");
-  const windowOpen = useStore(state => state.sheet !== null || (!wide && (state.linkSheet !== null || state.settings.open || state.apps)));
+  const windowOpen = useStore(state => !wide && (state.sheet !== null || state.linkSheet !== null || state.settings.open || state.apps));
   useBodyFlags(screen, reordering, iconStroke);
   useTheme();
   useMacroSafety(blocked);
@@ -106,25 +106,28 @@ export function App() {
         {/* Une fenêtre ouverte affiche elle-même les messages brefs, pour qu'ils restent visibles. */}
         {!windowOpen && <Toast />}
         <ReorderBar />
-        {/* Réglages bloqués : la console entière ne répond plus, macros comprises. */}
-        <main ref={main} className={classes(screen === "patch" && "is-patch", screen === "pad" && "is-pad") || undefined} hidden={fullPage} inert={blocked}>
-          <Patch />
-          <div id="mixer" className="mixer">
-            <Scale />
-            <PinnedChannel />
-            <Bank bank="strips" />
-            <Bank bank="buses" />
-          </div>
-          {besideConsole && <Splitter container={main} />}
-          {(besideConsole || screen === "pad") && <MacroPanel />}
-        </main>
+        {/* La vue, et à sa droite sur tablette le détail de la voie choisie. */}
+        <div className="stage-body" hidden={fullPage}>
+          {/* Réglages bloqués : la console entière ne répond plus, macros comprises. */}
+          <main ref={main} className={classes(screen === "patch" && "is-patch", screen === "pad" && "is-pad") || undefined} hidden={fullPage} inert={blocked}>
+            <Patch />
+            <div id="mixer" className="mixer">
+              <Scale />
+              <PinnedChannel />
+              <Bank bank="strips" />
+              <Bank bank="buses" />
+            </div>
+            {besideConsole && <Splitter container={main} />}
+            {(besideConsole || screen === "pad") && <MacroPanel />}
+          </main>
+          <ChannelSheet />
+        </div>
         <LinkSheet />
         <AppsSheet />
         {wide && <ScenesPage />}
         <Settings />
         {wide && <PlayerStrip />}
       </div>
-      <ChannelSheet />
       <RestScreen />
     </>
   );

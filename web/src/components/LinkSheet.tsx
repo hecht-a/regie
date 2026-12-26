@@ -4,7 +4,7 @@ import { useSecondTap } from "../hooks/useSecondTap";
 import { colorProps, stripColor } from "../lib/color";
 import { GAIN_MAX, GAIN_MIN, clamp, displayName, formatGain, formatLevel } from "../lib/format";
 import { ChannelName } from "./Glyph";
-import { formatControl, insertActive, insertsMissing, insertsOf, sharedEffects, type Insert, type InsertControl, type InsertPad } from "../lib/inserts";
+import { formatControl, insertActive, insertsMissing, insertsOf, isPosition, sharedEffects, type Insert, type InsertControl, type InsertPad } from "../lib/inserts";
 import { setControl, setEffectLevel, setRouteGain, switchEffectOn, toggleEffect, toggleRoute, type EffectSide } from "../mixer";
 import { useStore } from "../store";
 import { EFFECT_LEVEL_MAX, TARGETS, effectName, type Bank, type Channel, type LinkSelection, type MixerState, type PresetInfo } from "../types";
@@ -33,7 +33,7 @@ interface Props {
 
 // Les effets ajoutés dans ce panneau restent affichés même ramenés à zéro, tant qu'il est
 // ouvert : sans cela, un curseur disparaîtrait sous le doigt en arrivant en bas de sa course.
-function useOpened() {
+export function useOpened() {
   const [opened, setOpened] = useState<string[]>([]);
   return {
     isOpen: (key: string) => opened.includes(key),
@@ -41,7 +41,7 @@ function useOpened() {
     close: (key: string) => setOpened(current => current.filter(known => known !== key)),
   };
 }
-type Opened = ReturnType<typeof useOpened>;
+export type Opened = ReturnType<typeof useOpened>;
 
 function Row({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
   return (
@@ -161,7 +161,7 @@ interface PresetsProps { server: MixerState; bank: Bank; index: number; channel:
 
 // Effets préfaits d'une voie : ceux fournis, et ses propres réglages enregistrés sous un
 // nom. Seuls ceux qui règlent au moins un traitement de cette voie sont proposés.
-function Presets({ server, bank, index, channel }: PresetsProps) {
+export function Presets({ server, bank, index, channel }: PresetsProps) {
   const target = TARGETS[bank];
   const [naming, setNaming] = useState<string | null>(null);   // null : pas de nom en cours de saisie
   if (!channel.controls) return null;
@@ -211,15 +211,24 @@ function Presets({ server, bank, index, channel }: PresetsProps) {
   );
 }
 
-interface InsertsProps { server: MixerState; bank: Bank; index: number; channel: Channel; opened: Opened; onEditEq: () => void }
+interface InsertsProps {
+  server: MixerState;
+  bank: Bank;
+  index: number;
+  channel: Channel;
+  opened: Opened;
+  onEditEq: () => void;
+  only?: "sound" | "position";   // le détail d'une voie range à part la position dans l'espace
+}
 
-function Inserts({ server, bank, index, channel, opened, onEditEq }: InsertsProps) {
+export function Inserts({ server, bank, index, channel, opened, onEditEq, only }: InsertsProps) {
   const target = TARGETS[bank];
   const openKey = (insert: Insert) => `${bank}:${insert.key}`;
-  const available = insertsOf(target, channel);
+  const wanted = (insert: Insert) => only === undefined || (only === "position") === isPosition(insert);
+  const available = insertsOf(target, channel).filter(wanted);
   const shown = available.filter(insert => insertActive(insert, channel) || opened.isOpen(openKey(insert)));
   const addable = available.filter(insert => !shown.includes(insert));
-  const missing = insertsMissing(target, channel, key => server.controls.some(known => known.target === target && known.key === key));
+  const missing = insertsMissing(target, channel, key => server.controls.some(known => known.target === target && known.key === key)).filter(wanted);
   const physical = channel.group === "in" || channel.group === "out";
   const side = bank === "strips" ? "entrées" : "sorties";
 
@@ -358,7 +367,7 @@ function LinkEffects({ server, strips, buses, strip, bus, opened }: Props & { st
 }
 
 // Tous les envois d'une entrée, ou tous les retours d'une sortie.
-function ChannelEffects({ server, side, index, channel }: { server: MixerState; side: EffectSide; index: number; channel: Channel }) {
+export function ChannelEffects({ server, side, index, channel }: { server: MixerState; side: EffectSide; index: number; channel: Channel }) {
   return (
     <>
       {server.effects.map((effect, position) => (

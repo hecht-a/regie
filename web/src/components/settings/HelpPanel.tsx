@@ -9,7 +9,7 @@ export function HelpPanel() {
       <dt>Réglage fin</dt>
       <dd>Pendant le réglage, écarte le doigt sur le côté : le fader va cinq fois moins vite.</dd>
       <dt>Couleur, solo et sorties d'une voie</dt>
-      <dd>Touche son nom pour ouvrir son panneau.</dd>
+      <dd>Touche son nom pour ouvrir son panneau. Sur tablette il se pose à droite de la console, qui reste utilisable : ses réglages sont rangés en rubriques (Son, Sorties ou Entrées, Position, Apparence), et toucher le nom d'une autre voie y passe directement.</dd>
       <dt>Renommer une voie</dt>
       <dd>Dans son panneau : une icône (le bouton à gauche du nom), un nom, puis « Renommer ». Le nom change aussi dans Voicemeeter ; un nom vide rend à la voie son nom d'origine.</dd>
       <dt>Changer de casque ou de carte son</dt>
@@ -79,7 +79,7 @@ export function HelpPanel() {
       <dt>Thème clair ou sombre</dt>
       <dd>Régie suit le thème de l'appareil. Dans Réglages › Interface, « Sombre » ou « Clair » l'impose sur cet appareil.</dd>
       <dt>Épingler une voie</dt>
-      <dd>Sur la console, quand les voies ne tiennent pas toutes à l'écran, elles défilent de côté. Touche le nom d'une voie puis « Épingler à gauche » : elle sort du rang et reste contre l'échelle pendant que les autres défilent. Une seule voie à la fois, sur cet appareil seulement ; le même interrupteur la remet à sa place.</dd>
+      <dd>Sur la console, quand les voies ne tiennent pas toutes à l'écran, elles défilent de côté. Touche le nom d'une voie puis « Épingler », en tête de son panneau : elle sort du rang et reste contre l'échelle pendant que les autres défilent. Une seule voie à la fois, sur cet appareil seulement ; le même bouton la remet à sa place.</dd>
       <dt>Écran de repos</dt>
       <dd>Dans Réglages › Interface, choisis après combien de temps sans appui l'écran s'assombrit pour ne montrer que l'heure et le morceau en cours, avec lecture ou pause et suivant. Un appui ailleurs le referme. « Afficher maintenant », ou un bouton du pavé d'action « Écran de repos », l'affiche à la demande. Régie ne peut pas empêcher la tablette de se mettre en veille : règle son verrouillage automatique sur « Jamais » si l'écran de repos doit rester affiché.</dd>
       <dt>Icône seule, taille, couleur allumé</dt>
