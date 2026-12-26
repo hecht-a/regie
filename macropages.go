@@ -73,8 +73,8 @@ func (c Config) checkLongPress(macro Macro) error {
 	switch {
 	case position < 0 || macro.LongPress == macro.ID:
 		return fmt.Errorf("bouton d'appui long inconnu : %d", macro.LongPress)
-	case c.Macros[position].Mode == macroHold || c.Macros[position].Kind == macroKindLabel:
-		return errors.New("un appui long ne peut déclencher ni un bouton maintenu ni un titre")
+	case c.Macros[position].Mode == macroHold || slices.Contains([]string{macroKindLabel, macroKindValue, macroKindFader}, c.Macros[position].Kind):
+		return errors.New("un appui long ne peut déclencher qu'un bouton qui agit d'un coup")
 	}
 	return nil
 }

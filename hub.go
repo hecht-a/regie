@@ -69,6 +69,10 @@ type Hub struct {
 	lastSystem    time.Time         // dernière mesure envoyée aux interfaces
 	appMixer      AppMixer          // règle le volume des applications du PC ; fixé avant Run
 	dropped       []string          // réglages que ce Voicemeeter n'a pas voulu lire, à la connexion
+	player        NowPlaying        // lit le morceau en cours sur le PC ; fixé avant Run
+	track         Track             // dernier morceau diffusé
+	picture       []byte            // sa vignette
+	images        *ImageStore       // images des boutons
 	muteHolds     map[int]muteHold  // coupures tenues par un bouton « tousser », par identifiant de bouton
 }
 
@@ -98,6 +102,8 @@ func NewHub(remote Remote, store ConfigStore) (*Hub, error) {
 		media:         noMediaKeys{},
 		monitor:       noMonitor{},
 		appMixer:      noAppMixer{},
+		player:        noPlayer{},
+		images:        newImageStore(store.directory()),
 		muteHolds:     map[int]muteHold{},
 		macroOn:       map[int]bool{},
 		macroReleases: map[int]time.Time{},
@@ -123,6 +129,7 @@ func (h *Hub) Run(ctx context.Context) {
 		case sub := <-h.join:
 			h.subscribers[sub] = struct{}{}
 			h.refresh = true
+			h.send(sub, event("playing", h.track)) // le morceau en cours, sans attendre qu'il change
 			if !h.connected {
 				h.lastAttempt = time.Time{} // nouvelle interface : tenter la connexion tout de suite
 				h.send(sub, event("state", State{}))
@@ -247,6 +254,9 @@ func (h *Hub) SaveMacro(ctx context.Context, macro Macro) error {
 		if err == nil {
 			err = h.config.checkLongPress(macro)
 		}
+		if _, known := h.images.Get(macro.Image); err == nil && macro.Image != "" && !known {
+			err = errors.New("image inconnue : envoie-la de nouveau")
+		}
 		if err != nil {
 			return invalid(err)
 		}
@@ -273,7 +283,7 @@ func (h *Hub) SaveMacro(ctx context.Context, macro Macro) error {
 			}
 			updated.Macros[position] = macro
 		}
-		return h.saveConfig(updated)
+		return h.saveMacros(updated)
 	})
 }
 
@@ -293,7 +303,7 @@ func (h *Hub) DeleteMacro(ctx context.Context, id int) error {
 				updated.Macros[i].LongPress = 0
 			}
 		}
-		return h.saveConfig(updated)
+		return h.saveMacros(updated)
 	})
 }
 
@@ -374,8 +384,15 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 		}
 		macro := h.config.Macros[position]
 		switch macro.Kind {
-		case macroKindLabel:
-			return invalid(errors.New("un titre n'agit pas"))
+		case macroKindLabel, macroKindFader:
+			return invalid(errors.New("cette case n'agit pas par un appui"))
+		case macroKindValue:
+			// Toucher le morceau en cours fait lecture ou pause ; les autres cases ne font que montrer.
+			if macro.Value != valuePlaying {
+				return invalid(errors.New("cette case n'agit pas par un appui"))
+			}
+			media = mediaPlayPause
+			return nil
 		case macroKindScene:
 			scene := h.config.sceneIndex(macro.Scene)
 			if scene < 0 {
@@ -768,6 +785,16 @@ func invalid(err error) error {
 	return fmt.Errorf("%w : %v", ErrInvalidCommand, err)
 }
 
+// saveMacros enregistre une configuration dont les boutons ont changé, puis jette les
+// images qu'aucun bouton n'utilise plus.
+func (h *Hub) saveMacros(updated Config) error {
+	if err := h.saveConfig(updated); err != nil {
+		return err
+	}
+	h.images.Keep(updated.usedImages())
+	return nil
+}
+
 // saveConfig n'adopte la nouvelle configuration qu'une fois écrite sur le disque.
 func (h *Hub) saveConfig(updated Config) error {
 	if err := h.store.Save(updated); err != nil {
@@ -927,7 +954,7 @@ func (h *Hub) decorate(state *State) {
 			}
 		case macroKindRoute:
 			state.Macros[i].On = len(macro.Channels) == 1 && routed(*state, macro.Channels[0].Index, macro.Route)
-		case macroKindScene, macroKindGain, macroKindApp, macroKindMedia, macroKindLabel:
+		case macroKindScene, macroKindGain, macroKindApp, macroKindMedia, macroKindLabel, macroKindValue, macroKindFader:
 			state.Macros[i].On = false
 		}
 	}

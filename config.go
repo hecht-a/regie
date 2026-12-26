@@ -41,6 +41,12 @@ const (
 	macroKindRoute  = "route" // ouvre ou ferme le lien d'une entrée vers une sortie
 	macroKindMedia  = "media" // presse une touche multimédia du PC
 	macroKindLabel  = "label" // n'agit pas : un titre posé sur le pavé pour séparer des zones
+	macroKindValue  = "value" // case en direct : montre le morceau en cours, un niveau, la charge du PC
+	macroKindFader  = "fader" // curseur posé sur le pavé : le niveau d'une voie ou le volume d'une application
+
+	valuePlaying = "playing" // le morceau en lecture ; la toucher fait lecture ou pause
+	valueLevel   = "level"   // le niveau d'une voie
+	valueSystem  = "system"  // la charge du processeur et la mémoire du PC
 
 	maxChannelLabelLen = 24 // nom donné à une voie depuis la télécommande
 
@@ -53,6 +59,10 @@ var (
 	macroDisplays = []string{"", "icon", "label"}
 	macroSizes    = []string{"", "small", "large", "fit"}
 )
+
+// appSoundPattern décrit l'identifiant d'une application du mélangeur de Windows : le nom
+// de son programme, en minuscules, sans dossier.
+var appSoundPattern = regexp.MustCompile(`^[^\\/:*?"<>|\x00-\x1f]{1,64}$`)
 
 // ChannelRef désigne une voie visée par un bouton d'action.
 type ChannelRef struct {
@@ -138,6 +148,9 @@ type Macro struct {
 	Size     string       `json:"size,omitempty"`    // taille de l'icône et du texte : normale (vide), « small », « large », « fit »
 	ColorOn  string       `json:"colorOn,omitempty"` // couleur du bouton quand il est allumé ; vide : la même
 	Page     string       `json:"page,omitempty"`    // page du pavé où il se trouve ; vide : la première
+	Value    string       `json:"value,omitempty"`   // ce que montre une case en direct
+	Sound    string       `json:"sound,omitempty"`   // application dont un curseur règle le volume (spotify.exe)
+	Image    string       `json:"image,omitempty"`   // empreinte d'une image envoyée, à la place de l'icône
 	// LongPress est l'identifiant d'un autre bouton, déclenché par un appui long sur celui-ci.
 	LongPress int  `json:"longPress,omitempty"`
 	Hidden    bool `json:"hidden,omitempty"` // pas affiché : il ne sert qu'à l'appui long d'un autre
@@ -203,12 +216,16 @@ func normalizeMacro(macro Macro) (Macro, error) {
 	}
 	// Un bouton maintenu agit dès que le doigt se pose : rien à confirmer, et pas d'appui
 	// long possible. Un titre n'agit pas du tout.
-	macro.Confirm = macro.Confirm && macro.Mode != macroHold && macro.Kind != macroKindLabel
-	if macro.Mode == macroHold || macro.Kind == macroKindLabel || macro.LongPress < 0 {
+	passive := slices.Contains([]string{macroKindLabel, macroKindValue, macroKindFader}, macro.Kind)
+	macro.Confirm = macro.Confirm && macro.Mode != macroHold && !passive
+	if macro.Mode == macroHold || passive || macro.LongPress < 0 {
 		macro.LongPress = 0
 	}
-	if macro.Kind == macroKindLabel {
+	if passive {
 		macro.Hidden = false
+	}
+	if macro.Image != "" && !imageIDPattern.MatchString(macro.Image) {
+		return macro, errors.New("image invalide")
 	}
 	macro.Toggle = false
 	macro.Cell = MacroCell{}
@@ -277,12 +294,43 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 		action.Media, action.Mode = macro.Media, macroPulse
 	case macroKindLabel:
 		action.Mode = macroPulse
+	case macroKindValue:
+		if !slices.Contains([]string{valuePlaying, valueLevel, valueSystem}, macro.Value) {
+			return macro, fmt.Errorf("valeur à afficher inconnue : %q", macro.Value)
+		}
+		if macro.Value == valueLevel {
+			if action.Channels, err = normalizeChannels(macro.Channels); err != nil {
+				return macro, err
+			}
+			if len(action.Channels) != 1 {
+				return macro, errors.New("une case de niveau montre une seule voie")
+			}
+		}
+		action.Value, action.Mode = macro.Value, macroPulse
+	case macroKindFader:
+		// Le curseur règle une voie, ou une application désignée par le nom de son
+		// programme : ce nom ne sert qu'à la retrouver dans le mélangeur de Windows.
+		if macro.Sound != "" {
+			if !appSoundPattern.MatchString(macro.Sound) {
+				return macro, fmt.Errorf("application inconnue : %q", macro.Sound)
+			}
+			action.Sound = macro.Sound
+		} else {
+			if action.Channels, err = normalizeChannels(macro.Channels); err != nil {
+				return macro, err
+			}
+			if len(action.Channels) != 1 {
+				return macro, errors.New("un curseur règle une seule voie")
+			}
+		}
+		action.Mode = macroPulse
 	default:
 		return macro, fmt.Errorf("action inconnue : %q", macro.Kind)
 	}
 	macro.Kind, macro.Index, macro.Mode = action.Kind, action.Index, action.Mode
 	macro.Scene, macro.Channels, macro.Gain, macro.App = action.Scene, action.Channels, action.Gain, action.App
 	macro.Route, macro.Media, macro.Invert = action.Route, action.Media, action.Invert
+	macro.Value, macro.Sound = action.Value, action.Sound
 	return macro, nil
 }
 
@@ -426,6 +474,15 @@ func withColor(colors map[int]string, index int, color string) (map[int]string, 
 // tests), rien n'est écrit.
 type ConfigStore struct {
 	path string
+}
+
+// directory rend le dossier des données, ou une chaîne vide quand rien n'est enregistré
+// (mode démo, tests).
+func (s ConfigStore) directory() string {
+	if s.path == "" {
+		return ""
+	}
+	return filepath.Dir(s.path)
 }
 
 func (s ConfigStore) Load() (Config, error) {

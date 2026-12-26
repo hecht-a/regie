@@ -36,6 +36,7 @@ func (noMediaKeys) Press(string) error {
 type demoMediaKeys struct {
 	mu      sync.Mutex
 	pressed []string
+	onPress func(name string) // le faux lecteur de la démo y réagit
 }
 
 func (d *demoMediaKeys) Press(name string) error {
@@ -45,5 +46,8 @@ func (d *demoMediaKeys) Press(name string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.pressed = append(d.pressed, name)
+	if d.onPress != nil {
+		d.onPress(name)
+	}
 	return nil
 }

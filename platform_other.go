@@ -20,6 +20,7 @@ func newLauncher() Launcher             { return noLauncher{} }
 func newMediaKeys() MediaKeys           { return noMediaKeys{} }
 func newSystemMonitor() SystemMonitor   { return noMonitor{} }
 func newAppMixer() AppMixer             { return noAppMixer{} }
+func newPlayer() NowPlaying             { return noPlayer{} }
 
 // Hors Windows, pas de relance : la mise à jour automatique est désactivée.
 func newRestart(string, func()) func() error { return nil }

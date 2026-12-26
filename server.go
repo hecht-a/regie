@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"mime"
 	"net"
@@ -71,6 +72,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/macros/order", s.protect(s.orderMacros))
 	mux.HandleFunc("POST /api/macros/layout", s.protect(s.arrangeMacros))
 	mux.HandleFunc("POST /api/macros/pages", s.protect(s.macroPages))
+	mux.HandleFunc("POST /api/macros/image", s.protect(s.addMacroImage))
+	mux.HandleFunc("GET /api/macros/image", s.protect(s.macroImage))
+	mux.HandleFunc("GET /api/nowplaying/picture", s.protect(s.trackPicture))
+	mux.HandleFunc("POST /api/media", s.protect(s.mediaKey))
 	mux.HandleFunc("POST /api/macros/test", s.protect(s.testMacro))
 	mux.HandleFunc("POST /api/macros/learn", s.protect(s.learnMacro))
 	mux.HandleFunc("GET /api/apps", s.protect(s.apps))
@@ -445,6 +450,79 @@ func (s *Server) arrangeMacros(w http.ResponseWriter, r *http.Request) {
 	if decode(w, r, &request) {
 		reply(w, s.hub.ArrangeMacros(r.Context(), request.Page, request.Cells))
 	}
+}
+
+// addMacroImage reçoit l'image d'un bouton, en PNG, et rend l'empreinte sous laquelle
+// elle est rangée. Le type imposé écarte l'envoi par un formulaire d'un autre site.
+func (s *Server) addMacroImage(w http.ResponseWriter, r *http.Request) {
+	if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "image/png" {
+		http.Error(w, "Content-Type image/png attendu", http.StatusUnsupportedMediaType)
+		return
+	}
+	upload, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxImageBytes+1))
+	if err != nil {
+		http.Error(w, fmt.Sprintf("image trop lourde (%d Kio au plus)", maxImageBytes>>10), http.StatusBadRequest)
+		return
+	}
+	id, err := s.hub.AddMacroImage(r.Context(), upload)
+	if err != nil {
+		reply(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"id": id})
+}
+
+// macroImage sert l'image d'un bouton. Son adresse porte l'empreinte de son contenu :
+// la tablette peut la garder indéfiniment.
+func (s *Server) macroImage(w http.ResponseWriter, r *http.Request) {
+	picture, known := s.hub.images.Get(r.URL.Query().Get("id"))
+	if !known {
+		http.Error(w, "image inconnue", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	_, _ = w.Write(picture)
+}
+
+// mediaKey presse une touche multimédia de la liste fermée : les commandes de la case
+// « morceau en cours » (précédent, lecture ou pause, suivant).
+func (s *Server) mediaKey(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Key string `json:"key"`
+	}
+	if !decode(w, r, &request) {
+		return
+	}
+	if !slices.Contains(mediaKeyNames, request.Key) {
+		reply(w, invalid(fmt.Errorf("touche multimédia inconnue : %q", request.Key)))
+		return
+	}
+	if err := s.hub.media.Press(request.Key); err != nil {
+		reply(w, invalid(err))
+		return
+	}
+	reply(w, nil)
+}
+
+// trackPicture sert la vignette du morceau en cours, telle que le lecteur la fournit.
+func (s *Server) trackPicture(w http.ResponseWriter, r *http.Request) {
+	picture, err := s.hub.TrackPicture(r.Context())
+	if err != nil || len(picture) == 0 {
+		http.Error(w, "pas de vignette", http.StatusNotFound)
+		return
+	}
+	// Seules des images sont servies : un lecteur ne peut pas faire passer autre chose.
+	kind := http.DetectContentType(picture)
+	if !strings.HasPrefix(kind, "image/") {
+		http.Error(w, "pas de vignette", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", kind)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	_, _ = w.Write(picture)
 }
 
 func (s *Server) macroPages(w http.ResponseWriter, r *http.Request) {
