@@ -17,6 +17,24 @@ const storedIconStroke = () => ICON_STROKES.find(stroke => stroke === readStored
 const storedPadStyle = () => BUTTON_STYLES.find(([style]) => style === readStored(STORAGE_KEYS.padStyle))?.[0] ?? DEFAULT_PAD_STYLE;
 const storedPadShape = () => BUTTON_SHAPES.find(([shape]) => shape === readStored(STORAGE_KEYS.padShape))?.[0] ?? DEFAULT_PAD_SHAPE;
 
+// Thème : celui de l'appareil, ou un choix fait ici.
+export type Theme = "auto" | "dark" | "light";
+export const THEMES: readonly Theme[] = ["auto", "dark", "light"];
+const storedTheme = () => THEMES.find(theme => theme === readStored(STORAGE_KEYS.theme)) ?? "auto";
+
+// Police de l'interface : celle de Régie, ou celle du système.
+export type UiFont = "regie" | "system";
+export const UI_FONTS: readonly UiFont[] = ["regie", "system"];
+const storedFont = () => UI_FONTS.find(font => font === readStored(STORAGE_KEYS.font)) ?? "regie";
+
+// Boutons du bandeau, sur cet appareil : leurs numéros ; nul tant que rien n'a été choisi.
+export const SHORTCUT_COUNT = 3;
+function storedShortcuts(): number[] | null {
+  const stored = readStored(STORAGE_KEYS.shortcuts);
+  if (stored === null) return null;
+  return stored.split(",").map(Number).filter(id => Number.isInteger(id) && id > 0).slice(0, SHORTCUT_COUNT);
+}
+
 // Voie épinglée au bord gauche de la console, sur cet appareil.
 export interface PinnedChannel {
   bank: Bank;
@@ -64,6 +82,10 @@ export interface AppState {
   pinned: PinnedChannel | null;       // voie qui reste au bord gauche de la console, sur cet appareil
   restDelay: number;                  // minutes sans appui avant l'écran de repos, sur cet appareil ; 0 : jamais
   resting: boolean;                   // l'écran de repos est affiché
+  theme: Theme;                       // sur cet appareil
+  font: UiFont;                       // sur cet appareil
+  shortcuts: number[] | null;         // boutons du bandeau, sur cet appareil ; nul : les premiers
+  consoleMacros: boolean;             // sur cet appareil, la colonne de boutons à droite de la console
 }
 
 // Demande d'ouverture de l'éditeur de bouton. `id` nul : un nouveau bouton. `from` dit où
@@ -104,6 +126,10 @@ let state: AppState = {
   pinned: storedPinned(),
   restDelay: storedRestDelay(),
   resting: false,
+  theme: storedTheme(),
+  font: storedFont(),
+  shortcuts: storedShortcuts(),
+  consoleMacros: readFlag(STORAGE_KEYS.consoleMacros),
 };
 
 const listeners = new Set<() => void>();

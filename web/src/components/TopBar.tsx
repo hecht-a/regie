@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { post } from "../api";
+import { useConsoleLayout } from "../hooks/useMediaQuery";
 import { useSecondTap } from "../hooks/useSecondTap";
 import { displayName } from "../lib/format";
 import { Glyph } from "./Glyph";
 import { toggle } from "../mixer";
-import { useStore, type ShownTab } from "../store";
+import { useStore, type Screen, type ShownTab } from "../store";
 import { BANK_CAPTIONS } from "../types";
-import { notify, openApps, openSettings, report, selectTab, setLocked, setScreen, showToast } from "../ui";
+import { notify, openApps, openSettings, report, selectTab, setLocked, setResting, setScreen, showToast } from "../ui";
 
 const UNLOCK_HOLD_MS = 800;   // durée d'appui sur le cadenas pour déverrouiller
 
@@ -42,6 +43,51 @@ function Scenes() {
   return (
     <div id="scenes" className="scenes" role="group" aria-label="Scènes" inert={blocked}>
       {scenes.map(name => <SceneButton key={name} name={name} />)}
+    </div>
+  );
+}
+
+// Sur tablette, les scènes tiennent dans un menu : la pastille dit celle en cours. L'ouvrir
+// est déjà un premier appui : dans le menu, un seul suffit pour rappeler une scène.
+function SceneMenu() {
+  const scenes = useStore(state => state.server?.scenes) ?? [];
+  const active = useStore(state => state.server?.activeScene) ?? "";
+  const blocked = useBlocked();
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+
+  // Un appui ailleurs, ou Échap, referme le menu.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menu.current?.contains(event.target)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
+  const recall = (name: string) => {
+    setOpen(false);
+    post("/api/scenes/apply", { name }).then(notify(`Scène « ${name} » rappelée`)).catch(report);
+  };
+  return (
+    <div ref={menu} className="scene-menu" hidden={scenes.length === 0} inert={blocked}>
+      <button type="button" id="scene-menu" className="scene-pill" aria-haspopup="menu" aria-expanded={open} aria-controls="scenes" onClick={() => setOpen(!open)}>
+        <Glyph name="layers" />
+        <small>Scène</small>
+        <strong>{active || "Aucune"}</strong>
+        <Glyph name="chevron-down" />
+      </button>
+      <div id="scenes" className="scene-list" role="menu" aria-label="Scènes" hidden={!open}>
+        {scenes.map(name => (
+          <button key={name} type="button" role="menuitemradio" className="scene" aria-checked={name === active} aria-current={name === active ? "true" : undefined} onClick={() => recall(name)}>{name}</button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -98,6 +144,16 @@ function SoloAlert() {
 
 const SYSTEM_BUSY = 90;   // au-delà, le PC peine : la mesure passe à l'orange
 
+function Gauge({ label, value }: { label: string; value: number }) {
+  return (
+    <span className="gauge">
+      {label}
+      <span className="gauge-bar" style={{ "--share": Math.min(value, 100) / 100 } as CSSProperties} />
+      <b>{value} %</b>
+    </span>
+  );
+}
+
 // État de la connexion, et charge du PC quand il la mesure (sur tablette).
 function Status() {
   const status = useStore(state => state.status);
@@ -106,7 +162,8 @@ function Status() {
     <div className="status-zone">
       {system && (
         <span id="system" className="system" data-busy={system.cpu >= SYSTEM_BUSY || system.memory >= SYSTEM_BUSY} title="Processeur et mémoire du PC">
-          PC {system.cpu} % · mém. {system.memory} %
+          <Gauge label="Processeur" value={system.cpu} />
+          <Gauge label="Mémoire" value={system.memory} />
         </span>
       )}
       <span id="status" className="status" role="status" data-state={status.state}>{status.text}</span>
@@ -220,8 +277,35 @@ function Actions() {
   );
 }
 
-// Barre du haut : scènes, onglets, alerte de solo, état de la connexion et actions.
+const PAGE_TITLES: Record<Screen, string> = { console: "Console", pad: "Boutons", patch: "Liens" };
+
+// Barre du haut de la tablette : la page affichée, la scène en cours, l'état du PC. La
+// navigation est dans le rail, à gauche.
+function WideBar() {
+  const screen = useStore(state => state.screen);
+  return (
+    <header className="top top-wide">
+      <h1 id="page-title">{PAGE_TITLES[screen]}</h1>
+      <SceneMenu />
+      <SoloAlert />
+      <Status />
+      <div className="top-actions">
+        <LockButton />
+        <button type="button" id="rest-open" className="icon-button" aria-label="Écran de repos" onClick={() => setResting(true)}>
+          <Glyph name="moon" outline />
+        </button>
+      </div>
+    </header>
+  );
+}
+
 export function TopBar() {
+  const wide = useConsoleLayout();
+  return wide ? <WideBar /> : <PhoneBar />;
+}
+
+// Barre du haut du téléphone : scènes, onglets, alerte de solo, état de la connexion et actions.
+function PhoneBar() {
   const title = useStore(state => state.server?.title);
   return (
     <header className="top">

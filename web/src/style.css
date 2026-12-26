@@ -1,12 +1,29 @@
 /* Télécommande Voicemeeter.
    Par défaut : liste à faders horizontaux (téléphone tenu à la verticale).
-   À partir de 720 px de large : console à faders verticaux (tablette).
+   À partir de 720 px de large : console à faders verticaux (tablette), dans une coquille
+   à rail de navigation et bandeau de lecture (fin de cette feuille).
    Les faders lisent trois fractions de 0 à 1 posées par l'application :
    --position (gain), --level (niveau instantané) et --peak (crête tenue). */
 
+/* La police de Régie : dessinée au même trait que les icônes, en quatre graisses. Ses
+   fichiers sont fabriqués par police/build.py, à la racine du dépôt. */
+@font-face { font-family: "Regie"; font-style: normal; font-weight: 300; font-display: swap; src: url("./fonts/Regie-Light.woff2") format("woff2"); }
+@font-face { font-family: "Regie"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/Regie-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Regie"; font-style: normal; font-weight: 600; font-display: swap; src: url("./fonts/Regie-SemiBold.woff2") format("woff2"); }
+@font-face { font-family: "Regie"; font-style: normal; font-weight: 700; font-display: swap; src: url("./fonts/Regie-Bold.woff2") format("woff2"); }
+
+/* Le thème est posé par l'application sur la page entière (data-theme) : celui de
+   l'appareil, ou celui choisi dans les réglages. */
 :root {
-  color-scheme: dark light;
+  color-scheme: dark;
   --bg: #0e1114;
+  --rail-bg: #0a0d10;   /* rail de navigation, un cran sous le fond */
+  --bar: #12161b;       /* bandeau du lecteur */
+  --hair: #222a33;      /* filet discret entre deux surfaces */
+  --group: #161b21;     /* fond d'un groupe de voies */
+  --accent-ink: #4c9aff;   /* texte à la couleur d'accent, sur un fond teinté d'accent */
+  --system-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font: "Regie", var(--system-font);
   --panel: #161b21;
   --strip: #1b2129;
   --control: #262e38;
@@ -34,32 +51,44 @@
   --radius: 14px;
 }
 
+/* La police du système reste au choix, appareil par appareil. */
+:root[data-font="system"] { --font: var(--system-font); }
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eef0f3;
+  --rail-bg: #e3e7ec;
+  --bar: #ffffff;
+  --hair: #d3d9e0;
+  --group: #ffffff;
+  --accent-ink: #0f4fc4;
+  --panel: #e3e7ec;
+  --strip: #ffffff;
+  --control: #e6eaef;
+  --groove: #cfd6de;
+  --tick: #c4ccd6;
+  --tick-strong: #6c7683;
+  --line: #d3d9e0;
+  --text: #151a21;
+  --muted: #5c6673;
+  --accent: #1f6feb;
+  --fill: #8db6f2;
+  --cap-top: #4a5563;
+  --cap-bottom: #2b333d;
+  --cap-mark: #f3f5f8;
+  --bus-a: #1f6feb;
+  --bus-b: #128a5c;
+  --fx: #7446d8;
+  --mute: #d5353b;
+  --solo: #e69b12;
+  --meter-low: #1fae62;
+  --meter-mid: #d9a514;
+  --meter-high: #e0392d;
+}
+
+/* Avant que l'application n'ait posé le thème, l'écran d'attente suit déjà celui de l'appareil. */
 @media (prefers-color-scheme: light) {
-  :root {
-    --bg: #eef0f3;
-    --panel: #e3e7ec;
-    --strip: #ffffff;
-    --control: #e6eaef;
-    --groove: #cfd6de;
-    --tick: #c4ccd6;
-    --tick-strong: #6c7683;
-    --line: #d3d9e0;
-    --text: #151a21;
-    --muted: #5c6673;
-    --accent: #1f6feb;
-    --fill: #8db6f2;
-    --cap-top: #4a5563;
-    --cap-bottom: #2b333d;
-    --cap-mark: #f3f5f8;
-    --bus-a: #1f6feb;
-    --bus-b: #128a5c;
-    --fx: #7446d8;
-    --mute: #d5353b;
-    --solo: #e69b12;
-    --meter-low: #1fae62;
-    --meter-mid: #d9a514;
-    --meter-high: #e0392d;
-  }
+  :root:not([data-theme]) { color-scheme: light; --bg: #eef0f3; --text: #151a21; --muted: #5c6673; }
 }
 
 * { box-sizing: border-box; }
@@ -70,7 +99,7 @@ html, body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 15px/1.3 var(--font);
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
@@ -2320,3 +2349,178 @@ body[data-view="patch"] .tabs { display: none; }
 .look-choices.rest-delays { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .rest-delays button { min-height: 44px; }
 .rest-delays .rest-now { grid-column: 1 / -1; }
+
+/* Choix parmi les boutons du pavé (Réglages › Interface) : une pastille par bouton. */
+.chip-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-choices button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 2px solid transparent;
+  border-radius: 20px;
+  background: var(--control);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.chip-choices button[aria-pressed="true"] { border-color: var(--accent); }
+.chip-choices button:disabled { opacity: 0.45; }
+
+/* ───────────── Coquille (tablette) ───────────── */
+
+/* Tout ce qui n'est pas le rail : barre du haut, messages, page, bandeau. Sur téléphone, la
+   scène est toute la page. */
+.stage { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+
+@media (min-width: 720px) {
+  :root { --group-pad: 6px; }
+  body { flex-direction: row; }
+
+  /* Rail de navigation : une entrée par page, les réglages tout en bas. */
+  .rail {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    width: calc(env(safe-area-inset-left) + 88px);
+    padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 12px) env(safe-area-inset-left);
+    border-right: 1px solid var(--hair);
+    background: var(--rail-bg);
+  }
+  .rail-brand { display: grid; flex: none; align-content: center; justify-items: center; min-height: 56px; margin: 0; padding: 0 4px; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; text-align: center; }
+  .rail-brand .edition { margin: 0; font-size: 9.5px; line-height: 1.15; letter-spacing: 0; }
+  .rail-items { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; margin-top: 8px; overflow-y: auto; scrollbar-width: none; }
+  .rail-item {
+    display: grid;
+    flex: none;
+    align-content: center;
+    justify-items: center;
+    gap: 3px;
+    width: 76px;
+    min-height: 58px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .rail-item .glyph { width: 22px; height: 22px; }
+  /* La page affichée : une teinte, pas un aplat (les identifiants l'emportent sur la règle du téléphone). */
+  .rail-item[aria-current="page"], .rail #pad-toggle[aria-pressed="true"], .rail #patch-toggle[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-ink); }
+  .rail-item:disabled { opacity: 0.4; }
+
+  /* Barre du haut : la page, la scène en cours, puis l'état du PC à droite. */
+  .top-wide { display: flex; gap: 18px; min-height: 56px; padding: env(safe-area-inset-top) calc(env(safe-area-inset-right) + 12px) 0 20px; }
+  .top-wide h1 { flex: none; overflow: visible; font-size: 19px; font-weight: 750; letter-spacing: -0.01em; }
+  .top-wide .status-zone { gap: 18px; margin-left: auto; overflow: hidden; }
+  .top-wide .top-actions { flex: none; gap: 2px; padding-left: 10px; border-left: 1px solid var(--line); }
+  .top-wide .icon-button { width: 44px; height: 44px; background: transparent; color: var(--muted); }
+  .top-wide .lock[aria-pressed="true"] { background: var(--accent); color: #fff; }
+
+  .system { display: inline-flex; gap: 18px; }
+  .gauge { display: inline-flex; align-items: center; gap: 8px; }
+  .gauge-bar { width: 36px; height: 4px; border-radius: 2px; background: linear-gradient(to right, currentColor calc(var(--share) * 100%), var(--control) 0); }
+  .gauge b { color: var(--text); font-weight: 600; }
+  .system[data-busy="true"] .gauge b { color: inherit; }
+
+  /* Menu des scènes : la pastille dit celle en cours, la liste s'ouvre dessous. */
+  .scene-menu { position: relative; flex: none; }
+  .scene-pill { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px 0 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); }
+  .scene-pill .glyph { width: 16px; height: 16px; color: var(--muted); }
+  .scene-pill .glyph:first-child { width: 18px; height: 18px; color: var(--accent); }
+  .scene-pill small { color: var(--muted); font-size: 13px; }
+  .scene-pill strong { max-width: 16ch; overflow: hidden; font-size: 15px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+  .scene-list {
+    position: absolute;
+    z-index: 6;
+    top: calc(100% + 6px);
+    left: 0;
+    display: grid;
+    gap: 2px;
+    min-width: 200px;
+    max-height: 60dvh;
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+  }
+  .scene-list .scene { min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--text); font-weight: 600; text-align: left; }
+  .scene-list .scene[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-ink); }
+
+  /* La page : le rail tient le bord gauche, le bandeau le bas. */
+  main { padding-bottom: 10px; padding-left: 12px; }
+
+  /* Console : les voies se rangent par groupe, chacun sur son fond. */
+  .mixer, .bank, .bank.is-inactive { gap: 12px; }
+  #strips:not(.is-empty) + #buses { padding-left: 0; border-left: 0; }
+  .channels { gap: 4px; padding: var(--group-pad); border-radius: 16px; background: var(--group); }
+  .channel, .channel.is-bus { background: transparent; }
+  .scale-marks {
+    height: calc(100% - var(--row-caption) - var(--row-head) - var(--row-gain) - var(--row-solo) - var(--row-mute) - 4 * var(--row-gap) - 2 * var(--strip-pad) - 2 * var(--group-pad));
+    margin-top: calc(var(--row-caption) + var(--group-pad) + var(--strip-pad) + var(--row-head) + var(--row-gap));
+  }
+
+  /* Bandeau du bas : le morceau en cours, ses commandes, et trois boutons du pavé. */
+  .player-strip {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 14px;
+    min-height: 64px;
+    padding: 0 calc(env(safe-area-inset-right) + 14px) env(safe-area-inset-bottom) 16px;
+    border-top: 1px solid var(--hair);
+    background: var(--bar);
+  }
+  .strip-cover { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 8px; background: var(--control); color: var(--muted); object-fit: cover; }
+  .strip-cover .glyph { width: 22px; height: 22px; }
+  .strip-text { display: grid; flex: 0 1 190px; min-width: 0; margin: 0; }
+  .strip-text strong, .strip-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .strip-text strong { font-size: 14px; font-weight: 650; }
+  .strip-text small { color: var(--muted); font-size: 12.5px; }
+  .strip-keys { display: flex; flex: none; align-items: center; gap: 4px; }
+  .strip-keys button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: transparent; }
+  .strip-keys [data-key="playPause"] { background: var(--control); }
+  .strip-keys .glyph { width: 20px; height: 20px; }
+  .strip-progress { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 60px; }
+  .strip-progress small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .strip-progress-bar { flex: 1; height: 4px; overflow: hidden; border-radius: 2px; background: var(--control); }
+  .strip-progress-bar span { display: block; height: 100%; background: var(--muted); transform-origin: left center; }
+  .strip-space, .strip-idle { flex: 1; }
+  .strip-idle { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--muted); font-size: 13.5px; }
+  .strip-idle .glyph { width: 20px; height: 20px; }
+  /* Les lecteurs ouverts : celui que le bandeau montre est plein, et une pastille dit qui joue. */
+  .strip-players { display: flex; flex: 0 1 auto; min-width: 0; overflow-x: auto; padding: 3px; border-radius: 22px; background: var(--groove); scrollbar-width: none; }
+  .strip-players button { display: flex; flex: none; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .strip-players button::before { content: ""; width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 50%; }
+  .strip-players button[data-playing="true"]::before { border-color: var(--meter-low); background: var(--meter-low); }
+  .strip-players button[aria-pressed="true"] { background: var(--control); color: var(--text); }
+  .shortcuts { display: flex; flex: none; gap: 6px; padding-left: 14px; border-left: 1px solid var(--line); }
+  .shortcuts .toggle.macro { width: 66px; height: 48px; min-height: 0; gap: 1px; padding: 2px 4px; border-radius: 10px; font-size: 10.5px; font-weight: 650; line-height: 1.15; }
+  .shortcuts .macro-icon { font-size: 18px; }
+  .shortcuts .macro-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shortcuts .macro::after { top: 4px; right: 4px; width: 6px; height: 6px; }
+
+  /* Sur fond clair, MUTE et SOLO se détachent mal du groupe : un filet les cerne. */
+  :root[data-theme="light"] .channel .toggle { box-shadow: inset 0 0 0 1px var(--tick); }
+}
+
+/* Tablette de 10 pouces en paysage (1080 px) : tout se resserre un peu, pour que les seize
+   voies de Potato tiennent encore sans défiler. */
+@media (min-width: 720px) and (max-width: 1100px) {
+  :root { --group-pad: 4px; }
+  .rail { width: calc(env(safe-area-inset-left) + 72px); }
+  .rail-item { width: 64px; font-size: 10.5px; }
+  .rail-brand { font-size: 16px; }
+  main { padding-right: calc(env(safe-area-inset-right) + 10px); }
+  .mixer, .bank, .bank.is-inactive { gap: 10px; }
+  .channels { grid-auto-columns: minmax(53px, 150px); }
+}
+
+/* Choix de la police : chaque bouton s'écrit dans la sienne. */
+.look-choices.font-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.font-sample { font-size: 22px; font-weight: 400; line-height: 1.2; }
+.font-choices [data-font-choice="regie"] { font-family: "Regie", var(--system-font); }
+.font-choices [data-font-choice="system"] { font-family: var(--system-font); }

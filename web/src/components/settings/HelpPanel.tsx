@@ -15,7 +15,7 @@ export function HelpPanel() {
       <dt>Changer de casque ou de carte son</dt>
       <dd>Dans le panneau d'une entrée ou d'une sortie matérielle, « Changer » liste les périphériques du PC. Choisis-en un, puis « Brancher ».</dd>
       <dt>Baisser une seule application</dt>
-      <dd>Le bouton au haut-parleur, en haut, liste les applications qui jouent du son sur le PC. Chacune a son curseur et son Mute ; rien à saisir, une application apparaît dès qu'elle joue.</dd>
+      <dd>« Applications », dans le rail de gauche (le bouton au haut-parleur, en haut, sur téléphone), liste les applications qui jouent du son sur le PC. Chacune a son curseur et son Mute ; rien à saisir, une application apparaît dès qu'elle joue.</dd>
       <dt>Taper un niveau exact</dt>
       <dd>Dans le panneau d'une voie, touche le niveau affiché et tape la valeur. Le bouton ± pose le signe moins.</dd>
       <dt>Routage</dt>
@@ -29,11 +29,11 @@ export function HelpPanel() {
       <dt>Égaliseur bande par bande</dt>
       <dd>Dans le panneau d'une entrée matérielle ou d'une sortie, ajoute l'égaliseur puis « Régler les six bandes ». Glisse le point d'une bande sur la courbe : de gauche à droite sa fréquence, de bas en haut son gain. Le filtre et la largeur se choisissent dessous.</dd>
       <dt>Scènes</dt>
-      <dd>Un premier appui arme la scène, un second dans les trois secondes la rappelle.</dd>
+      <dd>Sur tablette, la pastille « Scène », en haut, dit celle en cours : touche-la, puis la scène à rappeler. Sur téléphone, un premier appui arme la scène, un second dans les trois secondes la rappelle.</dd>
       <dt>Verrouiller l'écran</dt>
       <dd>Un appui sur le cadenas bloque les réglages. Maintiens-le une seconde pour déverrouiller.</dd>
       <dt>Boutons macro</dt>
-      <dd>Un bouton maintenu reste actif tant que le doigt est posé. Le bouton aux quatre carrés, en haut, affiche les boutons en plein écran.</dd>
+      <dd>Un bouton maintenu reste actif tant que le doigt est posé. Sur tablette, « Boutons », dans le rail de gauche, les affiche en plein écran ; sur téléphone, ils ont leur onglet.</dd>
       <dt>Tousser, s'entendre, piloter la musique</dt>
       <dd>Rubrique Macros, « Ajouter un bouton » : « Couper ou rétablir des voies » avec « Tousser » coupe le micro tant que le doigt reste posé ; « Ouvrir ou fermer un lien » met ou retire ton micro du casque d'un appui ; « Presser une touche multimédia » fait lecture, pause, piste suivante ou précédente sur le PC.</dd>
       <dt>Ranger le pavé de boutons</dt>
@@ -68,6 +68,16 @@ export function HelpPanel() {
       <dd>À l'étape « Apparence », sous « Plus d'options », « Afficher ce bouton » le réserve aux moments où il sert : quand une application du PC est ouverte (Discord, un jeu), ou quand une scène est active, c'est-à-dire la dernière rappelée ou enregistrée, entourée dans la barre du haut. Le reste du temps il s'efface du pavé ; pendant le rangement il reste à sa place, estompé. Le PC ne sait pas dire si une application du Microsoft Store est ouverte : le bouton reste alors affiché.</dd>
       <dt>Verrouiller la disposition</dt>
       <dd>Dans Réglages › Interface, « Verrouiller la disposition » retire « Organiser » du pavé et « Réorganiser les voies » des réglages, sur cet appareil seulement : rien ne se déplace par erreur, et tout le reste continue de marcher.</dd>
+      <dt>Se déplacer sur tablette</dt>
+      <dd>Le rail de gauche mène à la console, aux boutons et aux liens ; « Applications », « Scènes » et « Réglages » ouvrent leur fenêtre. Un second appui sur la page affichée ramène à la console. La lune, en haut à droite, affiche l'écran de repos.</dd>
+      <dt>Bandeau du bas</dt>
+      <dd>Sur tablette, le bas de l'écran montre le morceau en cours, avec précédent, lecture ou pause et suivant, et le choix du lecteur s'il y en a plusieurs. À droite, trois boutons du pavé restent sous la main sur toutes les pages : ils se choisissent dans Réglages › Interface, sur cet appareil.</dd>
+      <dt>Colonne de boutons dans la console</dt>
+      <dd>Sur tablette, la console laisse toute la largeur aux voies. Pour retrouver tous les boutons à droite des voies, avec la poignée qui règle leur largeur, active « Colonne de boutons dans la console » dans Réglages › Interface.</dd>
+      <dt>Police de Régie</dt>
+      <dd>L'interface s'écrit dans sa propre police, dessinée au même trait que les icônes. Dans Réglages › Interface, « Celle de l'appareil » rend la police du système, sur cet appareil.</dd>
+      <dt>Thème clair ou sombre</dt>
+      <dd>Régie suit le thème de l'appareil. Dans Réglages › Interface, « Sombre » ou « Clair » l'impose sur cet appareil.</dd>
       <dt>Épingler une voie</dt>
       <dd>Sur la console, quand les voies ne tiennent pas toutes à l'écran, elles défilent de côté. Touche le nom d'une voie puis « Épingler à gauche » : elle sort du rang et reste contre l'échelle pendant que les autres défilent. Une seule voie à la fois, sur cet appareil seulement ; le même interrupteur la remet à sa place.</dd>
       <dt>Écran de repos</dt>

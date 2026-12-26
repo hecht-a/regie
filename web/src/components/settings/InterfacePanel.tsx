@@ -1,7 +1,8 @@
 import { BUTTON_SHAPES, BUTTON_STYLES } from "../../lib/look";
-import { useStore, type IconStroke } from "../../store";
-import type { MacroShape } from "../../types";
-import { setIconStroke, setLayoutLock, setPadShape, setPadStyle, setRestDelay, setResting } from "../../ui";
+import { canBeShortcut, shortcutMacros, toggledShortcuts } from "../../lib/shortcuts";
+import { SHORTCUT_COUNT, useStore, type IconStroke, type Theme, type UiFont } from "../../store";
+import type { Macro, MacroShape } from "../../types";
+import { setConsoleMacros, setFont, setIconStroke, setLayoutLock, setPadShape, setPadStyle, setRestDelay, setResting, setShortcuts, setTheme } from "../../ui";
 import { Glyph } from "../Glyph";
 import { MacroFace } from "../MacroButton";
 
@@ -12,6 +13,17 @@ const STROKES: readonly (readonly [stroke: IconStroke, caption: string])[] = [
   ["thin", "Fin"],
   ["normal", "Normal"],
   ["bold", "Appuyé"],
+];
+
+const THEME_CHOICES: readonly (readonly [theme: Theme, caption: string])[] = [
+  ["auto", "Comme l'appareil"],
+  ["dark", "Sombre"],
+  ["light", "Clair"],
+];
+
+const FONT_CHOICES: readonly (readonly [font: UiFont, caption: string])[] = [
+  ["regie", "Régie"],
+  ["system", "Celle de l'appareil"],
 ];
 
 // Délais proposés avant l'écran de repos, en minutes ; 0 : jamais.
@@ -31,15 +43,60 @@ const SAMPLES: readonly (MacroShape & { on?: boolean })[] = [
   { label: "Jeu", mode: "pulse", icon: "icon:gamepad" },
 ];
 
+const NO_MACROS: Macro[] = [];
+
+// Les boutons du bandeau du bas : trois au plus, pris parmi ceux du pavé.
+function ShortcutChoices() {
+  const macros = useStore(state => state.server?.macros) ?? NO_MACROS;
+  const chosen = useStore(state => state.shortcuts);
+  const shown = shortcutMacros(macros, chosen).map(macro => macro.id);
+  const choices = macros.filter(canBeShortcut);
+  if (choices.length === 0) return <p className="settings-hint">Aucun bouton pour l'instant : ils se créent dans la rubrique « Macros ».</p>;
+  return (
+    <div id="shortcut-choices" className="chip-choices" role="group" aria-labelledby="shortcut-caption">
+      {choices.map(macro => {
+        const on = shown.includes(macro.id);
+        return (
+          <button key={macro.id} type="button" data-id={macro.id} aria-pressed={on} disabled={!on && shown.length >= SHORTCUT_COUNT} onClick={() => setShortcuts(toggledShortcuts(macros, chosen, macro.id))}>
+            {macro.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function InterfacePanel() {
   const stroke = useStore(state => state.iconStroke);
   const padStyle = useStore(state => state.padStyle);
   const padShape = useStore(state => state.padShape);
   const layoutLock = useStore(state => state.layoutLock);
   const restDelay = useStore(state => state.restDelay);
+  const theme = useStore(state => state.theme);
+  const font = useStore(state => state.font);
+  const consoleMacros = useStore(state => state.consoleMacros);
   return (
     <div className="interface-panel">
       <p className="settings-hint">Ces réglages valent pour cet appareil seulement.</p>
+      <div className="field">
+        <span id="theme-caption">Thème</span>
+        <div id="themes" className="look-choices" role="radiogroup" aria-labelledby="theme-caption">
+          {THEME_CHOICES.map(([id, caption]) => (
+            <button key={id} type="button" role="radio" data-theme-choice={id} aria-checked={id === theme} onClick={() => setTheme(id)}>{caption}</button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span id="font-caption">Police</span>
+        <div id="fonts" className="look-choices font-choices" role="radiogroup" aria-labelledby="font-caption">
+          {FONT_CHOICES.map(([id, caption]) => (
+            <button key={id} type="button" role="radio" data-font-choice={id} aria-checked={id === font} onClick={() => setFont(id)}>
+              <span className="font-sample" aria-hidden="true">Aa 17:30</span>
+              {caption}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="field">
         <span id="icon-stroke-caption">Épaisseur du trait des icônes</span>
         <div id="icon-strokes" className="look-choices" role="radiogroup" aria-labelledby="icon-stroke-caption">
@@ -81,6 +138,17 @@ export function InterfacePanel() {
           ))}
         </div>
       </div>
+      <div className="field">
+        <span id="shortcut-caption">Boutons du bandeau du bas, sur tablette ({SHORTCUT_COUNT} au plus)</span>
+        <ShortcutChoices />
+      </div>
+      <label className="editor-line switch-line">
+        <span className="editor-line-text">
+          <b>Colonne de boutons dans la console</b>
+          <small>Sur tablette, tous les boutons à droite des voies, en plus du bandeau ; les voies ont alors moins de place</small>
+        </span>
+        <input id="console-macros" type="checkbox" role="switch" checked={consoleMacros} onChange={event => setConsoleMacros(event.target.checked)} />
+      </label>
       <label className="editor-line switch-line">
         <span className="editor-line-text">
           <b>Verrouiller la disposition</b>

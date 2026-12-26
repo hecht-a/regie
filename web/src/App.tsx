@@ -6,11 +6,14 @@ import { LinkSheet } from "./components/LinkSheet";
 import { MacroPanel } from "./components/MacroPanel";
 import { Messages, ReorderBar } from "./components/Messages";
 import { Patch } from "./components/Patch";
+import { PlayerStrip } from "./components/PlayerStrip";
+import { Rail } from "./components/Rail";
 import { RestScreen } from "./components/RestScreen";
 import { Settings } from "./components/settings/Settings";
 import { Splitter } from "./components/Splitter";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
+import { useConsoleLayout, useMediaQuery } from "./hooks/useMediaQuery";
 import { classes } from "./lib/format";
 import { releaseHeldMacros } from "./macros";
 import { getState, useStore } from "./store";
@@ -37,6 +40,18 @@ function useBodyFlags(screen: string, reordering: boolean, iconStroke: string) {
   useEffect(() => { document.documentElement.dataset.iconStroke = iconStroke; }, [iconStroke]);
 }
 
+// Le thème suit l'appareil, sauf choix contraire fait sur celui-ci. La feuille de style le
+// lit sur la page entière.
+const LIGHT_DEVICE = "(prefers-color-scheme: light)";
+function useTheme() {
+  const chosen = useStore(state => state.theme);
+  const lightDevice = useMediaQuery(LIGHT_DEVICE);
+  const theme = chosen === "auto" ? (lightDevice ? "light" : "dark") : chosen;
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  const font = useStore(state => state.font);
+  useEffect(() => { document.documentElement.dataset.font = font; }, [font]);
+}
+
 // Un bouton maintenu ne survit ni au blocage des réglages, ni à la mise en veille, ni à
 // la fermeture de la page.
 function useMacroSafety(blocked: boolean) {
@@ -60,7 +75,13 @@ export function App() {
   const macroCount = useStore(state => state.server?.macros.length);
   const main = useRef<HTMLElement>(null);
   const iconStroke = useStore(state => state.iconStroke);
+  // Sur tablette : un rail de navigation, un bandeau pour le lecteur. La colonne de boutons
+  // à droite de la console ne s'affiche plus que sur demande ; sur téléphone, rien ne change.
+  const wide = useConsoleLayout();
+  const macroColumn = useStore(state => state.consoleMacros);
+  const besideConsole = !wide || macroColumn;
   useBodyFlags(screen, reordering, iconStroke);
+  useTheme();
   useMacroSafety(blocked);
 
   // Plus aucune macro alors que leur onglet ou leur pavé est ouvert : retour à la console.
@@ -73,23 +94,27 @@ export function App() {
 
   return (
     <>
-      <TopBar />
-      <Messages />
-      {/* Une fenêtre ouverte affiche elle-même les messages brefs, pour qu'ils restent visibles. */}
-      {!windowOpen && <Toast />}
-      <ReorderBar />
-      {/* Réglages bloqués : la console entière ne répond plus, macros comprises. */}
-      <main ref={main} className={classes(screen === "patch" && "is-patch", screen === "pad" && "is-pad") || undefined} inert={blocked}>
-        <Patch />
-        <div id="mixer" className="mixer">
-          <Scale />
-          <PinnedChannel />
-          <Bank bank="strips" />
-          <Bank bank="buses" />
-        </div>
-        <Splitter container={main} />
-        <MacroPanel />
-      </main>
+      {wide && <Rail />}
+      <div className="stage">
+        <TopBar />
+        <Messages />
+        {/* Une fenêtre ouverte affiche elle-même les messages brefs, pour qu'ils restent visibles. */}
+        {!windowOpen && <Toast />}
+        <ReorderBar />
+        {/* Réglages bloqués : la console entière ne répond plus, macros comprises. */}
+        <main ref={main} className={classes(screen === "patch" && "is-patch", screen === "pad" && "is-pad") || undefined} inert={blocked}>
+          <Patch />
+          <div id="mixer" className="mixer">
+            <Scale />
+            <PinnedChannel />
+            <Bank bank="strips" />
+            <Bank bank="buses" />
+          </div>
+          {besideConsole && <Splitter container={main} />}
+          {(besideConsole || screen === "pad") && <MacroPanel />}
+        </main>
+        {wide && <PlayerStrip />}
+      </div>
       <ChannelSheet />
       <LinkSheet />
       <AppsSheet />

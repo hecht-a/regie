@@ -12,6 +12,10 @@ export const STORAGE_KEYS = {
   layoutLock: "regie-layout-lock",
   pinned: "regie-pinned",
   restDelay: "regie-rest-delay",
+  theme: "regie-theme",
+  font: "regie-font",
+  shortcuts: "regie-shortcuts",
+  consoleMacros: "regie-console-macros",
 } as const;
 
 type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

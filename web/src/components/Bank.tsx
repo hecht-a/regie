@@ -7,12 +7,26 @@ import { classes, moveItem } from "../lib/format";
 import { dragSensors } from "../lib/sortable";
 import { orderOf, saveOrder } from "../mixer";
 import { useStore } from "../store";
-import { BANK_CAPTIONS, type Bank as BankName } from "../types";
+import { BANK_CAPTIONS, type Bank as BankName, type Channel } from "../types";
 import { ChannelStrip } from "./ChannelStrip";
+
+// En vue console, les entrées se rangent en deux groupes ; les sorties n'en font qu'un.
+interface Family {
+  key: string;
+  caption: string;
+  holds: (channel: Channel) => boolean;
+}
+const HARDWARE_INPUT = "in";
+const INPUT_FAMILIES: readonly Family[] = [
+  { key: "hardware", caption: "Entrées matérielles", holds: channel => channel.group === HARDWARE_INPUT },
+  { key: "virtual", caption: "Entrées virtuelles", holds: channel => channel.group !== HARDWARE_INPUT },
+];
+const whole = (bank: BankName): readonly Family[] => [{ key: "all", caption: BANK_CAPTIONS[bank], holds: () => true }];
 
 // Une banque de voies (entrées ou sorties). En mode réorganisation, ses voies se
 // déplacent par glisser-déposer : à l'horizontale en vue console, à la verticale en vue
-// liste. L'ordre obtenu est enregistré au lâcher.
+// liste. L'ordre obtenu est enregistré au lâcher. En vue console, une entrée ne quitte
+// pas son groupe : les matérielles restent devant les virtuelles.
 export function Bank({ bank }: { bank: BankName }) {
   const order = useStore(state => state.server && orderOf(state.server, bank));
   const channels = useStore(state => state.server?.[bank]);
@@ -21,6 +35,10 @@ export function Bank({ bank }: { bank: BankName }) {
   // En vue console, la voie épinglée quitte sa banque pour le bord gauche.
   const pinned = useStore(state => (horizontal && state.pinned?.bank === bank ? state.pinned.index : -1));
   const shown = order && channels ? order.filter(index => !channels[index].hidden && index !== pinned) : [];
+  const families = horizontal && bank === "strips" ? INPUT_FAMILIES : whole(bank);
+  const groups = families
+    .map(family => ({ ...family, members: shown.filter(index => channels !== undefined && family.holds(channels[index])) }))
+    .filter(group => group.members.length > 0 || families.length === 1);
 
   return (
     <div
@@ -30,24 +48,25 @@ export function Bank({ bank }: { bank: BankName }) {
       aria-labelledby={`tab-${bank}`}
       style={{ "--count": shown.length } as CSSProperties}
     >
-      {order && (
-        <section className="group">
-          <h2 className="group-caption">{BANK_CAPTIONS[bank]}</h2>
+      {order && groups.map(group => (
+        <section key={group.key} className="group" data-family={group.key} style={{ "--count": group.members.length } as CSSProperties}>
+          <h2 className="group-caption">{group.caption}</h2>
           <DragDropProvider
             sensors={dragSensors}
             modifiers={[horizontal ? RestrictToHorizontalAxis : RestrictToVerticalAxis]}
             onDragEnd={event => {
               const { source } = event.operation;
               if (event.canceled || !isSortable(source) || source.index === source.initialIndex) return;
-              saveOrder(bank, moveItem(shown, source.initialIndex, source.index));
+              const moved = moveItem(group.members, source.initialIndex, source.index);
+              saveOrder(bank, groups.flatMap(other => (other.key === group.key ? moved : other.members)));
             }}
           >
             <ul className="channels">
-              {shown.map((index, position) => <ChannelStrip key={index} bank={bank} index={index} position={position} />)}
+              {group.members.map((index, position) => <ChannelStrip key={index} bank={bank} index={index} position={position} />)}
             </ul>
           </DragDropProvider>
         </section>
-      )}
+      ))}
     </div>
   );
 }

@@ -93,8 +93,11 @@ const hidePairing = () => evaluate(`document.getElementById("pairing").hidden = 
 await page.device(1080, 810);
 await page.theme("dark");
 await page.navigate(pageUrl);
-// Verrou et largeur des macros sont retenus par le navigateur : on repart de zéro.
+// Verrou et largeur des macros sont retenus par le navigateur : on repart de zéro. La colonne
+// de boutons à droite de la console ne s'affiche plus que sur demande : la plupart des
+// essais passent par elle, on la demande donc d'entrée.
 await evaluate(`localStorage.clear()`);
+await evaluate(`localStorage.setItem("regie-console-macros", "1")`);
 await page.reload();
 
 section("Liaison (page ouverte sur le PC)");
@@ -514,12 +517,13 @@ await tap("#sheet-close");
 
 const savedGains = await gains();
 await tap("#strips .mute", 1);
-await tap("#scenes .scene");
-check("le premier appui arme la scène sans rien changer",
-  (await texts("#scenes .scene"))[0] === "Rappeler Jeu ?" && await pressed("#strips .mute", 1) === "true");
+await tap("#scene-menu");
+check("le menu des scènes s'ouvre sans rien changer",
+  (await texts("#scenes .scene"))[0] === "Jeu" && await visible("#scenes") && await pressed("#strips .mute", 1) === "true");
 await tap("#scenes .scene");
 await sleep(700);
-check("le second appui rappelle la scène", await pressed("#strips .mute", 1) === "false" && (await gains()).join() === savedGains.join());
+check("un appui dans le menu rappelle la scène et le referme",
+  await pressed("#strips .mute", 1) === "false" && (await gains()).join() === savedGains.join() && !(await visible("#scenes")));
 
 section("Macros, défilement et poignée");
 await api("/api/visibility", { strips: [], buses: [] });
@@ -737,7 +741,7 @@ await tap("#pad-toggle");
 await sleep(300);
 const pad = await padLayout();
 check("le pavé met les boutons en plein écran, sur une grille",
-  pad.view === "pad" && !(await visible("#mixer")) && pad.cells >= 4 && !pad.overlap && pad.height >= 112 && pad.width > 1000, pad);
+  pad.view === "pad" && !(await visible("#mixer")) && pad.cells >= 4 && !pad.overlap && pad.height >= 112 && pad.width > 950, pad);
 check("un bouton double largeur occupe deux cases", pad.ratio > 2 && pad.ratio < 2.2, pad);
 await tap("#macro-list .macro", 1);
 await sleep(500);
@@ -1256,7 +1260,7 @@ const lastToast = async () => (await texts("#toast"))[0] ?? "";
 const sheetHead = (bank, index) => `#${bank} .channel[data-index="${index}"] .channel-head`;
 const deviceName = async () => (await texts("#sheet-device-name"))[0];
 const deviceGroups = () => evaluate(`[...document.querySelectorAll("#sheet-device optgroup")].map(group => group.label + ":" + group.children.length).join("|")`);
-check("la charge du PC s'affiche dans la barre", /^PC \d+ % · mém\. \d+ %$/.test((await texts("#system"))[0] ?? ""), await texts("#system"));
+check("la charge du PC s'affiche dans la barre", /^Processeur\d+ %Mémoire\d+ %$/.test((await texts("#system"))[0] ?? ""), await texts("#system"));
 
 await tap(sheetHead("strips", 2));
 check("une entrée matérielle montre son périphérique, sans volume par application", await deviceName() === "Aucun" && await count("#sheet-apps") === 0, await deviceName());
@@ -1726,7 +1730,7 @@ await sleep(500);
 
 section("Icônes de Régie : boutons, voies, épaisseur du trait");
 const glyphOf = selector => evaluate(`(() => { const glyph = document.querySelector(${JSON.stringify(selector)}); return glyph ? glyph.dataset.icon + (glyph.dataset.outline ? ":trait" : ":plein") : "aucune"; })()`);
-check("la barre du haut porte les icônes de Régie", await glyphOf("#settings-open .glyph") === "sliders:trait" && await glyphOf("#patch-toggle .glyph") === "link:plein", await glyphOf("#settings-open .glyph"));
+check("le rail porte les icônes de Régie", await glyphOf("#settings-open .glyph") === "settings:trait" && await glyphOf("#patch-toggle .glyph") === "link:trait", [await glyphOf("#settings-open .glyph"), await glyphOf("#patch-toggle .glyph")]);
 await tap("#settings-open");
 await tap("#settings [data-settings-tab='macros']");
 await tap("#macro-add");
@@ -2194,6 +2198,109 @@ check("un bouton « Écran de repos » l'affiche depuis le pavé", await restOpe
 await tap("#rest-clock");
 await sleep(400);
 check("et un appui rend le pavé", !(await restOpen()) && (await padLabels()).includes("Repos e2e"));
+
+section("Coquille de la tablette : rail, bandeau, groupes de voies, thème");
+await page.device(1180, 820);
+await page.theme("dark");
+await evaluate(`localStorage.clear()`);
+await page.reload();
+await hidePairing();
+await sleep(800);
+const shell = () => evaluate(`(() => {
+  const mixer = document.getElementById("mixer");
+  return {
+    rail: [...document.querySelectorAll(".rail-item:not([hidden]) span")].map(item => item.textContent).join("|"),
+    title: document.getElementById("page-title")?.textContent,
+    current: document.querySelector(".rail-item[aria-current='page']")?.id,
+    groups: [...document.querySelectorAll("#mixer .group-caption")].map(caption => caption.textContent).join("|"),
+    overflow: mixer.scrollWidth - mixer.clientWidth,
+    column: Boolean(document.getElementById("macros")) || Boolean(document.getElementById("splitter")),
+    strip: Boolean(document.getElementById("player-strip")),
+    theme: document.documentElement.dataset.theme,
+    background: getComputedStyle(document.body).backgroundColor,
+  };
+})()`);
+let shellNow = await shell();
+check("le rail propose les six pages", shellNow.rail === "Console|Boutons|Liens|Applications|Scènes|Réglages", shellNow.rail);
+check("la console range les voies en trois groupes", shellNow.groups === "Entrées matérielles|Entrées virtuelles|Sorties", shellNow.groups);
+check("toutes les voies tiennent sans défiler, sans colonne de boutons", shellNow.overflow === 0 && !shellNow.column, shellNow);
+check("la page affichée est dite par la barre et par le rail", shellNow.title === "Console" && shellNow.current === "nav-console", shellNow);
+await tap("#pad-toggle");
+await sleep(500);
+shellNow = await shell();
+check("Boutons ouvre le pavé", shellNow.title === "Boutons" && shellNow.current === "pad-toggle" && await visible("#macros"), shellNow);
+await tap("#nav-console");
+await sleep(400);
+shellNow = await shell();
+check("Console y ramène", shellNow.title === "Console" && shellNow.current === "nav-console" && !shellNow.column, shellNow);
+await tap("#scenes-open");
+await sleep(400);
+check("Scènes ouvre les réglages sur les scènes", await evaluate(`document.querySelector("#settings [data-settings-tab][aria-selected='true']")?.dataset.settingsTab`) === "scenes");
+await tap("#settings-close");
+
+// Bandeau : le morceau en cours, ses commandes, trois boutons du pavé.
+const stripState = () => evaluate(`(() => ({
+  title: document.getElementById("strip-title")?.textContent ?? "",
+  playing: document.querySelector("#strip-keys [data-key='playPause']")?.getAttribute("aria-pressed"),
+  shortcuts: [...document.querySelectorAll("#shortcuts .macro")].map(face => face.textContent).join("|"),
+}))()`);
+const stripBefore = await stripState();
+check("le bandeau montre le morceau en cours", shellNow.strip && stripBefore.title !== "" && await visible("#strip-keys"), stripBefore);
+await tap("#strip-keys [data-key='playPause']");
+await sleep(900);
+const stripToggled = await stripState();
+check("lecture ou pause se commande depuis le bandeau", stripToggled.playing !== stripBefore.playing, [stripBefore.playing, stripToggled.playing]);
+await tap("#strip-keys [data-key='playPause']");
+await sleep(900);
+check("le bandeau porte trois boutons du pavé", stripBefore.shortcuts.split("|").length === 3, stripBefore.shortcuts);
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='interface']");
+const chips = () => evaluate(`[...document.querySelectorAll("#shortcut-choices button")].map(chip => chip.getAttribute("aria-pressed") + ":" + chip.disabled)`);
+const chipsBefore = await chips();
+check("les réglages disent lesquels, et n'en laissent pas choisir un quatrième",
+  chipsBefore.filter(chip => chip === "true:false").length === 3 && chipsBefore.filter(chip => chip === "false:true").length === chipsBefore.length - 3, chipsBefore);
+await evaluate(`document.querySelector("#shortcut-choices button[aria-pressed='true']").click()`);
+await sleep(300);
+check("un bouton retiré quitte le bandeau", (await stripState()).shortcuts.split("|").length === 2 && (await chips()).every(chip => !chip.endsWith(":true")), await stripState());
+check("le choix est retenu sur l'appareil", /^\d+,\d+$/.test(await evaluate(`localStorage.getItem("regie-shortcuts")`)), await evaluate(`localStorage.getItem("regie-shortcuts")`));
+check("la rubrique Interface ne glisse toujours pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
+
+// Thème.
+await tap("#themes [data-theme-choice='light']");
+await sleep(300);
+shellNow = await shell();
+check("le thème clair se choisit sur l'appareil", shellNow.theme === "light" && shellNow.background === "rgb(238, 240, 243)", shellNow);
+await tap("#themes [data-theme-choice='auto']");
+await page.theme("light");
+await sleep(400);
+check("« Comme l'appareil » suit l'appareil", (await shell()).theme === "light");
+await page.theme("dark");
+await sleep(400);
+shellNow = await shell();
+check("et revient au sombre avec lui", shellNow.theme === "dark" && shellNow.background === "rgb(14, 17, 20)", shellNow);
+
+// Colonne de boutons, sur demande.
+await evaluate(`document.getElementById("console-macros").scrollIntoView({ block: "center" })`);
+await tap("#console-macros");
+await tap("#settings-close");
+await sleep(400);
+check("la colonne de boutons revient à droite de la console quand on la demande", await visible("#macro-list") && await visible("#splitter"));
+await evaluate(`localStorage.removeItem("regie-console-macros")`);
+
+// Écran de repos depuis la barre.
+await tap("#rest-open");
+await sleep(500);
+check("la lune de la barre affiche l'écran de repos", await evaluate(`document.getElementById("rest").open`) === true);
+await tap("#rest-clock");
+await sleep(400);
+
+// Téléphone : rien de la coquille.
+await page.device(390, 844);
+await page.reload();
+await hidePairing();
+await sleep(700);
+check("sur téléphone, ni rail ni bandeau : les onglets restent",
+  await count(".rail") === 0 && await count("#player-strip") === 0 && await visible(".tabs") && await visible("#settings-open"));
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

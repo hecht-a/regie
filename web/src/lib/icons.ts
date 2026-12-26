@@ -9,6 +9,7 @@ export interface Icon {
 }
 
 export const ICONS: Record<string, Icon> = {
+  "layers": { label: "Scènes", body: '<path d="M12 3.5 3.5 8 12 12.5 20.5 8z"/><path d="M3.5 12.5 12 17l8.5-4.5"/><path d="M3.5 17 12 21.5 20.5 17"/>' },
   "link": { label: "Lien", body: '<circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 6H10a3 3 0 0 1 3 3v6a3 3 0 0 0 3 3h.5"/>' },
   "sidetone": { label: "Retour micro", body: '<rect x="4.5" y="2.5" width="6" height="10.5" rx="3"/><path d="M2 10.5a5.5 5.5 0 0 0 11 0M7.5 16v5"/><path d="M21.5 4v6a4 4 0 0 1-4 4h-1"/><path d="m18.5 11-2.5 3 2.5 3"/>' },
   "fader": { label: "Fader", body: '<path d="M12 2.5v6M12 15.5v6"/><rect x="6.5" y="8.5" width="11" height="7" rx="2"/><path d="M9.5 12h5"/>' },
