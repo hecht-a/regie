@@ -1887,8 +1887,12 @@ check("le rangement terminé, les palettes se replient", await count("#pad-palet
 section("Dossier, bouton conditionnel et verrou de disposition");
 const folderOpen = async () => await count("#folder-band") === 1;
 const folderItemLabels = () => texts("#macro-list [data-folder-item] .macro-label");
-// Le haut de chaque case du pavé, hors boutons dépliés d'un dossier, et le bas du dossier.
-const cellTops = () => evaluate(`Object.fromEntries([...document.querySelectorAll("#macro-list .macro-cell:not([data-folder-item])")].map(cell => [cell.dataset.id, Math.round(cell.getBoundingClientRect().top)]))`);
+// Le haut de chaque case du pavé, hors boutons dépliés d'un dossier. Les hauteurs se
+// mesurent dans la grille, pas à l'écran : déplier un dossier peut la faire défiler.
+const cellTops = () => evaluate(`(() => {
+  const origin = document.querySelector(".macro-grid-board").getBoundingClientRect().top;
+  return Object.fromEntries([...document.querySelectorAll("#macro-list .macro-cell:not([data-folder-item])")].map(cell => [cell.dataset.id, Math.round(cell.getBoundingClientRect().top - origin)]));
+})()`);
 await api("/api/macros/save", { index: 50, label: "Rangé un", mode: "toggle" });
 await api("/api/macros/save", { index: 51, label: "Rangé deux", mode: "pulse" });
 await sleep(700);
@@ -1927,17 +1931,20 @@ const folderGeometry = () => evaluate(`(() => {
   const folder = [...document.querySelectorAll("#macro-list .macro[data-folder]")].find(face => face.textContent.includes("Rangement"));
   const band = document.getElementById("folder-band")?.getBoundingClientRect();
   const items = [...document.querySelectorAll("#macro-list [data-folder-item]")].map(item => item.getBoundingClientRect());
+  const origin = document.querySelector(".macro-grid-board").getBoundingClientRect().top;
+  const view = document.querySelector(".macro-grid").getBoundingClientRect();
   return {
     expanded: folder.getAttribute("aria-expanded"),
-    folderBottom: Math.round(folder.getBoundingClientRect().bottom),
-    bandTop: band ? Math.round(band.top) : null,
+    folderBottom: Math.round(folder.getBoundingClientRect().bottom - origin),
+    bandTop: band ? Math.round(band.top - origin) : null,
     bandHeight: band ? Math.round(band.height) : 0,
     inside: Boolean(band) && items.every(item => item.top >= band.top && item.bottom <= band.bottom),
+    inView: Boolean(band) && band.top >= view.top - 1 && band.bottom <= view.bottom + 1,
   };
 })()`);
 check("replié, le dossier ne montre pas ses boutons", !(await folderOpen()) && (await folderGeometry()).expanded === "false" && (await folderItemLabels()).length === 0);
 await tapMacro("Rangement");
-await sleep(700);
+await sleep(1200);
 const opened = await folderGeometry();
 check("toucher le dossier déplie ses boutons juste sous lui, dans la grille", await folderOpen() && (await folderItemLabels()).join("|") === "Rangé un|Rangé deux"
   && opened.expanded === "true" && opened.inside && opened.bandTop >= opened.folderBottom && opened.bandTop - opened.folderBottom < 20, opened);
@@ -1946,6 +1953,7 @@ const pushed = Object.keys(folded).filter(id => unfolded[id] !== folded[id]);
 check("les boutons du dessous sont poussés d'autant, ceux du dessus ne bougent pas", pushed.length > 0
   && pushed.every(id => folded[id] >= opened.folderBottom && unfolded[id] - folded[id] === unfolded[pushed[0]] - folded[pushed[0]] && unfolded[id] > folded[id])
   && Object.keys(folded).every(id => folded[id] < opened.folderBottom || pushed.includes(id)), { pushed, opened });
+check("ses boutons sont amenés à la vue, même quand le dossier est en bas du pavé", opened.inView, opened);
 await tap("#macro-list [data-folder-item] .macro", 0);
 await sleep(700);
 check("un bouton du dossier agit, et le dossier reste déplié", await pressed("#macro-list [data-folder-item] .macro", 0) === "true" && await folderOpen());
