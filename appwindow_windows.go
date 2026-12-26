@@ -90,6 +90,20 @@ func openShortcut(path string) error {
 	return nil
 }
 
+// appProbe rend de quoi dire si l'application d'un raccourci a une fenêtre ouverte (dans
+// la barre des tâches, même réduite), ou nil si le PC ne sait pas la reconnaître : une
+// application du Store, un raccourci internet, un raccourci lancé avec des arguments.
+func appProbe(path string) func() bool {
+	if strings.HasPrefix(path, appsFolderPrefix) {
+		return nil
+	}
+	matches := shortcutMatcher(path)
+	if matches == nil {
+		return nil
+	}
+	return func() bool { return appWindow(matches) != 0 }
+}
+
 // shortcutMatcher rend de quoi reconnaître le programme d'un raccourci parmi ceux qui
 // tournent, ou nil si le raccourci ne permet pas de le dire.
 func shortcutMatcher(shortcutPath string) func(running string) bool {

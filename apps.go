@@ -29,6 +29,10 @@ type Launcher interface {
 	Apps() ([]App, error)
 	Launch(id string) error
 	Icon(id string) ([]byte, error) // image PNG
+	// Running dit si l'application a une fenêtre ouverte. Quand on ne peut pas le savoir
+	// (application inconnue, ou que le PC ne sait pas reconnaître), la réponse est oui :
+	// un bouton qui en dépend reste alors visible plutôt que de disparaître à tort.
+	Running(id string) bool
 }
 
 // noLauncher tient lieu de lanceur quand il n'y en a pas (hors Windows).
@@ -37,6 +41,7 @@ type noLauncher struct{}
 func (noLauncher) Apps() ([]App, error)        { return nil, nil }
 func (noLauncher) Launch(string) error         { return ErrUnknownApp }
 func (noLauncher) Icon(string) ([]byte, error) { return nil, ErrUnknownApp }
+func (noLauncher) Running(string) bool         { return true }
 
 // startMenuRoot est un dossier « Programmes » du menu Démarrer.
 type startMenuRoot struct {
@@ -97,9 +102,13 @@ type startMenuLauncher struct {
 	packaged func() []shortcut
 	open     func(path string) error
 	icon     func(path string) ([]byte, error)
+	// probe rend de quoi dire si l'application d'un raccourci est ouverte, ou nil si le
+	// PC ne sait pas la reconnaître. Facultatif.
+	probe func(path string) func() bool
 
-	mu    sync.Mutex
-	icons map[string][]byte // icônes déjà extraites, par chemin de raccourci
+	mu     sync.Mutex
+	icons  map[string][]byte      // icônes déjà extraites, par chemin de raccourci
+	probes map[string]func() bool // de quoi reconnaître chaque application guettée, par identifiant
 }
 
 // all rend tout ce que le menu Démarrer propose, dans l'ordre alphabétique. Une
@@ -172,4 +181,25 @@ func (l *startMenuLauncher) Icon(id string) ([]byte, error) {
 	}
 	l.icons[path] = image
 	return image, nil
+}
+
+func (l *startMenuLauncher) Running(id string) bool {
+	l.mu.Lock()
+	probe, prepared := l.probes[id]
+	l.mu.Unlock()
+	if !prepared {
+		path, err := l.find(id)
+		if err != nil || l.probe == nil {
+			return true
+		}
+		// Lire le raccourci coûte un appel à Windows : on ne le fait qu'une fois.
+		probe = l.probe(path)
+		l.mu.Lock()
+		if l.probes == nil {
+			l.probes = map[string]func() bool{}
+		}
+		l.probes[id] = probe
+		l.mu.Unlock()
+	}
+	return probe == nil || probe()
 }

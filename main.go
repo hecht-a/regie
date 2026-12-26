@@ -135,6 +135,7 @@ func run() error {
 	defer stop()
 	go hub.Run(ctx)
 	go hub.FollowPlayer(ctx, hub.player, trackInterval)
+	go hub.FollowApps(ctx, appWatchInterval)
 	go runTray(localURL, stop)
 
 	updater := NewUpdater(executable, newRestart(executable, stop))

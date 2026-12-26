@@ -229,6 +229,8 @@ type Effect struct {
 type MacroState struct {
 	Macro
 	On bool `json:"on"`
+	// Dormant : la condition d'affichage du bouton n'est pas remplie, il n'est pas montré.
+	Dormant bool `json:"dormant,omitempty"`
 }
 
 // State est l'état complet envoyé à l'interface.
@@ -245,6 +247,8 @@ type State struct {
 	Presets    []PresetInfo  `json:"presets"`
 	Macros     []MacroState  `json:"macros"`
 	MacroPages []string      `json:"macroPages"`
+	// ActiveScene est la dernière scène rappelée ou enregistrée ; vide : aucune.
+	ActiveScene string `json:"activeScene"`
 	// Palette des pages du pavé qui en ont une ; la première page a pour clé une chaîne vide.
 	MacroPalettes map[string]string `json:"macroPalettes"`
 	Strips        []Channel         `json:"strips"`

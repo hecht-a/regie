@@ -25,9 +25,12 @@ var demoInstruction = regexp.MustCompile(`^((?:Strip|Bus)\[\d+\]\.\w+(?:\.\w+|\[
 var demoBusMode = regexp.MustCompile(`^(Bus\[\d+\]\.mode\.)\w+$`)
 
 // demoLauncher simule le menu Démarrer : il n'ouvre rien et retient ce qu'on lui demande.
+// Pour montrer les boutons conditionnels, « ouvrir » une application déjà ouverte la
+// referme.
 type demoLauncher struct {
 	mu       sync.Mutex
 	launched []string
+	open     map[string]bool
 }
 
 var demoApps = []App{
@@ -50,7 +53,17 @@ func (d *demoLauncher) Launch(id string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.launched = append(d.launched, id)
+	if d.open == nil {
+		d.open = map[string]bool{}
+	}
+	d.open[id] = !d.open[id]
 	return nil
+}
+
+func (d *demoLauncher) Running(id string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.open[id]
 }
 
 // Icon dessine une pastille de couleur, différente pour chaque application.

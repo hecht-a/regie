@@ -33,16 +33,17 @@ const (
 // Ce que fait un bouton : piloter MacroButtons, ou agir directement sur le mixeur. Les
 // actions forment une liste fermée : aucun script libre ne passe par ici.
 const (
-	macroKindButton = ""      // actionne un bouton de MacroButtons
-	macroKindScene  = "scene" // rappelle une scène
-	macroKindMute   = "mute"  // coupe ou rétablit plusieurs voies d'un coup
-	macroKindGain   = "gain"  // met plusieurs voies à un niveau donné
-	macroKindApp    = "app"   // ouvre une application du PC
-	macroKindRoute  = "route" // ouvre ou ferme le lien d'une entrée vers une sortie
-	macroKindMedia  = "media" // presse une touche multimédia du PC
-	macroKindLabel  = "label" // n'agit pas : un titre posé sur le pavé pour séparer des zones
-	macroKindValue  = "value" // case en direct : montre le morceau en cours, un niveau, la charge du PC
-	macroKindFader  = "fader" // curseur posé sur le pavé : le niveau d'une voie ou le volume d'une application
+	macroKindButton = ""       // actionne un bouton de MacroButtons
+	macroKindScene  = "scene"  // rappelle une scène
+	macroKindMute   = "mute"   // coupe ou rétablit plusieurs voies d'un coup
+	macroKindGain   = "gain"   // met plusieurs voies à un niveau donné
+	macroKindApp    = "app"    // ouvre une application du PC
+	macroKindRoute  = "route"  // ouvre ou ferme le lien d'une entrée vers une sortie
+	macroKindMedia  = "media"  // presse une touche multimédia du PC
+	macroKindLabel  = "label"  // n'agit pas : un titre posé sur le pavé pour séparer des zones
+	macroKindValue  = "value"  // case en direct : montre le morceau en cours, un niveau, la charge du PC
+	macroKindFader  = "fader"  // curseur posé sur le pavé : le niveau d'une voie ou le volume d'une application
+	macroKindFolder = "folder" // n'agit pas sur le PC : déplie un groupe d'autres boutons dans le pavé
 
 	valuePlaying = "playing" // le morceau en lecture ; la toucher fait lecture ou pause
 	valueLevel   = "level"   // le niveau d'une voie
@@ -164,7 +165,13 @@ type Macro struct {
 	Page     string       `json:"page,omitempty"`    // page du pavé où il se trouve ; vide : la première
 	Value    string       `json:"value,omitempty"`   // ce que montre une case en direct
 	Sound    string       `json:"sound,omitempty"`   // application dont un curseur règle le volume (spotify.exe)
-	Image    string       `json:"image,omitempty"`   // empreinte d'une image envoyée, à la place de l'icône
+	Items    []int        `json:"items,omitempty"`   // boutons rangés dans un dossier, par identifiant, dans l'ordre
+	// Condition d'affichage : vide (toujours visible), « app » (ShowApp est ouverte) ou
+	// « scene » (ShowScene est la dernière scène rappelée).
+	ShowIf    string `json:"showIf,omitempty"`
+	ShowApp   string `json:"showApp,omitempty"`
+	ShowScene string `json:"showScene,omitempty"`
+	Image     string `json:"image,omitempty"` // empreinte d'une image envoyée, à la place de l'icône
 	// LongPress est l'identifiant d'un autre bouton, déclenché par un appui long sur celui-ci.
 	LongPress int  `json:"longPress,omitempty"`
 	Hidden    bool `json:"hidden,omitempty"` // pas affiché : il ne sert qu'à l'appui long d'un autre
@@ -240,16 +247,22 @@ func normalizeMacro(macro Macro) (Macro, error) {
 			return macro, fmt.Errorf("groupe : %w", err)
 		}
 	}
+	if macro, err = normalizeShowIf(macro); err != nil {
+		return macro, err
+	}
 	// Un bouton maintenu agit dès que le doigt se pose : rien à confirmer, et pas d'appui
 	// long possible. Un titre n'agit pas du tout.
-	passive := slices.Contains([]string{macroKindLabel, macroKindValue, macroKindFader}, macro.Kind)
+	passive := isPassiveKind(macro.Kind)
 	macro.Confirm = macro.Confirm && macro.Mode != macroHold && !passive
 	if macro.Mode == macroHold || passive || macro.LongPress < 0 {
 		macro.LongPress = 0
 	}
 	if passive {
-		// Un titre ou une case en direct n'a pas l'allure d'un bouton : ni style ni forme.
-		macro.Hidden, macro.Style, macro.Shape = false, "", ""
+		macro.Hidden = false
+	}
+	// Un titre ou une case en direct n'a pas l'allure d'un bouton : ni style ni forme.
+	if passive && macro.Kind != macroKindFolder {
+		macro.Style, macro.Shape = "", ""
 	}
 	if macro.Image != "" && !imageIDPattern.MatchString(macro.Image) {
 		return macro, errors.New("image invalide")
@@ -257,6 +270,12 @@ func normalizeMacro(macro Macro) (Macro, error) {
 	macro.Toggle = false
 	macro.Cell = MacroCell{}
 	return macro, nil
+}
+
+// isPassiveKind reconnaît ce qui ne se presse pas comme un bouton : un titre, une case en
+// direct, un curseur, et le dossier, qui ne fait que déplier ses boutons sur la tablette.
+func isPassiveKind(kind string) bool {
+	return slices.Contains([]string{macroKindLabel, macroKindValue, macroKindFader, macroKindFolder}, kind)
 }
 
 // normalizeMacroAction valide ce que fait le bouton et efface les champs que son action
@@ -351,13 +370,18 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 			}
 		}
 		action.Mode = macroPulse
+	case macroKindFolder:
+		if action.Items, err = normalizeFolderItems(macro.Items); err != nil {
+			return macro, err
+		}
+		action.Mode = macroPulse
 	default:
 		return macro, fmt.Errorf("action inconnue : %q", macro.Kind)
 	}
 	macro.Kind, macro.Index, macro.Mode = action.Kind, action.Index, action.Mode
 	macro.Scene, macro.Channels, macro.Gain, macro.App = action.Scene, action.Channels, action.Gain, action.App
 	macro.Route, macro.Media, macro.Invert = action.Route, action.Media, action.Invert
-	macro.Value, macro.Sound = action.Value, action.Sound
+	macro.Value, macro.Sound, macro.Items = action.Value, action.Sound, action.Items
 	return macro, nil
 }
 
@@ -457,7 +481,8 @@ type Config struct {
 	Scenes       []Scene        `json:"scenes"`
 	Presets      []Preset       `json:"presets,omitempty"` // effets enregistrés depuis une voie
 	Macros       []Macro        `json:"macros"`
-	MacroPages   []string       `json:"macroPages,omitempty"` // pages du pavé ; vide : une seule grille
+	MacroPages   []string       `json:"macroPages,omitempty"`  // pages du pavé ; vide : une seule grille
+	ActiveScene  string         `json:"activeScene,omitempty"` // dernière scène rappelée ou enregistrée
 	// Palette de chaque page, par son nom ; la première page se note par une clé vide,
 	// comme pour les boutons. Une page absente garde les couleurs d'origine.
 	MacroPalettes map[string]string `json:"macroPalettes,omitempty"`

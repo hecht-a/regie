@@ -75,6 +75,7 @@ type Hub struct {
 	picture       []byte            // sa vignette
 	images        *ImageStore       // images des boutons
 	muteHolds     map[int]muteHold  // coupures tenues par un bouton « tousser », par identifiant de bouton
+	appsOpen      map[string]bool   // applications guettées pour les boutons conditionnels : ouvertes ou non
 	trackPoke     chan struct{}     // une touche multimédia vient de partir : relire le lecteur de près
 }
 
@@ -257,6 +258,12 @@ func (h *Hub) SaveMacro(ctx context.Context, macro Macro) error {
 		if err == nil {
 			err = h.config.checkLongPress(macro)
 		}
+		if err == nil {
+			err = h.config.checkFolder(macro)
+		}
+		if err == nil {
+			err = h.config.checkShowIf(macro)
+		}
 		if _, known := h.images.Get(macro.Image); err == nil && macro.Image != "" && !known {
 			err = errors.New("image inconnue : envoie-la de nouveau")
 		}
@@ -306,6 +313,7 @@ func (h *Hub) DeleteMacro(ctx context.Context, id int) error {
 				updated.Macros[i].LongPress = 0
 			}
 		}
+		updated.dropFromFolders(id)
 		return h.saveMacros(updated)
 	})
 }
@@ -387,7 +395,7 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 		}
 		macro := h.config.Macros[position]
 		switch macro.Kind {
-		case macroKindLabel, macroKindFader:
+		case macroKindLabel, macroKindFader, macroKindFolder:
 			return invalid(errors.New("cette case n'agit pas par un appui"))
 		case macroKindValue:
 			// Toucher le morceau en cours fait lecture ou pause ; les autres cases ne font que montrer.
@@ -401,7 +409,10 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 			if scene < 0 {
 				return invalid(fmt.Errorf("la scène %q n'existe plus", macro.Scene))
 			}
-			return h.run(h.config.Scenes[scene].script(h.layout))
+			if err := h.run(h.config.Scenes[scene].script(h.layout)); err != nil {
+				return err
+			}
+			return h.activateScene(macro.Scene)
 		case macroKindMute:
 			if macro.Mode == macroHold {
 				return h.holdMute(macro, on)
@@ -743,6 +754,8 @@ func (h *Hub) SaveScene(ctx context.Context, name string) error {
 		} else {
 			updated.Scenes = append(updated.Scenes, scene)
 		}
+		// L'état du mixeur est celui de la scène : c'est elle qui est active.
+		updated.ActiveScene = name
 		return h.saveConfig(updated)
 	})
 }
@@ -757,7 +770,10 @@ func (h *Hub) ApplyScene(ctx context.Context, name string) error {
 		if !h.connected {
 			return ErrNoServer
 		}
-		return h.run(h.config.Scenes[index].script(h.layout))
+		if err := h.run(h.config.Scenes[index].script(h.layout)); err != nil {
+			return err
+		}
+		return h.activateScene(name)
 	})
 }
 
@@ -770,6 +786,8 @@ func (h *Hub) DeleteScene(ctx context.Context, name string) error {
 		}
 		updated := h.config
 		updated.Scenes = slices.Delete(slices.Clone(h.config.Scenes), index, index+1)
+		updated.Macros = slices.Clone(h.config.Macros)
+		updated.forgetScene(name)
 		return h.saveConfig(updated)
 	})
 }
@@ -948,9 +966,10 @@ func (h *Hub) decorate(state *State) {
 	state.MacroPages = append([]string{}, h.config.MacroPages...) // jamais nul : l'interface attend une liste
 	state.MacroPalettes = map[string]string{}
 	maps.Copy(state.MacroPalettes, h.config.MacroPalettes)
+	state.ActiveScene = h.config.ActiveScene
 	state.Macros = make([]MacroState, len(h.config.Macros))
 	for i, macro := range h.config.Macros {
-		state.Macros[i] = MacroState{Macro: macro, On: h.macroOn[macro.Index]}
+		state.Macros[i] = MacroState{Macro: macro, On: h.macroOn[macro.Index], Dormant: h.dormant(macro)}
 		switch macro.Kind {
 		case macroKindMute:
 			state.Macros[i].On = allMuted(*state, macro.Channels)
@@ -959,7 +978,7 @@ func (h *Hub) decorate(state *State) {
 			}
 		case macroKindRoute:
 			state.Macros[i].On = len(macro.Channels) == 1 && routed(*state, macro.Channels[0].Index, macro.Route)
-		case macroKindScene, macroKindGain, macroKindApp, macroKindMedia, macroKindLabel, macroKindValue, macroKindFader:
+		case macroKindScene, macroKindGain, macroKindApp, macroKindMedia, macroKindLabel, macroKindValue, macroKindFader, macroKindFolder:
 			state.Macros[i].On = false
 		}
 	}
