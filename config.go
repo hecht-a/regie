@@ -62,6 +62,12 @@ var (
 
 // appSoundPattern décrit l'identifiant d'une application du mélangeur de Windows : le nom
 // de son programme, en minuscules, sans dossier.
+// Une icône de Régie s'écrit « icon:mic » : le serveur n'en garde que le nom, l'interface
+// seule sait la dessiner. Tout autre texte est un émoji.
+const iconNamePrefix = "icon:"
+
+var iconNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
+
 var appSoundPattern = regexp.MustCompile(`^[^\\/:*?"<>|\x00-\x1f]{1,64}$`)
 
 // ChannelRef désigne une voie visée par un bouton d'action.
@@ -140,7 +146,8 @@ type Macro struct {
 	Media    string       `json:"media,omitempty"`   // touche multimédia à presser
 	Invert   bool         `json:"invert,omitempty"`  // coupure maintenue à l'envers : voies rétablies tant qu'on appuie
 	Color    string       `json:"color,omitempty"`   // palette ou #rrggbb, comme pour une voie
-	Icon     string       `json:"icon,omitempty"`    // un émoji, affiché au-dessus du libellé
+	Icon     string       `json:"icon,omitempty"`    // icône de Régie (« icon:mic ») ou émoji, au-dessus du libellé
+	IconOn   string       `json:"iconOn,omitempty"`  // icône du bouton quand il est allumé ; vide : la même
 	Wide     bool         `json:"wide,omitempty"`    // double largeur
 	Group    string       `json:"group,omitempty"`   // intertitre sous lequel ranger le bouton
 	Confirm  bool         `json:"confirm,omitempty"` // demande un second appui avant d'agir
@@ -205,9 +212,15 @@ func normalizeMacro(macro Macro) (Macro, error) {
 	if !slices.Contains(macroSizes, macro.Size) {
 		return macro, fmt.Errorf("taille inconnue : %q", macro.Size)
 	}
-	macro.Icon = strings.TrimSpace(macro.Icon)
-	if utf8.RuneCountInString(macro.Icon) > maxMacroIconLen || strings.ContainsFunc(macro.Icon, unicode.IsControl) {
-		return macro, errors.New("icône invalide")
+	if macro.Icon, err = normalizeIcon(macro.Icon); err != nil {
+		return macro, err
+	}
+	if macro.IconOn, err = normalizeIcon(macro.IconOn); err != nil {
+		return macro, err
+	}
+	// Seul un bouton à deux positions ou maintenu s'allume : les autres n'ont qu'une icône.
+	if macro.Mode == macroPulse {
+		macro.IconOn = ""
 	}
 	if macro.Group = strings.TrimSpace(macro.Group); macro.Group != "" {
 		if macro.Group, err = normalizeName(macro.Group); err != nil {
@@ -370,14 +383,29 @@ func normalizeChannelLabel(label string) (string, error) {
 	return label, nil
 }
 
-// withIcon pose l'émoji d'une voie, ou le retire (émoji vide).
-func withIcon(icons map[int]string, index int, icon string) (map[int]string, error) {
+// normalizeIcon valide une icône : le nom d'une icône de Régie, ou un émoji.
+func normalizeIcon(icon string) (string, error) {
 	icon = strings.TrimSpace(icon)
+	if name, named := strings.CutPrefix(icon, iconNamePrefix); named {
+		if !iconNamePattern.MatchString(name) {
+			return "", errors.New("icône invalide")
+		}
+		return icon, nil
+	}
+	if utf8.RuneCountInString(icon) > maxMacroIconLen || strings.ContainsFunc(icon, unicode.IsControl) {
+		return "", errors.New("icône invalide")
+	}
+	return icon, nil
+}
+
+// withIcon pose l'icône d'une voie, ou la retire (icône vide).
+func withIcon(icons map[int]string, index int, icon string) (map[int]string, error) {
 	if index < 0 || index >= maxChannels {
 		return nil, fmt.Errorf("index de voie hors limites : %d", index)
 	}
-	if utf8.RuneCountInString(icon) > maxMacroIconLen || strings.ContainsFunc(icon, unicode.IsControl) {
-		return nil, errors.New("icône invalide")
+	icon, err := normalizeIcon(icon)
+	if err != nil {
+		return nil, err
 	}
 	updated := maps.Clone(icons)
 	if updated == nil {
@@ -410,7 +438,7 @@ type Config struct {
 	BusOrder     []int          `json:"busOrder"`
 	StripColors  map[int]string `json:"stripColors"`
 	BusColors    map[int]string `json:"busColors"`
-	StripIcons   map[int]string `json:"stripIcons,omitempty"` // émoji affiché devant le nom d'une voie
+	StripIcons   map[int]string `json:"stripIcons,omitempty"` // icône affichée devant le nom d'une voie
 	BusIcons     map[int]string `json:"busIcons,omitempty"`
 	Scenes       []Scene        `json:"scenes"`
 	Presets      []Preset       `json:"presets,omitempty"` // effets enregistrés depuis une voie

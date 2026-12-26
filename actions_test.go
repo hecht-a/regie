@@ -221,6 +221,43 @@ func waitForStateAfterPing(t *testing.T, server *httptest.Server, stream *bufio.
 	return waitForState(t, stream, func(state State) bool { return state.Strips[7].Gain == -33 })
 }
 
+func TestIconsAreRegieNamesOrEmojisAndOnlyALitButtonHasASecondOne(t *testing.T) {
+	server, stream := startHubServer(t, ConfigStore{}, nil)
+	channel := `"channels":[{"target":"strip","index":0}]`
+	post(t, server, "/api/macros/save", `{"label":"Micro","kind":"mute",`+channel+`,"icon":" icon:mic ","iconOn":"icon:mic-off"}`)
+	post(t, server, "/api/macros/save", `{"label":"Tousser","kind":"mute","mode":"hold",`+channel+`,"icon":"icon:mic","iconOn":"🤧"}`)
+	// Un bouton à impulsion ne s'allume pas : son icône d'état allumé n'est pas gardée.
+	post(t, server, "/api/macros/save", `{"label":"Niveau","kind":"gain","gain":-6,`+channel+`,"icon":"🎚️","iconOn":"icon:sliders"}`)
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 3 })
+	if toggle := state.Macros[0]; toggle.Icon != "icon:mic" || toggle.IconOn != "icon:mic-off" {
+		t.Errorf("deux positions : icône %q, allumée %q", toggle.Icon, toggle.IconOn)
+	}
+	if held := state.Macros[1]; held.Icon != "icon:mic" || held.IconOn != "🤧" {
+		t.Errorf("maintenu : icône %q, allumée %q", held.Icon, held.IconOn)
+	}
+	if pulse := state.Macros[2]; pulse.Icon != "🎚️" || pulse.IconOn != "" {
+		t.Errorf("impulsion : icône %q, allumée %q", pulse.Icon, pulse.IconOn)
+	}
+
+	// Une voie porte les mêmes icônes.
+	post(t, server, "/api/name", `{"target":"strip","index":1,"label":"Musique","icon":"icon:music"}`)
+	waitForState(t, stream, func(state State) bool { return state.Strips[1].Icon == "icon:music" })
+
+	for _, icon := range []string{"icon:", "icon:Mic", "icon:../mic", "icon:mic off", "icon:<svg>", "icon:" + strings.Repeat("a", 25), "bien trop long"} {
+		body := `{"label":"x","kind":"mute",` + channel + `,"icon":"` + icon + `"}`
+		if status := post(t, server, "/api/macros/save", body); status != http.StatusBadRequest {
+			t.Errorf("icône %q : statut %d ; attendu 400", icon, status)
+		}
+		body = `{"label":"x","kind":"mute",` + channel + `,"iconOn":"` + icon + `"}`
+		if status := post(t, server, "/api/macros/save", body); status != http.StatusBadRequest {
+			t.Errorf("icône allumée %q : statut %d ; attendu 400", icon, status)
+		}
+		if status := post(t, server, "/api/name", `{"target":"strip","index":1,"label":"x","icon":"`+icon+`"}`); status != http.StatusBadRequest {
+			t.Errorf("icône de voie %q : statut %d ; attendu 400", icon, status)
+		}
+	}
+}
+
 func TestButtonLookIsSavedFromClosedListsAndAButtonIsDuplicated(t *testing.T) {
 	server, stream := startHubServer(t, ConfigStore{}, nil)
 	original := `{"label":"Silence","kind":"mute","channels":[{"target":"strip","index":0}],"icon":"🔇","color":"red","colorOn":"#12ab9f","display":"icon","size":"fit"}`
