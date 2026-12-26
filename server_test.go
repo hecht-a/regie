@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -556,6 +557,28 @@ func TestMacroButtonsAreArrangedOnTheGrid(t *testing.T) {
 	}
 	waitForState(t, stream, func(state State) bool {
 		return !slices.ContainsFunc(state.Macros, func(macro MacroState) bool { return macro.Cell != MacroCell{} })
+	})
+}
+
+func TestAFullPadCanBeArranged(t *testing.T) {
+	_, server, stream, stop := startMacroServer(t, ConfigStore{})
+	defer stop()
+	for i := range maxMacros {
+		if status := post(t, server, "/api/macros/save", `{"index":`+strconv.Itoa(i)+`,"label":"Bouton","mode":"pulse"}`); status != http.StatusNoContent {
+			t.Fatalf("bouton %d : statut %d", i, status)
+		}
+	}
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == maxMacros })
+	// Toutes les cases d'un pavé plein, avec des nombres à deux chiffres : la plus longue demande.
+	cells := make([]string, len(state.Macros))
+	for i, macro := range state.Macros {
+		cells[i] = `{"id":` + strconv.Itoa(macro.ID) + `,"x":` + strconv.Itoa(10) + `,"y":` + strconv.Itoa(10+i) + `,"w":2,"h":1}`
+	}
+	if status := post(t, server, "/api/macros/layout", `{"page":"","cells":[`+strings.Join(cells, ",")+`]}`); status != http.StatusNoContent {
+		t.Fatalf("rangement d'un pavé plein : statut %d", status)
+	}
+	waitForState(t, stream, func(state State) bool {
+		return !slices.ContainsFunc(state.Macros, func(macro MacroState) bool { return macro.Cell == MacroCell{} })
 	})
 }
 

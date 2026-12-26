@@ -22,7 +22,9 @@ const (
 	tokenParam     = "k"
 	tokenCookie    = "vmr"
 	cookieLifetime = 365 * 24 * time.Hour
-	maxRequestSize = 1 << 10
+	// La plus longue demande légitime est le rangement d'une page de pavé pleine (maxMacros
+	// cases) : un peu moins de 2 Kio. La borne reste petite, avec de la marge.
+	maxRequestSize = 8 << 10
 
 	// Délai de reconnexion demandé au navigateur quand le flux d'événements se coupe.
 	streamRetry = "retry: 1000\n\n"
