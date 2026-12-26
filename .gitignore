@@ -10,3 +10,8 @@ dist/
 Thumbs.db
 .idea/
 .vscode/
+
+# Police : sorties de police/build.py et de police/controle.py (les woff2 vont dans web/src/fonts)
+police/specimen.html
+police/controle/
+police/__pycache__/
