@@ -200,8 +200,11 @@ runtime à installer.
   pour une tablette qui ne sert qu'à cela. « Organiser » permet de glisser chaque bouton
   où l'on veut et de l'agrandir en tirant son coin ; un bouton ne se pose que sur une
   place libre, sans bousculer les autres. Le rangement est enregistré sur le PC : il est
-  le même sur tous les appareils. Pendant le rangement, « Ajouter un bouton » ouvre
-  l'éditeur sans passer par les réglages, et toucher un bouton sans le glisser ouvre le
+  le même sur tous les appareils. Pendant le rangement, « Ajouter » ouvre
+  un tiroir sous la grille, rangé par famille (voies, cases en direct, boutons, scènes,
+  applications) : ce qui n'a rien à régler se pose d'un appui à la première place libre,
+  le reste ouvre l'éditeur sur ses réglages, l'action déjà choisie ; « Autre bouton… »
+  l'ouvre sur le choix de l'action. Toucher un bouton sans le glisser ouvre le
   sien, d'où on peut aussi le **dupliquer** ou le **supprimer**. « Rangement automatique » remet les boutons à la suite,
   dans l'ordre de la liste. Les intertitres de groupe ne servent que dans la colonne.
 - **Pages du pavé** : pendant le rangement, « Ajouter une page » crée un onglet ; chaque
@@ -223,6 +226,11 @@ runtime à installer.
   lecteurs sont ouverts, la case les liste : on choisit celui qu'elle montre, et ses
   commandes ne vont qu'à lui (les boutons « Touche multimédia » restent des touches du
   clavier, que Windows adresse au lecteur de son choix).
+- **Tuile de voie** : la tranche d'une voie posée sur le pavé (« Fader » dans le tiroir
+  « Ajouter », ou l'action « Tuile de voie ») : fader vertical avec vumètre et échelle,
+  niveau, Mute. Mêmes gestes que sur la console ; toucher son nom ouvre le détail de la
+  voie. Elle naît haute et se redimensionne par son coin ; sans libellé, elle porte le nom
+  de la voie. Hors de la grille (téléphone, colonne, dossier), elle se réduit à un curseur.
 - **Cases en direct et curseurs** : une case en direct peut aussi montrer le niveau d'une
   voie (son vumètre ; la toucher ouvre son panneau) ou la charge du PC. L'action
   « Curseur de volume » pose un curseur sur le pavé, pour le niveau d'une voie ou le
@@ -236,10 +244,12 @@ runtime à installer.
   reste possible, par « Utiliser un émoji à la place » ; les boutons et les voies qui en
   portent déjà un le gardent.
 - **Réglages › Interface** : l'épaisseur du trait des icônes (fin, normal, appuyé), le
-  **style** des boutons du pavé (plein, contour, discret) et leur **forme** (coins doux,
+  **style** des boutons du pavé (plein, contour, discret, teinté) et leur **forme** (coins doux,
   angles vifs, gélule), retenus appareil par appareil. En contour, la couleur dessine le
   bord et l'icône, et le bouton se remplit une fois allumé ; en discret, seule l'icône porte
-  la couleur. La forme ne change que les coins : un bouton remplit toujours sa case, et une
+  la couleur ; en teinté, le fond prend un voile de la couleur et le bouton se remplit une
+  fois allumé. Sur tablette, un appareil qui n'a rien choisi est en teinté ; sur téléphone,
+  en plein. La forme ne change que les coins : un bouton remplit toujours sa case, et une
   gélule dans une case aussi haute que large donne un rond. Un bouton peut faire exception :
   son style et sa forme se choisissent dans son éditeur, sous « Plus d'options ».
 - **Palette d'une page** : pendant le rangement du pavé, « Palette » propose six jeux de
