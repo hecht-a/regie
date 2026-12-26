@@ -129,6 +129,16 @@ runtime à installer.
   - en option, une **double largeur**, un **groupe** (les boutons d'un même groupe sont
     rangés sous un intertitre) et un **second appui de confirmation**.
 
+  L'éditeur d'un bouton va en **trois étapes** : l'**action** (des cartes rangées en trois
+  familles : sur les voies du mixeur, sur le PC, sur le pavé), ses **réglages**, puis
+  l'**apparence**, avec un aperçu du bouton éteint et allumé et un résumé de ce qu'il
+  fait. Un nouveau bouton les suit dans l'ordre ; un bouton existant s'ouvre sur son
+  apparence, et l'on passe d'une étape à l'autre par leurs pastilles. Les réglages plus
+  rares (couleur allumée, affichage, taille, double largeur, page, groupe, masquer) sont
+  repliés sous « Plus d'options », et un réglage sans effet sur le bouton n'est pas
+  proposé : pas de couleur allumée pour un bouton qui ne s'allume pas, pas d'appui long
+  pour un bouton maintenu. « Dupliquer » et « Supprimer » sont en haut de l'éditeur.
+
   Un bouton se modifie ou se supprime depuis la même liste, où l'on glisse les lignes
   par leur poignée pour changer l'ordre. Dans tous les cas c'est le PC qui relâche un
   bouton : après 120 ms pour une impulsion, et pour un bouton maintenu dès que la
@@ -202,8 +212,18 @@ runtime à installer.
   allumé (un micro, puis un micro barré). Les voies portent les mêmes icônes. Un émoji
   reste possible, par « Utiliser un émoji à la place » ; les boutons et les voies qui en
   portent déjà un le gardent.
-- **Réglages › Interface** : l'épaisseur du trait des icônes (fin, normal, appuyé), retenue
-  appareil par appareil.
+- **Réglages › Interface** : l'épaisseur du trait des icônes (fin, normal, appuyé), le
+  **style** des boutons du pavé (plein, contour, discret) et leur **forme** (coins doux,
+  angles vifs, gélule), retenus appareil par appareil. En contour, la couleur dessine le
+  bord et l'icône, et le bouton se remplit une fois allumé ; en discret, seule l'icône porte
+  la couleur. La forme ne change que les coins : un bouton remplit toujours sa case, et une
+  gélule dans une case aussi haute que large donne un rond. Un bouton peut faire exception :
+  son style et sa forme se choisissent dans son éditeur, sous « Plus d'options ».
+- **Palette d'une page** : pendant le rangement du pavé, « Palette » propose six jeux de
+  huit teintes (Régie, Pastel, Brume, Océan, Braise, Ardoise) pour la page ouverte. Les
+  boutons qui portent une couleur de la palette changent tout de suite, sur tous les
+  appareils ; un bouton en couleur libre garde la sienne. L'éditeur d'un bouton propose les
+  teintes de la palette de sa page.
 - **Image d'un bouton** : une photo ou un logo de l'appareil à la place de l'icône, dans
   l'onglet « Image » du sélecteur. La
   tablette la réduit à 256 px et l'envoie en PNG, sans les informations que porte une
@@ -408,7 +428,7 @@ toujours du même état.
 | `mixer.go` | Modèle : éditions de Voicemeeter, lecture de l'état et des niveaux, commandes |
 | `hub.go` | Connexion à Voicemeeter et diffusion en direct (Server-Sent Events) |
 | `config.go` | Voies masquées, scènes et boutons macro, enregistrés dans `config.json` |
-| `macropages.go` | Pages du pavé de boutons et appui long |
+| `macropages.go` | Pages du pavé de boutons, leur palette, et appui long |
 | `macroimage.go` | Images des boutons : vérification, rangement, nettoyage |
 | `nowplaying.go`, `nowplaying_windows.go` | Morceau en lecture sur le PC, lu auprès de Windows |
 | `server.go` | Routes HTTP et contrôle d'accès |

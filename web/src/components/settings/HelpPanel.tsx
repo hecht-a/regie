@@ -39,7 +39,9 @@ export function HelpPanel() {
       <dt>Ranger le pavé de boutons</dt>
       <dd>En plein écran, « Organiser » : glisse un bouton où tu veux, tire son coin pour l'agrandir. Le rangement est le même sur tous les appareils.</dd>
       <dt>Ajouter ou modifier un bouton depuis le pavé</dt>
-      <dd>Toujours avec « Organiser » : « Ajouter un bouton » ouvre l'éditeur, et toucher un bouton sans le glisser ouvre le sien. L'éditeur permet aussi de le dupliquer ou de le supprimer.</dd>
+      <dd>Toujours avec « Organiser » : « Ajouter un bouton » ouvre l'éditeur, et toucher un bouton sans le glisser ouvre le sien. « Dupliquer » et « Supprimer » sont en haut de l'éditeur.</dd>
+      <dt>L'éditeur d'un bouton, en trois étapes</dt>
+      <dd>D'abord l'action, à choisir parmi des cartes ; puis ses réglages ; enfin l'apparence, avec un aperçu du bouton éteint et allumé. Un nouveau bouton suit les étapes avec « Suivant » ; un bouton existant s'ouvre sur son apparence, et tu passes d'une étape à l'autre en touchant leurs pastilles.</dd>
       <dt>Pages de boutons</dt>
       <dd>Avec « Organiser », « Ajouter une page » crée un onglet (Jeu, Musique, Guitare…). Chaque page a sa grille ; on la renomme ou on la supprime au même endroit, ses boutons rejoignent alors la première.</dd>
       <dt>Plusieurs boutons à la fois</dt>
@@ -56,8 +58,12 @@ export function HelpPanel() {
       <dd>Dans le sélecteur d'icône, l'onglet « Image » remplace l'icône par une photo ou un logo de ton appareil. L'image est réduite avant d'être envoyée au PC.</dd>
       <dt>Épaisseur du trait des icônes</dt>
       <dd>Dans Réglages, rubrique « Interface » : fin, normal ou appuyé. Le choix vaut pour cet appareil seulement.</dd>
+      <dt>Style et forme des boutons</dt>
+      <dd>Dans Réglages, rubrique « Interface » : plein, contour ou discret, et coins doux, angles vifs ou gélule, pour tout le pavé sur cet appareil. Un bouton peut faire exception : à l'étape « Apparence » de son éditeur, sous « Plus d'options ».</dd>
+      <dt>Palette d'une page</dt>
+      <dd>Sur le pavé, « Organiser » puis « Palette » : six jeux de teintes pour la page ouverte. Les boutons colorés changent tout de suite ; un bouton en couleur libre garde la sienne.</dd>
       <dt>Icône seule, taille, couleur allumé</dt>
-      <dd>Dans l'éditeur d'un bouton : « Affichage » cache le libellé ou l'icône, « Taille » grossit l'icône et le texte ou les ajuste à la case, et une seconde couleur peut marquer le bouton quand il est allumé.</dd>
+      <dd>À l'étape « Apparence », sous « Plus d'options » : « Affichage » cache le libellé ou l'icône, « Taille » grossit l'icône et le texte ou les ajuste à la case, et une seconde couleur peut marquer le bouton quand il est allumé.</dd>
       <dt>Savoir ce qui marche chez toi</dt>
       <dd>Rubrique Régie, « Lancer le diagnostic » : chaque fonction est essayée sur ton Voicemeeter et ton PC, sans rien changer à ton mixage. « Voir le journal » montre ce que Régie a noté sur le PC.</dd>
       <dt>Changer l'ordre des voies</dt>
