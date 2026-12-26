@@ -2320,14 +2320,18 @@ const padFrame = await evaluate(`(() => {
 })()`);
 const fittingRows = Math.floor((padFrame.height - 8 + 10) / 62);   // rangées de 52 px, espacées de 10
 const fillPad = async rows => {
-  const cells = padFrame.ids.map((id, index) => ({ id, x: (index % 6) * 2, y: index === 0 ? rows - 2 : Math.floor(index / 6) * 2, w: 2, h: 2 }));
+  // Le premier bouton tout en bas, les autres serrés en haut : la page fait `rows` rangées.
+  const cells = padFrame.ids.map((id, index) => (index === 0
+    ? { id, x: 0, y: rows - 1, w: 2, h: 1 }
+    : { id, x: ((index - 1) % 6) * 2, y: Math.floor((index - 1) / 6), w: 2, h: 1 }));
   await api("/api/macros/layout", { page: padFrame.page, cells });
   await sleep(700);
   return evaluate(`(() => { const frame = document.getElementById("macro-list"); return frame.scrollHeight - frame.clientHeight; })()`);
 };
-const padRoom = padFrame.ids.length > 0 && Math.ceil(padFrame.ids.length / 6) * 2 <= fittingRows - 2;
+const padRoom = padFrame.ids.length > 0 && Math.ceil((padFrame.ids.length - 1) / 6) <= fittingRows - 1;
 check("un pavé plus haut que l'écran d'une rangée se resserre au lieu de défiler", padRoom && await fillPad(fittingRows + 1) === 0, padFrame);
-check("un pavé bien plus haut défile toujours", padRoom && await fillPad(fittingRows + 6) > 100);
+const tallPad = await fillPad(fittingRows + 6);
+check("un pavé bien plus haut défile toujours", padRoom && tallPad > 100, tallPad);
 await api("/api/macros/layout", { page: padFrame.page, cells: [] });
 await tap("#nav-console");
 await sleep(400);
