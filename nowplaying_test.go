@@ -288,3 +288,39 @@ func TestButtonImagesAreCheckedStoredAndCleanedUp(t *testing.T) {
 		t.Error("l'image d'un bouton qui existe encore doit rester")
 	}
 }
+
+func TestAMediaKeyMakesTheTrackReadAgainAtOnce(t *testing.T) {
+	player := &fakePlayer{}
+	hub, err := NewHub(newDemoRemote(), ConfigStore{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub.player, hub.media = player, &demoMediaKeys{}
+	ctx, cancel := context.WithCancel(context.Background())
+	go hub.Run(ctx)
+	// Le passage ordinaire est trop lointain pour ce test : seule la touche fait relire.
+	go hub.FollowPlayer(ctx, player, time.Hour)
+	assets, _ := fs.Sub(embedded, "web/dist")
+	server := httptest.NewServer((&Server{hub: hub, token: testToken, port: "8787", assets: assets}).Handler())
+	t.Cleanup(func() {
+		server.Close()
+		cancel()
+		<-hub.done
+	})
+	stream := openStream(t, server)
+	waitForState(t, stream, func(State) bool { return true })
+
+	player.play(Track{Found: true, Playing: true, Title: "Suivant"}, nil)
+	if status := post(t, server, "/api/media", `{"key":"next"}`); status != http.StatusNoContent {
+		t.Fatalf("touche suivante : statut %d", status)
+	}
+	for {
+		var track Track
+		if err := json.Unmarshal([]byte(nextEvent(t, stream, "playing")), &track); err != nil {
+			t.Fatal(err)
+		}
+		if track.Title == "Suivant" {
+			return
+		}
+	}
+}

@@ -75,6 +75,7 @@ type Hub struct {
 	picture       []byte            // sa vignette
 	images        *ImageStore       // images des boutons
 	muteHolds     map[int]muteHold  // coupures tenues par un bouton « tousser », par identifiant de bouton
+	trackPoke     chan struct{}     // une touche multimédia vient de partir : relire le lecteur de près
 }
 
 // muteHold est une coupure qui dure le temps d'un appui : quand la lever, et comment
@@ -98,6 +99,7 @@ func NewHub(remote Remote, store ConfigStore) (*Hub, error) {
 		leave:       make(chan subscriber),
 		done:        make(chan struct{}),
 		subscribers: map[subscriber]struct{}{},
+		trackPoke:   make(chan struct{}, 1),
 
 		launcher:      noLauncher{},
 		media:         noMediaKeys{},
@@ -445,7 +447,7 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 	case app != "":
 		err = h.launcher.Launch(app)
 	case media != "":
-		err = h.media.Press(media)
+		err = h.pressMedia(media)
 	}
 	if err != nil {
 		return invalid(err)

@@ -13,7 +13,13 @@ import (
 // s'il est en pause. Windows le sait pour tout lecteur qui s'annonce à lui (Spotify, Apple
 // Music, un navigateur) : c'est ce que montre sa bulle de volume.
 
-const trackInterval = 2 * time.Second // entre deux lectures du morceau en cours
+const (
+	trackInterval = time.Second // entre deux lectures du morceau en cours
+	// Une touche multimédia vient de partir d'ici : le lecteur y répond en une fraction de
+	// seconde, et on le relit de près un moment pour que la case suive sans attendre.
+	trackHurryInterval = 200 * time.Millisecond
+	trackHurryTime     = 2 * time.Second
+)
 
 // Track décrit le morceau en lecture.
 type Track struct {
@@ -88,14 +94,20 @@ func (d *demoPlayer) press(key string) {
 // regarde, et le diffuse quand il change. La lecture se fait hors de la boucle du mixeur :
 // Windows peut y mettre un moment.
 func (h *Hub) FollowPlayer(ctx context.Context, player NowPlaying, every time.Duration) {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
 	failed := false
+	var hurryUntil time.Time
 	for {
+		wait := every
+		if time.Now().Before(hurryUntil) {
+			wait = min(every, trackHurryInterval)
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-h.trackPoke:
+			hurryUntil = time.Now().Add(trackHurryTime)
+			continue
+		case <-time.After(wait):
 		}
 		watched := false
 		if h.do(ctx, func() error { watched = len(h.subscribers) > 0; return nil }) != nil || !watched {
@@ -129,4 +141,17 @@ func (h *Hub) TrackPicture(ctx context.Context) ([]byte, error) {
 		return nil
 	})
 	return picture, err
+}
+
+// pressMedia presse une touche multimédia du PC, puis fait relire le lecteur sans attendre
+// le prochain passage : la case « morceau en cours » suit aussitôt.
+func (h *Hub) pressMedia(name string) error {
+	if err := h.media.Press(name); err != nil {
+		return err
+	}
+	select {
+	case h.trackPoke <- struct{}{}:
+	default: // une relecture rapprochée est déjà demandée
+	}
+	return nil
 }

@@ -499,7 +499,7 @@ func (s *Server) mediaKey(w http.ResponseWriter, r *http.Request) {
 		reply(w, invalid(fmt.Errorf("touche multimédia inconnue : %q", request.Key)))
 		return
 	}
-	if err := s.hub.media.Press(request.Key); err != nil {
+	if err := s.hub.pressMedia(request.Key); err != nil {
 		reply(w, invalid(err))
 		return
 	}
