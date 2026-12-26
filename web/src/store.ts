@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { readFlag, STORAGE_KEYS } from "./lib/storage";
-import type { Bank, Channel, LinkSelection, MixerState, SystemUsage } from "./types";
+import type { Bank, Channel, LinkSelection, MixerState, SystemUsage, Track } from "./types";
 
 // État de l'interface, partagé par tous les composants. Il se modifie par setState,
 // toujours en remplaçant les objets (jamais en les modifiant sur place) : un composant
@@ -15,6 +15,7 @@ export interface AppState {
   view: Record<Bank, Channel[]>;      // ce qui est affiché : un réglage s'y voit avant la réponse du serveur
   status: { state: "pending" | "online" | "offline"; text: string };
   system: SystemUsage | null;         // charge du PC, quand il la mesure
+  playing: Track | null;              // morceau en lecture sur le PC
   notice: string;                     // bandeau des états durables (Voicemeeter arrêté, PC injoignable)
   toast: { text: string; kind: "info" | "error" } | null;
   stale: boolean;                     // l'affichage n'est plus à jour : les réglages sont bloqués
@@ -44,6 +45,7 @@ let state: AppState = {
   view: { strips: [], buses: [] },
   status: { state: "pending", text: "Connexion…" },
   system: null,
+  playing: null,
   notice: "",
   toast: null,
   stale: false,

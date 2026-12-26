@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage, getJSON, post, postForJSON } from "../../api";
 import { displayName, searchKey } from "../../lib/format";
+import { macroImageUrl, uploadMacroImage } from "../../lib/image";
 import { pageOf } from "../../lib/macroGrid";
 import { appName, MEDIA_KEYS } from "../../macros";
 import { getState } from "../../store";
 import {
   BANK_CAPTIONS, TARGETS,
-  type Bank, type Channel, type ChannelRef, type Macro, type MacroDisplay, type MacroKind, type MacroMode, type MacroShape, type MacroSize,
-  type MediaKey, type PcApp,
+  type AppSound, type Bank, type Channel, type ChannelRef, type LiveValue, type Macro, type MacroDisplay, type MacroKind, type MacroMode,
+  type MacroShape, type MacroSize, type MediaKey, type PcApp,
 } from "../../types";
 import { useSecondTap } from "../../hooks/useSecondTap";
 import { notify, report, showToast } from "../../ui";
@@ -55,6 +56,13 @@ const ACTIONS: Options<MacroKind> = [
   ["media", "Presser une touche multimédia du PC"],
   ["app", "Ouvrir une application du PC"],
   ["label", "Titre de zone (n'agit pas)"],
+  ["value", "Case en direct : afficher une valeur"],
+  ["fader", "Curseur de volume"],
+];
+const LIVE_VALUES: Options<LiveValue> = [
+  ["playing", "Le morceau en cours, avec ses commandes"],
+  ["level", "Le niveau d'une voie"],
+  ["system", "La charge du PC (processeur et mémoire)"],
 ];
 // Façons de couper des voies : d'un appui sur deux, ou le temps de l'appui.
 type MuteStyle = "toggle" | "cough" | "talk";
@@ -107,6 +115,10 @@ interface Fields {
   page: string;
   longPress: string;        // identifiant du bouton déclenché par un appui long ; vide : aucun
   hidden: boolean;
+  value: LiveValue;
+  cellChannel: string;      // voie d'une case de niveau ou d'un curseur, écrite « strip:0 »
+  sound: string;            // application d'un curseur ; vide : le curseur règle la voie
+  image: string;            // empreinte de l'image envoyée ; vide : pas d'image
 }
 
 type SetField = <K extends keyof Fields>(name: K, value: Fields[K]) => void;
@@ -181,6 +193,10 @@ function initialFields(macro: Macro | null, { scenes, routes, pages, padPage }: 
     page: macro ? pageOf(macro, pages) : pages.includes(padPage) ? padPage : pages[0] ?? "",
     longPress: macro?.longPress ? String(macro.longPress) : "",
     hidden: Boolean(macro?.hidden),
+    value: macro?.value ?? "playing",
+    cellChannel: action === "value" || action === "fader" ? channelKey(macro?.channels?.[0]) : "strip:0",
+    sound: macro?.sound ?? "",
+    image: macro?.image ?? "",
   };
 }
 
@@ -189,6 +205,8 @@ function toDraft(id: number, fields: Fields): MacroDraft {
   const kind = fields.action;
   // Une action de Régie impose son mode ; le serveur fait de même de son côté.
   const held = kind === "mute" && fields.muteStyle !== "toggle";
+  // Un titre, une case en direct ou un curseur ne se pressent pas comme un bouton.
+  const passive = kind === "label" || kind === "value" || kind === "fader";
   const mode: MacroMode = kind === "" ? fields.mode : held ? "hold" : kind === "mute" || kind === "route" ? "toggle" : "pulse";
   return {
     id,
@@ -213,9 +231,20 @@ function toDraft(id: number, fields: Fields): MacroDraft {
     // Un bouton maintenu agit dès que le doigt se pose : il n'y a rien à confirmer.
     confirm: fields.confirm && mode !== "hold",
     page: fields.page,
-    ...(fields.longPress && mode !== "hold" && kind !== "label" && { longPress: Number(fields.longPress) }),
-    hidden: fields.hidden && kind !== "label",
+    ...(fields.longPress && mode !== "hold" && !passive && { longPress: Number(fields.longPress) }),
+    hidden: fields.hidden && !passive,
+    ...(kind === "value" && { value: fields.value }),
+    ...(kind === "value" && fields.value === "level" && { channels: [channelOf(fields.cellChannel)] }),
+    ...(kind === "fader" && (fields.sound ? { sound: fields.sound } : { channels: [channelOf(fields.cellChannel)] })),
+    ...(fields.image && { image: fields.image }),
   };
+}
+
+// Une voie dans une liste déroulante : « strip:0 ».
+const channelKey = (channel: ChannelRef | undefined) => (channel ? `${channel.target}:${channel.index}` : "strip:0");
+function channelOf(key: string): ChannelRef {
+  const [target, index] = key.split(":");
+  return { target: target === "bus" ? "bus" : "strip", index: Number(index) };
 }
 
 const sameChannel = (one: ChannelRef, other: ChannelRef) => one.target === other.target && one.index === other.index;
@@ -564,9 +593,94 @@ function IconChoices({ value, onPick }: { value: string; onPick: (icon: string) 
   );
 }
 
+// Liste déroulante d'une voie, entrées puis sorties.
+function ChannelSelect({ id, value, view, onChange }: { id: string; value: string; view: Record<Bank, Channel[]>; onChange: (value: string) => void }) {
+  return (
+    <select id={id} value={value} onChange={event => onChange(event.target.value)}>
+      {BANKS.map(bank => (
+        <optgroup key={bank} label={BANK_CAPTIONS[bank]}>
+          {view[bank].map((channel, index) => <option key={index} value={`${TARGETS[bank]}:${index}`}>{displayName(channel)}</option>)}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
+// Case en direct : ce qu'elle montre.
+function ValueFields({ fields, set, view }: FieldsProps & { view: Record<Bank, Channel[]> }) {
+  return (
+    <ActionFields kinds="value" action={fields.action}>
+      <Field label="Valeur affichée">
+        <Select id="macro-value" value={fields.value} options={LIVE_VALUES} onChange={value => set("value", value)} />
+      </Field>
+      {fields.value === "level" && (
+        <Field label="Voie">
+          <ChannelSelect id="macro-value-channel" value={fields.cellChannel} view={view} onChange={value => set("cellChannel", value)} />
+        </Field>
+      )}
+      <p className="settings-hint">
+        {fields.value === "playing" && "Le titre, l'artiste et la pochette de ce qui joue sur le PC, avec précédent, lecture ou pause, et suivant. Il faut un lecteur qui s'annonce à Windows : Spotify, Apple Music, un navigateur."}
+        {fields.value === "level" && "Le vumètre de la voie et son niveau ; toucher la case ouvre son panneau."}
+        {fields.value === "system" && "La charge du processeur et la mémoire occupée du PC."}
+      </p>
+    </ActionFields>
+  );
+}
+
+// Curseur : le niveau d'une voie, ou le volume d'une application du PC.
+function FaderFields({ fields, set, view }: FieldsProps & { view: Record<Bank, Channel[]> }) {
+  const [apps, setApps] = useState<AppSound[]>([]);
+  const wanted = fields.action === "fader";
+  useEffect(() => {
+    if (!wanted) return;
+    getJSON<{ apps: AppSound[] }>("/api/appvolumes").then(({ apps: found }) => setApps(found)).catch(() => setApps([]));
+  }, [wanted]);
+  // L'application déjà choisie reste proposée même si elle ne joue pas en ce moment.
+  const listed = apps.some(app => app.id === fields.sound) || !fields.sound ? apps : [...apps, { id: fields.sound, name: appName(fields.sound), volume: 1, mute: false, active: false, peak: 0 }];
+  return (
+    <ActionFields kinds="fader" action={fields.action}>
+      <Field label="Ce que règle le curseur">
+        <select id="macro-fader-target" value={fields.sound ? `app:${fields.sound}` : "channel"} onChange={event => set("sound", event.target.value.startsWith("app:") ? event.target.value.slice(4) : "")}>
+          <option value="channel">Le niveau d'une voie</option>
+          {listed.map(app => <option key={app.id} value={`app:${app.id}`}>Le volume de {app.name}</option>)}
+        </select>
+      </Field>
+      {!fields.sound && (
+        <Field label="Voie">
+          <ChannelSelect id="macro-fader-channel" value={fields.cellChannel} view={view} onChange={value => set("cellChannel", value)} />
+        </Field>
+      )}
+      <p className="settings-hint">Les applications proposées sont celles qui jouent du son sur le PC en ce moment. Agrandis la case sur le pavé pour un curseur plus long.</p>
+    </ActionFields>
+  );
+}
+
+// Image du bouton, envoyée depuis l'appareil : elle remplace l'émoji.
+function ImageField({ fields, set }: FieldsProps) {
+  const [sending, setSending] = useState(false);
+  const pick = (file: File | undefined) => {
+    if (!file) return;
+    setSending(true);
+    uploadMacroImage(file).then(id => set("image", id)).catch(report).finally(() => setSending(false));
+  };
+  return (
+    <div className="field">
+      <span>Image (facultative, à la place de l'icône)</span>
+      <div className="image-field">
+        {fields.image && <img className="image-preview" alt="" src={macroImageUrl(fields.image)} />}
+        <label className="sheet-action image-pick">
+          {sending ? "Envoi…" : fields.image ? "Changer d'image" : "Choisir une image"}
+          <input id="macro-image" type="file" accept="image/*" disabled={sending} onChange={event => { pick(event.target.files?.[0]); event.target.value = ""; }} />
+        </label>
+        {fields.image && <button type="button" id="macro-image-remove" className="sheet-action" onClick={() => set("image", "")}>Retirer l'image</button>}
+      </div>
+    </div>
+  );
+}
+
 // Où se trouve le bouton, et ce que fait un appui long dessus.
 function PlaceFields({ fields, set, around, holds }: FieldsProps & { around: Surroundings; holds: boolean }) {
-  const acts = fields.action !== "label";
+  const acts = fields.action !== "label" && fields.action !== "value" && fields.action !== "fader";
   return (
     <>
       {around.pages.length > 0 && (
@@ -590,25 +704,36 @@ function PlaceFields({ fields, set, around, holds }: FieldsProps & { around: Sur
 }
 
 function LookFields({ fields, set, groups, holds }: FieldsProps & { groups: string[]; holds: boolean }) {
+  // Une case en direct ou un curseur n'a ni icône, ni état allumé, ni appui à confirmer.
+  const live = fields.action === "value" || fields.action === "fader";
   return (
     <>
-      <Field label="Icône (facultative)">
-        <input id="macro-icon" type="text" maxLength={ICON_MAX} autoComplete="off" placeholder="Un émoji" value={fields.icon} onChange={event => set("icon", event.target.value)} />
-      </Field>
-      <IconChoices value={fields.icon.trim()} onPick={icon => set("icon", icon)} />
+      {!live && (
+        <>
+          <Field label="Icône (facultative)">
+            <input id="macro-icon" type="text" maxLength={ICON_MAX} autoComplete="off" placeholder="Un émoji" value={fields.icon} onChange={event => set("icon", event.target.value)} />
+          </Field>
+          <IconChoices value={fields.icon.trim()} onPick={icon => set("icon", icon)} />
+          <ImageField fields={fields} set={set} />
+        </>
+      )}
       <div className="field">
         <span>Couleur</span>
         <Swatches id="macro-swatches" label="Couleur du bouton" value={fields.color} onPick={color => set("color", color)} />
       </div>
-      <div className="field">
-        <span>Couleur quand il est allumé (facultative)</span>
-        <Swatches id="macro-swatches-on" label="Couleur du bouton allumé" value={fields.colorOn} onPick={color => set("colorOn", color)} />
-      </div>
+      {!live && (
+        <div className="field">
+          <span>Couleur quand il est allumé (facultative)</span>
+          <Swatches id="macro-swatches-on" label="Couleur du bouton allumé" value={fields.colorOn} onPick={color => set("colorOn", color)} />
+        </div>
+      )}
       <div className="field-pair">
-        <Field label="Affichage">
-          <Select id="macro-display" value={fields.display} options={DISPLAYS} onChange={display => set("display", display)} />
-        </Field>
-        <Field label="Taille de l'icône et du texte">
+        {!live && (
+          <Field label="Affichage">
+            <Select id="macro-display" value={fields.display} options={DISPLAYS} onChange={display => set("display", display)} />
+          </Field>
+        )}
+        <Field label={live ? "Taille du texte" : "Taille de l'icône et du texte"}>
           <Select id="macro-size" value={fields.size} options={SIZES} onChange={size => set("size", size)} />
         </Field>
       </div>
@@ -627,9 +752,9 @@ function LookFields({ fields, set, groups, holds }: FieldsProps & { groups: stri
           {groups.map(group => <option key={group}>{group}</option>)}
         </datalist>
       </Field>
-      <Check id="macro-wide" label="Double largeur" checked={fields.wide} onChange={wide => set("wide", wide)} />
+      {!live && <Check id="macro-wide" label="Double largeur" checked={fields.wide} onChange={wide => set("wide", wide)} />}
       {/* Un bouton maintenu agit dès que le doigt se pose : il n'y a rien à confirmer. */}
-      <Check id="macro-confirm" label="Demander un second appui avant d'agir" checked={fields.confirm} disabled={holds} onChange={confirm => set("confirm", confirm)} />
+      {!live && <Check id="macro-confirm" label="Demander un second appui avant d'agir" checked={fields.confirm} disabled={holds} onChange={confirm => set("confirm", confirm)} />}
     </>
   );
 }
@@ -726,6 +851,8 @@ export function MacroEditor({ macro, hidden, onClose }: Props) {
       <MuteFields fields={fields} set={set} />
       <LinkFields fields={fields} set={set} view={around.view} routes={around.routes} />
       <MediaFields fields={fields} set={set} />
+      <ValueFields fields={fields} set={set} view={around.view} />
+      <FaderFields fields={fields} set={set} view={around.view} />
       <GainFields fields={fields} set={set} />
       <PlaceFields fields={fields} set={set} around={around} holds={draft.mode === "hold"} />
       <LookFields fields={fields} set={set} groups={around.groups} holds={draft.mode === "hold"} />

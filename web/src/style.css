@@ -1442,6 +1442,62 @@ main {
 .macro-cell .toggle.macro.macro-title { align-content: end; padding: 4px 6px; border-radius: 0; border-bottom: 1px solid var(--line); }
 .macro-pad[data-arranging="true"] .macro-cell .toggle.macro.macro-title { outline-style: dotted; }
 
+/* Image d'un bouton : elle prend la place de l'icône, à sa taille. */
+.macro-image { display: block; width: 1.5em; height: 1.5em; margin: 0 auto; border-radius: 0.2em; object-fit: contain; }
+.image-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.image-preview { width: 44px; height: 44px; border-radius: 8px; background: var(--groove); object-fit: contain; }
+.image-pick { display: inline-flex; align-items: center; position: relative; overflow: hidden; cursor: pointer; }
+.image-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* Cases en direct et curseurs : elles occupent une case du pavé sans être des boutons. */
+.macro-live {
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 8px 12px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--control);
+  color: var(--text);
+  font-size: 13px;
+}
+.macro-cell .macro-live { width: 100%; height: 100%; border-radius: 16px; font-size: 15px; }
+.macro-list .macro-live { grid-column: 1 / -1; }
+.macro-live[data-color] { background: var(--channel); color: var(--ink, #fff); }
+.macro-live[data-ink="dark"] { --ink: #10141a; }
+.macro-live[data-ink="light"] { --ink: #fff; }
+.macro-live[data-size="small"] { font-size: 12.5px; }
+.macro-live[data-size="large"], .macro-live[data-size="fit"] { font-size: 18px; }
+.live-text { display: grid; min-width: 0; }
+.live-text strong, .live-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-text small { font-size: 0.85em; opacity: 0.75; }
+.macro-live input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: currentColor; touch-action: pan-y; }
+
+/* Morceau en cours : pochette, titre, commandes. */
+.macro-live[data-live="playing"] { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.live-cover { display: grid; place-items: center; width: 3.2em; height: 3.2em; border-radius: 8px; background: rgb(0 0 0 / 0.25); object-fit: cover; font-size: 1em; }
+.live-keys { display: flex; gap: 6px; }
+.live-keys button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.22); color: inherit; font-size: 18px; line-height: 1; }
+.live-keys button[data-key="playPause"] { background: var(--accent); color: #fff; }
+/* Dans une case étroite, les commandes passent sous le titre. */
+@container (max-width: 300px) {
+  .macro-live[data-live="playing"] { grid-template-columns: auto minmax(0, 1fr); }
+  .macro-live[data-live="playing"] .live-keys { grid-column: 1 / -1; justify-content: center; }
+}
+
+/* Niveau d'une voie : son vumètre, à l'horizontale. */
+.live-open { display: grid; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
+.live-meter { --level: 0; position: relative; height: 8px; overflow: hidden; border-radius: 4px; background: var(--groove); }
+.live-meter-level { position: absolute; inset: 0; background: linear-gradient(to right, var(--meter-low) 0 66.667%, var(--meter-mid) 66.667% 83.333%, var(--meter-high) 83.333%); clip-path: inset(0 calc((1 - var(--level)) * 100%) 0 0); transition: clip-path 70ms linear; }
+.live-open[data-muted="true"] .live-meter-level { background: var(--tick-strong); }
+
+/* Charge du PC : deux jauges. */
+.live-gauge { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) 3.2em; align-items: center; gap: 8px; }
+.live-gauge small { opacity: 0.75; }
+.live-gauge strong { font-variant-numeric: tabular-nums; text-align: right; }
+.live-bar { --share: 0; height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--accent) calc(var(--share) * 100%), var(--groove) 0); }
+
 /* Un bouton qui a une seconde action à l'appui long le dit par trois points. */
 .macro[data-long-press="true"] { -webkit-touch-callout: none; }
 .macro[data-long-press="true"]::before { content: "•••"; position: absolute; right: 8px; bottom: 3px; font-size: 9px; letter-spacing: 1px; opacity: 0.6; }
@@ -1485,7 +1541,7 @@ main {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fader-meter-level, .fader-meter-peak, .patch-meter-level, .patch-meter-peak, .apps-level::after { transition: none; }
+  .fader-meter-level, .fader-meter-peak, .patch-meter-level, .patch-meter-peak, .apps-level::after, .live-meter-level { transition: none; }
   .sheet[open], .sheet[open]::backdrop, .toast, [data-settings-panel] { animation: none; }
 }
 

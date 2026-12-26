@@ -7,6 +7,19 @@
 // Le mode démo repart toujours du même état : relancer Régie avant chaque passage.
 
 import { createChecks, openPage, sleep } from "./harness.mjs";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+// Une grande image du dépôt, pour l'essai d'envoi. Quand les tests tournent dans WSL et le
+// navigateur sous Windows, il lui faut le chemin tel que Windows le voit.
+const bigPicture = (() => {
+  const path = fileURLToPath(new URL("../web/public/icon-512.png", import.meta.url));
+  try {
+    return execFileSync("wslpath", ["-w", path], { encoding: "utf8" }).trim();
+  } catch {
+    return path;
+  }
+})();
 
 const pageUrl = process.argv[2];
 if (!pageUrl) {
@@ -1498,6 +1511,85 @@ await tap("#pad-toggle");
 await sleep(600);
 check("dans la colonne, le titre de zone devient un intertitre et le bouton masqué reste caché",
   (await texts('#macro-list .macro-group[data-title="true"]')).includes("Zone musique") && !(await texts("#macro-list .macro-label")).includes("Réserve"), await texts("#macro-list .macro-group"));
+
+section("Morceau en cours, cases en direct, curseurs, image de bouton");
+await api("/api/macros/save", { label: "En cours", kind: "value", value: "playing" });
+await api("/api/macros/save", { label: "Niveau micro", kind: "value", value: "level", channels: [{ target: "strip", index: 0 }] });
+await api("/api/macros/save", { label: "Charge", kind: "value", value: "system" });
+await api("/api/macros/save", { label: "Curseur casque", kind: "fader", channels: [{ target: "bus", index: 0 }] });
+await api("/api/macros/save", { label: "Curseur Spotify", kind: "fader", sound: "spotify.exe" });
+await sleep(800);
+await tap("#pad-toggle");
+await sleep(2600);
+const liveCell = label => evaluate(`(() => {
+  const cell = [...document.querySelectorAll("#macro-list .macro-cell")].find(candidate => candidate.textContent.includes(${JSON.stringify(label)}));
+  return cell ? '#macro-list .macro-cell[data-id="' + cell.dataset.id + '"] .macro-live' : null;
+})()`);
+const playingCell = '#macro-list .macro-live[data-live="playing"]';
+const playingText = async () => (await texts(`${playingCell} .live-text`))[0] ?? "";
+check("la case du morceau en cours montre le titre, l'artiste et la pochette", /^Nuit blanche ?Les Démonstrateurs/.test(await playingText())
+  && await evaluate(`(() => { const cover = document.querySelector(${JSON.stringify(playingCell + " img.live-cover")}); return Boolean(cover) && cover.complete && cover.naturalWidth > 0; })()`), await playingText());
+await tap(`${playingCell} [data-key="playPause"]`);
+await sleep(2700);
+check("lecture ou pause se commande depuis la case", /en pause$/.test(await playingText()) && await pressed(`${playingCell} [data-key="playPause"]`) === "false", await playingText());
+await tap(`${playingCell} [data-key="next"]`);
+await sleep(2700);
+check("la piste suivante aussi, et la case suit le nouveau morceau", /^Le grand ruban/.test(await playingText()), await playingText());
+await tap(`${playingCell} [data-key="playPause"]`);
+
+check("la case de niveau porte le vumètre de sa voie", await evaluate(`Number(document.querySelector('#macro-list [data-live="level"] .live-meter').style.getPropertyValue("--level"))`) > 0);
+check("la case de charge montre le processeur et la mémoire", (await texts('#macro-list [data-live="system"] .live-gauge strong')).every(value => /^\d+ %$/.test(value))
+  && await count('#macro-list [data-live="system"] .live-gauge') === 2, await texts('#macro-list [data-live="system"] .live-gauge strong'));
+
+const busFader = await liveCell("Curseur casque");
+await page.fill(`${busFader} input`, "-10");
+await sleep(900);
+check("un curseur du pavé règle le niveau de sa voie", (await texts(`${busFader} small`))[0] === "−10,0 dB" && (await texts("#buses .gain-value"))[0].includes("10,0"), await texts(`${busFader} small`));
+await page.fill(`${busFader} input`, "0");
+await sleep(700);
+const soundFader = await liveCell("Curseur Spotify");
+await sleep(1800);
+await page.fill(`${soundFader} input`, "80");
+await sleep(1200);
+check("un autre règle le volume d'une application", (await appsOnPC()).find(app => app.id === "spotify.exe").volume === 0.8 && (await texts(`${soundFader} small`))[0] === "80 %", await texts(`${soundFader} small`));
+
+// Image d'un bouton : envoyée par l'interface, réduite par elle, rangée par le PC.
+const imageId = await evaluate(`(async () => {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 40, height: 40 });
+  const pen = canvas.getContext("2d");
+  pen.fillStyle = "#12ab9f";
+  pen.fillRect(4, 4, 32, 32);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+  const response = await fetch("/api/macros/image", { method: "POST", headers: { "Content-Type": "image/png" }, body: blob });
+  return (await response.json()).id;
+})()`);
+await api("/api/macros/save", { label: "Logo", index: 61, mode: "pulse", image: imageId });
+await sleep(900);
+const logoImage = () => evaluate(`(() => {
+  const cell = [...document.querySelectorAll("#macro-list .macro-cell")].find(candidate => candidate.textContent.includes("Logo"));
+  const picture = cell?.querySelector("img.macro-image");
+  return picture ? { loaded: picture.complete && picture.naturalWidth > 0, width: picture.naturalWidth, src: picture.getAttribute("src") } : null;
+})()`);
+const firstLogo = await logoImage();
+check("un bouton porte l'image qu'on lui donne, à la place de l'icône", firstLogo?.loaded === true && firstLogo.src.endsWith(imageId), firstLogo);
+// Depuis l'éditeur : un fichier choisi sur l'appareil est réduit avant l'envoi.
+await tap("#pad-arrange");
+await tap(await evaluate(`(() => { const cell = [...document.querySelectorAll("#macro-list .macro-cell")].find(candidate => candidate.textContent.includes("Logo")); return '#macro-list .macro-cell[data-id="' + cell.dataset.id + '"]'; })()`));
+await sleep(600);
+check("l'éditeur montre l'image du bouton", await count("#macro-form .image-preview") === 1 && await count("#macro-image-remove") === 1);
+const { root } = await page.send("DOM.getDocument", {});
+const { nodeId: fileInput } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#macro-image" });
+await page.send("DOM.setFileInputFiles", { nodeId: fileInput, files: [bigPicture] });
+await sleep(1800);
+const previewSrc = await evaluate(`document.querySelector("#macro-form .image-preview")?.getAttribute("src") ?? ""`);
+check("choisir un fichier l'envoie et change l'aperçu", previewSrc !== "" && !previewSrc.endsWith(imageId), previewSrc);
+await tap("#macro-submit");
+await sleep(900);
+const secondLogo = await logoImage();
+check("l'image envoyée est réduite à 256 px avant d'arriver sur le PC", secondLogo?.loaded === true && secondLogo.width === 256 && !secondLogo.src.endsWith(imageId), secondLogo);
+await tap("#pad-arrange-done");
+await tap("#pad-toggle");
+await sleep(500);
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

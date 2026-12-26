@@ -1,0 +1,201 @@
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { getJSON, post } from "../api";
+import { useInk } from "../hooks/useInk";
+import { colorProps } from "../lib/color";
+import { GAIN_MAX, GAIN_MIN, displayName, formatGain } from "../lib/format";
+import { createLatestSender } from "../lib/latest";
+import { pulseMacro } from "../macros";
+import { meterRef } from "../meters";
+import { flushGain, holdChannel, releaseChannel, setGain } from "../mixer";
+import { useStore } from "../store";
+import type { AppSound, Bank, Macro } from "../types";
+import { openSheet, report } from "../ui";
+
+// Cases du pavé qui ne sont pas des boutons : elles montrent une valeur en direct (le
+// morceau en cours, le niveau d'une voie, la charge du PC) ou portent un curseur (le
+// niveau d'une voie, le volume d'une application).
+
+const bankOf = (target: string): Bank => (target === "bus" ? "buses" : "strips");
+const pressMedia = (key: string) => { post("/api/media", { key }).catch(report); };
+
+function Shell({ macro, kind, children }: { macro: Macro; kind: string; children: React.ReactNode }) {
+  const ref = useInk<HTMLDivElement>(macro.color);
+  return <div ref={ref} className="macro-live" data-live={kind} data-size={macro.size || undefined} {...colorProps(macro.color)}>{children}</div>;
+}
+
+// ───────────── Morceau en cours ─────────────
+
+function PlayingCell({ macro }: { macro: Macro }) {
+  const track = useStore(state => state.playing);
+  if (!track?.found) {
+    return (
+      <Shell macro={macro} kind="playing">
+        <span className="live-text"><strong>{macro.label}</strong><small>Rien en lecture sur le PC</small></span>
+      </Shell>
+    );
+  }
+  return (
+    <Shell macro={macro} kind="playing">
+      {track.picture
+        ? <img className="live-cover" alt="" draggable={false} src={`/api/nowplaying/picture?v=${track.picture}`} />
+        : <span className="live-cover" aria-hidden="true">🎵</span>}
+      <span className="live-text">
+        <strong id={`playing-title-${macro.id}`}>{track.title || "Sans titre"}</strong>
+        <small>{[track.artist, track.playing ? "" : "en pause"].filter(Boolean).join(" · ")}</small>
+      </span>
+      <span className="live-keys" role="group" aria-label="Commandes de lecture">
+        <button type="button" data-key="previous" aria-label="Piste précédente" onClick={() => pressMedia("previous")}>⏮</button>
+        {/* Lecture ou pause : l'action de la case elle-même. */}
+        <button type="button" data-key="playPause" aria-label={track.playing ? "Pause" : "Lecture"} aria-pressed={track.playing} onClick={() => pulseMacro(macro.id)}>{track.playing ? "⏸" : "▶"}</button>
+        <button type="button" data-key="next" aria-label="Piste suivante" onClick={() => pressMedia("next")}>⏭</button>
+      </span>
+    </Shell>
+  );
+}
+
+// ───────────── Niveau d'une voie, charge du PC ─────────────
+
+function LevelCell({ macro }: { macro: Macro }) {
+  const target = macro.channels?.[0];
+  const bank = bankOf(target?.target ?? "strip");
+  const index = target?.index ?? 0;
+  const channel = useStore(state => state.view[bank][index]);
+  const meter = useMemo(() => meterRef(bank, index), [bank, index]);
+  if (!channel) return <Shell macro={macro} kind="level"><span className="live-text"><strong>{macro.label}</strong><small>Voie absente</small></span></Shell>;
+  return (
+    <Shell macro={macro} kind="level">
+      {/* Toucher la case ouvre le panneau de la voie. */}
+      <button type="button" className="live-open" data-muted={channel.mute} aria-label={`Détails de ${displayName(channel)}`} onClick={() => openSheet(bank, index)}>
+        <span className="live-text"><strong>{macro.label}</strong><small>{channel.mute ? "coupée" : formatGain(channel.gain)}</small></span>
+        <span ref={meter} className="live-meter"><span className="live-meter-level" /></span>
+      </button>
+    </Shell>
+  );
+}
+
+function SystemCell({ macro }: { macro: Macro }) {
+  const system = useStore(state => state.system);
+  const bar = (label: string, value: number | undefined) => (
+    <span className="live-gauge">
+      <small>{label}</small>
+      <span className="live-bar" style={{ "--share": (value ?? 0) / 100 } as CSSProperties} />
+      <strong>{value === undefined ? "—" : `${value} %`}</strong>
+    </span>
+  );
+  return (
+    <Shell macro={macro} kind="system">
+      <span className="live-text"><strong>{macro.label}</strong></span>
+      {bar("Processeur", system?.cpu)}
+      {bar("Mémoire", system?.memory)}
+    </Shell>
+  );
+}
+
+export function ValueCell({ macro }: { macro: Macro }) {
+  if (macro.value === "playing") return <PlayingCell macro={macro} />;
+  if (macro.value === "level") return <LevelCell macro={macro} />;
+  return <SystemCell macro={macro} />;
+}
+
+// ───────────── Curseurs ─────────────
+
+function ChannelFader({ macro }: { macro: Macro }) {
+  const target = macro.channels?.[0];
+  const bank = bankOf(target?.target ?? "strip");
+  const index = target?.index ?? 0;
+  const channel = useStore(state => state.view[bank][index]);
+  if (!channel) return <Shell macro={macro} kind="fader"><span className="live-text"><strong>{macro.label}</strong><small>Voie absente</small></span></Shell>;
+  // Pendant le glissé, l'affichage suit le doigt ; l'état du PC reprend la main au relâchement.
+  const release = () => {
+    flushGain(bank, index);
+    releaseChannel(bank, index);
+  };
+  return (
+    <Shell macro={macro} kind="fader">
+      <span className="live-text"><strong>{macro.label}</strong><small>{channel.mute ? "coupée" : formatGain(channel.gain)}</small></span>
+      <input
+        type="range"
+        min={GAIN_MIN}
+        max={GAIN_MAX}
+        step={0.5}
+        aria-label={`Niveau de ${displayName(channel)}`}
+        value={channel.gain}
+        onPointerDown={() => holdChannel(bank, index)}
+        onChange={event => setGain(bank, index, Number(event.target.value))}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onKeyUp={release}
+      />
+    </Shell>
+  );
+}
+
+// Volume des applications : une seule relecture pour tous les curseurs à l'écran.
+const SOUND_REFRESH_MS = 1500;
+const SOUND_ECHO_MS = 1500;
+const soundWatchers = new Set<(apps: AppSound[]) => void>();
+let soundTimer: ReturnType<typeof setInterval> | undefined;
+let lastSounds: AppSound[] = [];
+
+function refreshSounds() {
+  getJSON<{ apps: AppSound[] }>("/api/appvolumes").then(({ apps }) => {
+    lastSounds = apps;
+    for (const watcher of soundWatchers) watcher(apps);
+  }).catch(() => { /* le PC ne répond pas un instant : la prochaine relecture suffira */ });
+}
+
+function useAppSound(id: string) {
+  const [app, setApp] = useState<AppSound | undefined>(() => lastSounds.find(other => other.id === id));
+  useEffect(() => {
+    const watch = (apps: AppSound[]) => setApp(apps.find(other => other.id === id));
+    soundWatchers.add(watch);
+    if (soundWatchers.size === 1) {
+      refreshSounds();
+      soundTimer = setInterval(refreshSounds, SOUND_REFRESH_MS);
+    }
+    return () => {
+      soundWatchers.delete(watch);
+      if (soundWatchers.size === 0) clearInterval(soundTimer);
+    };
+  }, [id]);
+  return app;
+}
+
+const sendSound = createLatestSender<{ id: string; volume: number; mute: boolean }>(request => post("/api/appvolume", request), report);
+
+function SoundFader({ macro }: { macro: Macro }) {
+  const id = macro.sound ?? "";
+  const app = useAppSound(id);
+  const [moved, setMoved] = useState<number | null>(null);   // valeur du doigt, le temps que le PC la confirme
+  useEffect(() => {
+    if (moved === null) return;
+    const timer = setTimeout(() => setMoved(null), SOUND_ECHO_MS);
+    return () => clearTimeout(timer);
+  }, [moved]);
+  if (!app) {
+    return <Shell macro={macro} kind="fader"><span className="live-text"><strong>{macro.label}</strong><small>Ne joue pas en ce moment</small></span></Shell>;
+  }
+  const percent = Math.round((moved ?? app.volume) * 100);
+  return (
+    <Shell macro={macro} kind="fader">
+      <span className="live-text"><strong>{macro.label}</strong><small>{app.mute ? "coupée" : `${percent} %`}</small></span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={5}
+        aria-label={`Volume de ${app.name}`}
+        value={percent}
+        onChange={event => {
+          const volume = Number(event.target.value) / 100;
+          setMoved(volume);
+          sendSound(id, { id, volume, mute: app.mute });
+        }}
+      />
+    </Shell>
+  );
+}
+
+export function FaderCell({ macro }: { macro: Macro }) {
+  return macro.sound ? <SoundFader macro={macro} /> : <ChannelFader macro={macro} />;
+}
