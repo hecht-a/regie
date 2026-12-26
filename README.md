@@ -19,6 +19,13 @@ runtime à installer.
   rien) ; double appui sur un fader pour revenir à 0 dB ; appui sur le nom d'une voie
   pour ouvrir son panneau (réglage au demi-dB, couleur, mute, solo, envoi vers chaque
   sortie).
+- **Détail d'une voie sur tablette** : le panneau se pose à droite de la console, qui se
+  resserre et reste utilisable (la voie affichée y est entourée). Niveau, mute, solo et
+  périphérique restent en tête ; le reste est rangé en rubriques : Son (effets préfaits,
+  effets de la voie, égaliseur), Sorties (ou Entrées pour une sortie, avec les effets
+  partagés), Position (la place d'une entrée dans l'espace) et Apparence (nom, icône,
+  couleur). Toucher le nom d'une autre voie y passe directement, sur la même rubrique.
+  Sur téléphone, le panneau reste une fenêtre.
 - **Nom d'une voie** : dans son panneau, un champ la renomme et un bouton lui donne une
   icône, affichée devant son nom. Le nom est celui de Voicemeeter (il change aussi sur le
   PC) ; l'icône est gardée par Régie. Un nom vide rend à la voie son nom d'origine.
@@ -250,7 +257,7 @@ runtime à installer.
   sait pas (application du Microsoft Store, raccourci internet), le bouton reste affiché.
 - **Verrou de disposition** : dans Réglages › Interface, retire « Organiser » du pavé et
   « Réorganiser les voies » sur cet appareil, pour ne rien déplacer par erreur.
-- **Voie épinglée** : dans le panneau d'une voie, « Épingler à gauche » la sort de sa
+- **Voie épinglée** : dans le panneau d'une voie, « Épingler » la sort de sa
   banque et la garde contre l'échelle pendant que les autres défilent. Une seule voie,
   en vue console, retenue par appareil.
 - **Écran de repos** : après un délai sans appui réglé par appareil (Réglages › Interface),
