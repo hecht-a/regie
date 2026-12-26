@@ -71,10 +71,10 @@ func (h *Hub) Diagnose(ctx context.Context) ([]Check, error) {
 	} else {
 		checks = append(checks, passed(groupPC, "Applications du menu Démarrer", plural(len(apps), "application trouvée", "applications trouvées")))
 	}
-	if track, _, err := h.player.Current(); err != nil {
+	if track, _, err := h.player.Current(""); err != nil {
 		checks = append(checks, failed(groupPC, "Morceau en cours", err))
 	} else if track.Found {
-		checks = append(checks, passed(groupPC, "Morceau en cours", "un lecteur s'annonce à Windows"))
+		checks = append(checks, passed(groupPC, "Morceau en cours", plural(len(track.Players), "lecteur s'annonce à Windows", "lecteurs s'annoncent à Windows")))
 	} else {
 		checks = append(checks, passed(groupPC, "Morceau en cours", "lisible ; aucun lecteur ne s'annonce pour l'instant"))
 	}

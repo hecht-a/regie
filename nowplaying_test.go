@@ -20,17 +20,35 @@ import (
 	"time"
 )
 
-// fakePlayer rend le morceau qu'on lui donne.
+// fakePlayer rend le morceau qu'on lui donne, et retient les commandes qu'il reçoit.
 type fakePlayer struct {
-	mu      sync.Mutex
-	track   Track
-	picture []byte
+	mu       sync.Mutex
+	track    Track
+	picture  []byte
+	others   map[string]Track // morceau des autres lecteurs ouverts, par identifiant
+	commands []string         // « lecteur:commande », dans l'ordre reçu
 }
 
-func (f *fakePlayer) Current() (Track, []byte, error) {
+func (f *fakePlayer) Current(wanted string) (Track, []byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if other, open := f.others[wanted]; open {
+		return other, nil, nil
+	}
 	return f.track, f.picture, nil
+}
+
+func (f *fakePlayer) Command(player, action string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.commands = append(f.commands, player+":"+action)
+	return nil
+}
+
+func (f *fakePlayer) received() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.commands)
 }
 
 func (f *fakePlayer) play(track Track, picture []byte) {
@@ -322,5 +340,136 @@ func TestAMediaKeyMakesTheTrackReadAgainAtOnce(t *testing.T) {
 		if track.Title == "Suivant" {
 			return
 		}
+	}
+}
+
+func TestThePositionOfATrackFollowsWhatItsPlayerAnnounced(t *testing.T) {
+	announced := time.Date(2026, 12, 26, 15, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name                 string
+		start, end, position time.Duration
+		updated              time.Time
+		since                time.Duration // temps écoulé depuis l'annonce
+		playing              bool
+		wantPosition         int64
+		wantDuration         int64
+	}{
+		{"en pause, la position annoncée ne bouge pas", 0, 200 * time.Second, 42 * time.Second, announced, time.Minute, false, 42_000, 200_000},
+		{"en lecture, le temps écoulé depuis l'annonce s'ajoute", 0, 200 * time.Second, 42 * time.Second, announced, 10 * time.Second, true, 52_000, 200_000},
+		{"la position se compte depuis le début annoncé", 3 * time.Second, 203 * time.Second, 45 * time.Second, announced, 0, true, 42_000, 200_000},
+		{"elle ne dépasse pas la fin du morceau", 0, 200 * time.Second, 190 * time.Second, announced, time.Minute, true, 200_000, 200_000},
+		{"sans heure d'annonce, la position est prise telle quelle", 0, 200 * time.Second, 42 * time.Second, time.Time{}, time.Hour, true, 42_000, 200_000},
+		{"sans durée annoncée, pas de position", 0, 0, 42 * time.Second, announced, time.Second, true, 0, 0},
+	}
+	for _, c := range cases {
+		position, duration := playbackPosition(c.start, c.end, c.position, c.updated, announced.Add(c.since), c.playing)
+		if position != c.wantPosition || duration != c.wantDuration {
+			t.Errorf("%s : %d ms sur %d ; attendu %d sur %d", c.name, position, duration, c.wantPosition, c.wantDuration)
+		}
+	}
+}
+
+func TestATrackIsNotBroadcastAgainWhileItOnlyAdvances(t *testing.T) {
+	shown := Track{Found: true, Playing: true, Title: "Nuit blanche", Position: 10_000, Duration: 200_000, Player: "a", Players: []Player{{ID: "a", Name: "Musique", Playing: true}}}
+	advanced := shown
+	advanced.Position = 15_200
+	if !sameTrack(shown, advanced, 5*time.Second) {
+		t.Error("cinq secondes plus tard et cinq secondes plus loin : c'est le même morceau, rien à rediffuser")
+	}
+	if sameTrack(shown, advanced, time.Second) {
+		t.Error("un saut dans le morceau doit être rediffusé")
+	}
+	paused := shown
+	paused.Playing = false
+	if sameTrack(shown, paused, 0) {
+		t.Error("la mise en pause doit être rediffusée")
+	}
+	// En pause, la position n'avance pas : la retrouver telle quelle n'est pas un changement.
+	if !sameTrack(paused, paused, time.Minute) {
+		t.Error("en pause, le temps qui passe ne change rien")
+	}
+	another := shown
+	another.Players = []Player{{ID: "a", Name: "Musique", Playing: true}, {ID: "b", Name: "Navigateur"}}
+	if sameTrack(shown, another, 0) {
+		t.Error("un lecteur de plus doit être rediffusé")
+	}
+}
+
+func TestAPlayerIsNamedFromItsApplicationWhenWindowsHasNoName(t *testing.T) {
+	for source, want := range map[string]string{
+		"Spotify.exe":                      "Spotify",
+		"Chrome":                           "Chrome",
+		`C:\Program Files\Lecteur\VLC.EXE`: "VLC",
+		"308046B0AF4A39CB":                 "Lecteur",
+		"Editeur.Application_abc123!App":   "Lecteur",
+		"":                                 "Lecteur",
+	} {
+		if got := playerLabel(source); got != want {
+			t.Errorf("playerLabel(%q) = %q ; attendu %q", source, got, want)
+		}
+	}
+	if playerID("Spotify.exe") == playerID("Chrome") || playerID("Chrome") != playerID("Chrome") || strings.Contains(playerID("Chrome"), "Chrome") {
+		t.Error("l'identifiant d'un lecteur doit être stable, propre à son application, et ne pas la nommer")
+	}
+}
+
+func TestThePlayerShownCanBeChosenAndIsTheOneCommanded(t *testing.T) {
+	players := []Player{{ID: "music", Name: "Musique", Playing: true}, {ID: "video", Name: "Navigateur"}}
+	player := &fakePlayer{
+		track:  Track{Found: true, Playing: true, Title: "Chanson", Player: "music", Players: players},
+		others: map[string]Track{"video": {Found: true, Title: "Vidéo", Position: 5_000, Duration: 60_000, Player: "video", Players: players}},
+	}
+	keys := &demoMediaKeys{}
+	server, hub := startPlayerServer(t, ConfigStore{}, player, keys)
+	// D'origine, c'est le lecteur que Windows met en avant, et la liste de tous.
+	if first := nextTrack(t, server, func(track Track) bool { return track.Found }); first.Title != "Chanson" || first.Player != "music" || !slices.Equal(first.Players, players) {
+		t.Fatalf("lecteur montré d'origine : %+v", first)
+	}
+	// La tablette ne désigne qu'un lecteur que le serveur a lui-même annoncé.
+	if status := post(t, server, "/api/media/player", `{"player":"inconnu"}`); status != http.StatusBadRequest {
+		t.Errorf("lecteur inconnu : statut %d ; attendu 400", status)
+	}
+	if status := post(t, server, "/api/media/player", `{"player":"video"}`); status != http.StatusNoContent {
+		t.Fatalf("choix du lecteur : statut %d", status)
+	}
+	if chosen := nextTrack(t, server, func(track Track) bool { return track.Player == "video" }); chosen.Title != "Vidéo" || chosen.Position != 5_000 || chosen.Duration != 60_000 {
+		t.Errorf("morceau du lecteur choisi : %+v", chosen)
+	}
+	// Les commandes de la case vont à ce lecteur, et à lui seul : pas de touche du clavier.
+	if status := post(t, server, "/api/media", `{"key":"playPause"}`); status != http.StatusNoContent {
+		t.Fatalf("commande au lecteur : statut %d", status)
+	}
+	if status := post(t, server, "/api/media", `{"key":"volume"}`); status != http.StatusBadRequest {
+		t.Errorf("commande hors liste : statut %d ; attendu 400", status)
+	}
+	keys.mu.Lock()
+	pressed := slices.Clone(keys.pressed)
+	keys.mu.Unlock()
+	if received := player.received(); !slices.Equal(received, []string{"video:playPause"}) || len(pressed) != 0 {
+		t.Errorf("commandes reçues : %v, touches pressées : %v ; attendu la seule commande au lecteur choisi", received, pressed)
+	}
+	// Le lecteur choisi se ferme : Windows reprend la main, et le choix est oublié.
+	player.mu.Lock()
+	player.others = nil
+	player.track.Players = players[:1]
+	player.mu.Unlock()
+	if back := nextTrack(t, server, func(track Track) bool { return track.Player == "music" }); back.Title != "Chanson" || len(back.Players) != 1 {
+		t.Errorf("après la fermeture du lecteur choisi : %+v", back)
+	}
+	var wanted string
+	if err := hub.do(context.Background(), func() error { wanted = hub.wantedPlayer; return nil }); err != nil || wanted != "" {
+		t.Errorf("choix retenu après la fermeture : %q (%v) ; attendu aucun", wanted, err)
+	}
+}
+
+func TestAnInterfaceThatArrivesGetsThePositionOfNow(t *testing.T) {
+	player := &fakePlayer{track: Track{Found: true, Playing: true, Title: "Chanson", Position: 1_000, Duration: 60_000, Player: "music"}}
+	server, _ := startPlayerServer(t, ConfigStore{}, player, nil)
+	nextTrack(t, server, func(track Track) bool { return track.Found })
+	// Le lecteur n'annonce rien de neuf : rien n'est rediffusé, mais le morceau avance.
+	const wait = 400 * time.Millisecond
+	time.Sleep(wait)
+	if late := nextTrack(t, server, func(track Track) bool { return track.Found }); late.Position < 1_000+wait.Milliseconds()-100 || late.Position > 5_000 {
+		t.Errorf("position donnée à l'interface qui arrive : %d ms ; attendu autour de %d", late.Position, 1_000+wait.Milliseconds())
 	}
 }

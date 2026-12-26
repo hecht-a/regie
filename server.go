@@ -76,6 +76,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/macros/image", s.protect(s.macroImage))
 	mux.HandleFunc("GET /api/nowplaying/picture", s.protect(s.trackPicture))
 	mux.HandleFunc("POST /api/media", s.protect(s.mediaKey))
+	mux.HandleFunc("POST /api/media/player", s.protect(s.choosePlayer))
 	mux.HandleFunc("POST /api/macros/test", s.protect(s.testMacro))
 	mux.HandleFunc("POST /api/macros/learn", s.protect(s.learnMacro))
 	mux.HandleFunc("GET /api/apps", s.protect(s.apps))
@@ -486,7 +487,7 @@ func (s *Server) macroImage(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(picture)
 }
 
-// mediaKey presse une touche multimédia de la liste fermée : les commandes de la case
+// mediaKey adresse au lecteur montré une commande de la liste fermée : celles de la case
 // « morceau en cours » (précédent, lecture ou pause, suivant).
 func (s *Server) mediaKey(w http.ResponseWriter, r *http.Request) {
 	var request struct {
@@ -495,15 +496,19 @@ func (s *Server) mediaKey(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &request) {
 		return
 	}
-	if !slices.Contains(mediaKeyNames, request.Key) {
-		reply(w, invalid(fmt.Errorf("touche multimédia inconnue : %q", request.Key)))
+	reply(w, s.hub.CommandPlayer(r.Context(), request.Key))
+}
+
+// choosePlayer fait montrer un autre lecteur par la case « morceau en cours », parmi ceux
+// que le serveur a lui-même annoncés.
+func (s *Server) choosePlayer(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Player string `json:"player"`
+	}
+	if !decode(w, r, &request) {
 		return
 	}
-	if err := s.hub.pressMedia(request.Key); err != nil {
-		reply(w, invalid(err))
-		return
-	}
-	reply(w, nil)
+	reply(w, s.hub.ChoosePlayer(r.Context(), request.Player))
 }
 
 // trackPicture sert la vignette du morceau en cours, telle que le lecteur la fournit.

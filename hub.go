@@ -73,6 +73,8 @@ type Hub struct {
 	player        NowPlaying        // lit le morceau en cours sur le PC ; fixé avant Run
 	track         Track             // dernier morceau diffusé
 	picture       []byte            // sa vignette
+	trackAt       time.Time         // quand il a été lu : sa position date de là
+	wantedPlayer  string            // lecteur choisi sur la tablette ; vide : celui que Windows met en avant
 	images        *ImageStore       // images des boutons
 	muteHolds     map[int]muteHold  // coupures tenues par un bouton « tousser », par identifiant de bouton
 	appsOpen      map[string]bool   // applications guettées pour les boutons conditionnels : ouvertes ou non
@@ -133,7 +135,7 @@ func (h *Hub) Run(ctx context.Context) {
 		case sub := <-h.join:
 			h.subscribers[sub] = struct{}{}
 			h.refresh = true
-			h.send(sub, event("playing", h.track)) // le morceau en cours, sans attendre qu'il change
+			h.send(sub, event("playing", h.trackNow())) // le morceau en cours, sans attendre qu'il change
 			if !h.connected {
 				h.lastAttempt = time.Time{} // nouvelle interface : tenter la connexion tout de suite
 				h.send(sub, event("state", State{}))
@@ -384,7 +386,7 @@ func (h *Hub) ArrangeMacros(ctx context.Context, page string, placements []Macro
 //     le demande ou qu'elle se tait pendant macroHoldTimeout ;
 //   - deux positions : prend l'état demandé.
 func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
-	var app, media string // à ouvrir ou à presser une fois sorti de la boucle du mixeur
+	var app, media, playback string // à ouvrir, presser ou commander une fois sorti de la boucle du mixeur
 	err := h.do(ctx, func() error {
 		position := h.config.macroPosition(id)
 		if position < 0 {
@@ -402,7 +404,7 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 			if macro.Value != valuePlaying {
 				return invalid(errors.New("cette case n'agit pas par un appui"))
 			}
-			media = mediaPlayPause
+			playback = mediaPlayPause
 			return nil
 		case macroKindScene:
 			scene := h.config.sceneIndex(macro.Scene)
@@ -459,6 +461,8 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 		err = h.launcher.Launch(app)
 	case media != "":
 		err = h.pressMedia(media)
+	case playback != "":
+		return h.CommandPlayer(ctx, playback)
 	}
 	if err != nil {
 		return invalid(err)

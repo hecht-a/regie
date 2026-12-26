@@ -61,9 +61,13 @@ var (
 	iidAudioMeter         = comGUID("C02216F6-8C67-4B5B-9D00-D008E73E0064")
 )
 
+// comMethodsSpan borne les rangs de méthode qu'on appelle : une table en compte au moins
+// autant que le plus haut rang utilisé sur son interface, jamais lu au-delà.
+const comMethodsSpan = 32
+
 // comObject est un objet COM : il commence par l'adresse de sa table de méthodes.
 type comObject struct {
-	methods *[sessionControlIsSystemSounds + 1]uintptr
+	methods *[comMethodsSpan]uintptr
 }
 
 // Les adresses passées en argument sont celles de variables de l'appelant. La directive

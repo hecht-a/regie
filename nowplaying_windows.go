@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -33,6 +34,8 @@ var (
 // Rangs dans les tables de méthodes. Une interface WinRT commence par les trois
 // méthodes de IUnknown puis les trois de IInspectable : les siennes partent du rang 6.
 const (
+	comAddRef = 1 // rang de AddRef, commun à tous les objets COM
+
 	asyncInfoGetStatus    = 7 // IAsyncInfo
 	asyncInfoGetErrorCode = 8
 	asyncInfoCancel       = 9
@@ -43,13 +46,25 @@ const (
 	managerGetSessions         = 7
 	sessionSourceAppID         = 6 // IGlobalSystemMediaTransportControlsSession
 	sessionTryGetMediaProps    = 7
+	sessionGetTimeline         = 8
 	sessionGetPlaybackInfo     = 9
+	sessionTryPlay             = 10 // rend, comme les suivantes, une opération à résultat oui ou non
+	sessionTryPause            = 11
+	sessionTryStop             = 12
+	sessionTrySkipNext         = 16
+	sessionTrySkipPrevious     = 17
+	sessionTryTogglePlayPause  = 20
+	timelineGetStart           = 6 // IGlobalSystemMediaTransportControlsSessionTimelineProperties
+	timelineGetEnd             = 7
+	timelineGetPosition        = 10
+	timelineGetLastUpdated     = 11
 	playbackInfoGetStatus      = 7  // IGlobalSystemMediaTransportControlsSessionPlaybackInfo
 	mediaPropsTitle            = 6  // IGlobalSystemMediaTransportControlsSessionMediaProperties
 	mediaPropsArtist           = 9  //
 	mediaPropsThumbnail        = 15 //
 	streamReferenceOpenRead    = 6  // IRandomAccessStreamReference.OpenReadAsync
-	vectorViewGetSize          = 7  // IVectorView<T>
+	vectorViewGetAt            = 6  // IVectorView<T>
+	vectorViewGetSize          = 7  //
 	streamRead                 = 3  // IStream (COM classique : pas de IInspectable)
 )
 
@@ -94,31 +109,51 @@ const (
 // son résultat (un objet, nil si l'opération n'en rend pas). Aucun gestionnaire
 // d'achèvement : rien que Windows ait à rappeler dans le programme.
 func await(operation *comObject) (*comObject, error) {
+	if err := finish(operation); err != nil {
+		return nil, err
+	}
+	var result *comObject
+	if code := operation.call(asyncOperationResults, uintptr(unsafe.Pointer(&result))); code < 0 {
+		return nil, windowsError("résultat de l'opération", code)
+	}
+	return result, nil
+}
+
+// awaitAnswer attend une opération dont le résultat est un oui ou un non.
+func awaitAnswer(operation *comObject) (bool, error) {
+	if err := finish(operation); err != nil {
+		return false, err
+	}
+	var answer uint8
+	if code := operation.call(asyncOperationResults, uintptr(unsafe.Pointer(&answer))); code < 0 {
+		return false, windowsError("résultat de l'opération", code)
+	}
+	return answer != 0, nil
+}
+
+// finish attend qu'une opération asynchrone soit terminée.
+func finish(operation *comObject) error {
 	progress := operation.query(&iidAsyncInfo)
 	if progress == nil {
-		return nil, errors.New("l'opération de Windows ne se laisse pas suivre")
+		return errors.New("l'opération de Windows ne se laisse pas suivre")
 	}
 	defer progress.release()
 	for deadline := time.Now().Add(asyncWait); ; time.Sleep(asyncPollEvery) {
 		var status int32
 		if code := progress.call(asyncInfoGetStatus, uintptr(unsafe.Pointer(&status))); code < 0 {
-			return nil, windowsError("état de l'opération", code)
+			return windowsError("état de l'opération", code)
 		}
 		if status == asyncCompleted {
-			var result *comObject
-			if code := operation.call(asyncOperationResults, uintptr(unsafe.Pointer(&result))); code < 0 {
-				return nil, windowsError("résultat de l'opération", code)
-			}
-			return result, nil
+			return nil
 		}
 		if status != asyncStarted { // annulée ou en erreur
 			var code int32
 			progress.call(asyncInfoGetErrorCode, uintptr(unsafe.Pointer(&code)))
-			return nil, windowsError("opération échouée", code)
+			return windowsError("opération échouée", code)
 		}
 		if time.Now().After(deadline) {
 			progress.call(asyncInfoCancel)
-			return nil, errors.New("Windows n'a pas répondu à temps")
+			return errors.New("Windows n'a pas répondu à temps")
 		}
 	}
 }
@@ -192,35 +227,45 @@ type playingInfo struct {
 	artist    string
 	source    string // identifiant de l'application (« AppUserModelId »)
 	thumbnail []byte // image telle que l'application la fournit (PNG, JPEG…), nil sans vignette
+	// Chronologie annoncée par le lecteur ; tout reste nul s'il n'en annonce pas.
+	start, end, position time.Duration
+	updated              time.Time // quand le lecteur a annoncé cette position
+	players              []playerSeen
 }
 
-// Les lectures passent toutes par un seul fil réservé, initialisé une fois pour la vie du
-// programme, qui garde le gestionnaire de Windows : en redemander un à chaque lecture
-// coûte environ 3 Kio de mémoire jamais rendue (mesuré), et un fil « apartment-threaded »
-// comme celui de onShellThread n'obtient pas la vignette.
+// playerSeen est un lecteur de la liste de Windows.
+type playerSeen struct {
+	source  string
+	playing bool
+}
+
+// Tout ce qui touche aux lecteurs passe par un seul fil réservé, initialisé une fois pour
+// la vie du programme, qui garde le gestionnaire de Windows : en redemander un à chaque
+// lecture coûte environ 3 Kio de mémoire jamais rendue (mesuré), et un fil
+// « apartment-threaded » comme celui de onShellThread n'obtient pas la vignette.
 var (
 	mediaStart sync.Once
-	mediaAsks  chan chan mediaAnswer
+	mediaAsks  chan mediaAsk
 )
 
-type mediaAnswer struct {
-	current playingInfo
-	err     error
+type mediaAsk struct {
+	work func(manager *comObject) error
+	done chan error
 }
 
-// nowPlaying dit ce qui est en lecture sur le PC ; found reste faux si rien ne l'est.
-func nowPlaying() (playingInfo, error) {
+// onMediaThread fait travailler le fil des lecteurs avec le gestionnaire de Windows. Une
+// erreur rendue par work fait redemander un gestionnaire au prochain appel.
+func onMediaThread(work func(manager *comObject) error) error {
 	mediaStart.Do(func() {
-		mediaAsks = make(chan chan mediaAnswer)
-		go serveNowPlaying()
+		mediaAsks = make(chan mediaAsk)
+		go serveMediaThread()
 	})
-	ask := make(chan mediaAnswer, 1)
+	ask := mediaAsk{work: work, done: make(chan error, 1)}
 	mediaAsks <- ask
-	answer := <-ask
-	return answer.current, answer.err
+	return <-ask.done
 }
 
-func serveNowPlaying() {
+func serveMediaThread() {
 	runtime.LockOSThread() // jamais rendu : WinRT y reste initialisé
 	unavailable := combase.Load()
 	if unavailable == nil {
@@ -229,25 +274,69 @@ func serveNowPlaying() {
 	}
 	var manager *comObject
 	for ask := range mediaAsks {
-		var answer mediaAnswer
 		if unavailable != nil {
-			ask <- mediaAnswer{err: fmt.Errorf("WinRT est absent de ce Windows : %w", unavailable)}
+			ask.done <- fmt.Errorf("WinRT est absent de ce Windows : %w", unavailable)
 			continue
 		}
+		var err error
 		if manager == nil {
-			manager, answer.err = mediaManager()
+			manager, err = mediaManager()
 		}
 		if manager != nil {
-			if answer.current, answer.err = readNowPlaying(manager); answer.err != nil {
+			if err = ask.work(manager); err != nil {
 				manager.release() // gestionnaire peut-être périmé : le prochain appel en redemande un
 				manager = nil
 			}
 		}
-		ask <- answer
+		ask.done <- err
 	}
 }
 
-func readNowPlaying(manager *comObject) (playingInfo, error) {
+// nowPlaying dit ce qui est en lecture sur le PC, pour le lecteur voulu s'il est là et
+// sinon pour celui que Windows met en avant ; found reste faux si rien ne l'est.
+func nowPlaying(wanted string) (playingInfo, error) {
+	var current playingInfo
+	err := onMediaThread(func(manager *comObject) error {
+		var err error
+		current, err = readNowPlaying(manager, wanted)
+		return err
+	})
+	return current, err
+}
+
+// eachSession passe en revue les lecteurs qui s'annoncent à Windows, une fois par
+// application ; visit rend faux pour arrêter là. La session n'est valable que le temps
+// de la visite.
+func eachSession(manager *comObject, visit func(session *comObject, source string) bool) {
+	var sessions *comObject
+	if manager.call(managerGetSessions, uintptr(unsafe.Pointer(&sessions))) < 0 || sessions == nil {
+		return
+	}
+	defer sessions.release()
+	var size uint32
+	if sessions.call(vectorViewGetSize, uintptr(unsafe.Pointer(&size))) < 0 {
+		return
+	}
+	var seen []string
+	for position := uint32(0); position < size && len(seen) < maxPlayers; position++ {
+		var session *comObject
+		if sessions.call(vectorViewGetAt, uintptr(position), uintptr(unsafe.Pointer(&session))) < 0 || session == nil {
+			continue
+		}
+		source := session.text(sessionSourceAppID)
+		proceed := true
+		if source != "" && !slices.Contains(seen, source) {
+			seen = append(seen, source)
+			proceed = visit(session, source)
+		}
+		session.release()
+		if !proceed {
+			return
+		}
+	}
+}
+
+func readNowPlaying(manager *comObject, wanted string) (playingInfo, error) {
 	var session *comObject
 	if code := manager.call(managerGetCurrentSession, uintptr(unsafe.Pointer(&session))); code < 0 {
 		return playingInfo{}, windowsError("session de lecture courante", code)
@@ -255,8 +344,20 @@ func readNowPlaying(manager *comObject) (playingInfo, error) {
 	if session == nil {
 		return playingInfo{}, nil
 	}
-	defer session.release()
-	current := playingInfo{found: true, state: sessionState(session), source: session.text(sessionSourceAppID)}
+	defer func() { session.release() }()
+	current := playingInfo{found: true}
+	eachSession(manager, func(other *comObject, source string) bool {
+		current.players = append(current.players, playerSeen{source: source, playing: sessionState(other) == playbackPlaying})
+		// Le lecteur voulu est là : c'est lui qu'on lit, pas celui que Windows met en avant.
+		if wanted != "" && playerID(source) == wanted {
+			other.call(comAddRef)
+			session.release()
+			session = other
+		}
+		return true
+	})
+	current.state, current.source = sessionState(session), session.text(sessionSourceAppID)
+	current.readTimeline(session)
 
 	var reading *comObject
 	if code := session.call(sessionTryGetMediaProps, uintptr(unsafe.Pointer(&reading))); code < 0 {
@@ -272,6 +373,82 @@ func readNowPlaying(manager *comObject) (playingInfo, error) {
 	current.artist = properties.text(mediaPropsArtist)
 	current.thumbnail = thumbnail(properties)
 	return current, nil
+}
+
+const (
+	ticksPerSecond = 10_000_000 // WinRT compte les durées et les dates en centaines de nanosecondes
+	// Une date WinRT part du 1er janvier 1601 : ce qui la sépare de celle d'Unix, en secondes.
+	secondsFrom1601To1970 = 11_644_473_600
+)
+
+func ticksDuration(ticks int64) time.Duration {
+	return time.Duration(ticks) * (time.Second / ticksPerSecond)
+}
+
+// readTimeline lit où en est le morceau ; rien ne change si le lecteur ne l'annonce pas.
+func (current *playingInfo) readTimeline(session *comObject) {
+	var timeline *comObject
+	if session.call(sessionGetTimeline, uintptr(unsafe.Pointer(&timeline))) < 0 || timeline == nil {
+		return
+	}
+	defer timeline.release()
+	var start, end, position, updated int64
+	for method, value := range map[int]*int64{timelineGetStart: &start, timelineGetEnd: &end, timelineGetPosition: &position, timelineGetLastUpdated: &updated} {
+		if timeline.call(method, uintptr(unsafe.Pointer(value))) < 0 {
+			return
+		}
+	}
+	current.start, current.end, current.position = ticksDuration(start), ticksDuration(end), ticksDuration(position)
+	if seconds := updated/ticksPerSecond - secondsFrom1601To1970; seconds > 0 {
+		current.updated = time.Unix(seconds, updated%ticksPerSecond*(int64(time.Second)/ticksPerSecond))
+	}
+}
+
+// Commandes qu'on adresse à un lecteur, par nom de touche multimédia.
+var sessionCommands = map[string]int{
+	mediaPlayPause: sessionTryTogglePlayPause,
+	mediaStop:      sessionTryStop,
+	mediaNext:      sessionTrySkipNext,
+	mediaPrevious:  sessionTrySkipPrevious,
+}
+
+// commandSession adresse une commande au lecteur désigné, et à lui seul.
+func commandSession(player, action string) error {
+	method, known := sessionCommands[action]
+	if !known {
+		return fmt.Errorf("commande de lecture inconnue : %q", action)
+	}
+	// Un lecteur absent ou qui refuse n'est pas une panne de Windows : le gestionnaire reste.
+	refusal := errPlayerGone
+	err := onMediaThread(func(manager *comObject) error {
+		var failure error
+		eachSession(manager, func(session *comObject, source string) bool {
+			if playerID(source) != player {
+				return true
+			}
+			var operation *comObject
+			if code := session.call(method, uintptr(unsafe.Pointer(&operation))); code < 0 || operation == nil {
+				failure = windowsError("commande au lecteur", code)
+				return false
+			}
+			defer operation.release()
+			accepted, err := awaitAnswer(operation)
+			switch {
+			case err != nil:
+				failure = err
+			case accepted:
+				refusal = nil
+			default:
+				refusal = errors.New("le lecteur a refusé la commande")
+			}
+			return false
+		})
+		return failure
+	})
+	if err != nil {
+		return err
+	}
+	return refusal
 }
 
 func sessionState(session *comObject) playbackState {
@@ -329,15 +506,58 @@ func thumbnail(properties *comObject) []byte {
 	return picture
 }
 
-// systemPlayer lit le morceau en cours auprès de Windows.
-type systemPlayer struct{}
+// systemPlayer lit les lecteurs auprès de Windows et leur adresse des commandes.
+type systemPlayer struct {
+	mu    sync.Mutex
+	names map[string]string // nom affiché de chaque application déjà rencontrée
+}
 
-func newPlayer() NowPlaying { return systemPlayer{} }
+func newPlayer() NowPlaying { return &systemPlayer{names: map[string]string{}} }
 
-func (systemPlayer) Current() (Track, []byte, error) {
-	current, err := nowPlaying()
-	if err != nil {
+func (p *systemPlayer) Current(wanted string) (Track, []byte, error) {
+	current, err := nowPlaying(wanted)
+	if err != nil || !current.found {
 		return Track{}, nil, err
 	}
-	return Track{Found: current.found, Playing: current.state == playbackPlaying, Title: current.title, Artist: current.artist}, current.thumbnail, nil
+	playing := current.state == playbackPlaying
+	track := Track{Found: true, Playing: playing, Title: current.title, Artist: current.artist, Player: playerID(current.source)}
+	track.Position, track.Duration = playbackPosition(current.start, current.end, current.position, current.updated, time.Now(), playing)
+	for _, seen := range current.players {
+		track.Players = append(track.Players, Player{ID: playerID(seen.source), Name: p.name(seen.source), Playing: seen.playing})
+	}
+	sortPlayers(track.Players)
+	return track, current.thumbnail, nil
+}
+
+func (p *systemPlayer) Command(player, action string) error { return commandSession(player, action) }
+
+// name rend le nom sous lequel Windows montre une application, cherché une seule fois.
+func (p *systemPlayer) name(source string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if name, known := p.names[source]; known {
+		return name
+	}
+	name := appDisplayName(source)
+	if name == "" {
+		name = playerLabel(source)
+	}
+	p.names[source] = name
+	return name
+}
+
+// appDisplayName rend le nom d'une application du menu Démarrer d'après son identifiant ;
+// vide si Windows ne la connaît pas sous cet identifiant.
+func appDisplayName(id string) string {
+	var name string
+	_ = onShellThread(func() error {
+		var item *comObject
+		if code, _, _ := shCreateItemFromParsingName.Call(uintptr(unsafe.Pointer(wide(appsFolderPrefix+id))), 0, uintptr(unsafe.Pointer(&iidShellItem)), uintptr(unsafe.Pointer(&item))); int32(code) < 0 || item == nil {
+			return nil
+		}
+		defer item.release()
+		name = shellItemName(item, displayNameNormal)
+		return nil
+	})
+	return name
 }
