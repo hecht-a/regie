@@ -46,6 +46,12 @@ export function HelpPanel() {
       <dd>Toujours avec « Organiser » : « Sélectionner », touche les boutons voulus, puis colore-les, change-les de page ou supprime-les d'un coup.</dd>
       <dt>Titre de zone et appui long</dt>
       <dd>Dans l'éditeur, l'action « Titre de zone » pose une étiquette sur la grille pour séparer des groupes. « Appui long » donne une seconde action au bouton : celle d'un autre bouton, que tu peux masquer s'il ne sert qu'à ça. Trois petits points le signalent.</dd>
+      <dt>Morceau en cours</dt>
+      <dd>Dans l'éditeur, l'action « Case en direct » avec « Le morceau en cours » pose sur le pavé le titre, l'artiste et la pochette de ce qui joue sur le PC, avec précédent, lecture ou pause, et suivant.</dd>
+      <dt>Cases en direct et curseurs</dt>
+      <dd>Une case en direct peut aussi montrer le niveau d'une voie ou la charge du PC. L'action « Curseur de volume » pose un curseur sur le pavé : le niveau d'une voie, ou le volume d'une application qui joue.</dd>
+      <dt>Image sur un bouton</dt>
+      <dd>Dans l'éditeur, « Choisir une image » remplace l'émoji par une photo ou un logo de ton appareil. L'image est réduite avant d'être envoyée au PC.</dd>
       <dt>Icône seule, taille, couleur allumé</dt>
       <dd>Dans l'éditeur d'un bouton : « Affichage » cache le libellé ou l'icône, « Taille » grossit l'icône et le texte ou les ajuste à la case, et une seconde couleur peut marquer le bouton quand il est allumé.</dd>
       <dt>Savoir ce qui marche chez toi</dt>

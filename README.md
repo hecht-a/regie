@@ -186,6 +186,19 @@ runtime à installer.
   doigt posé une demi-seconde. C'est celle d'un autre bouton déclaré, qu'on peut
   **masquer** s'il ne sert qu'à cela. Trois points marquent un bouton à appui long. Un
   bouton maintenu n'en a pas : il agit déjà tant que le doigt reste posé.
+- **Morceau en cours** : une case du pavé (action « Case en direct ») affiche le titre,
+  l'artiste et la pochette de ce qui joue sur le PC, avec précédent, lecture ou pause, et
+  suivant. Régie le lit auprès de Windows, pour tout lecteur qui s'y annonce (Spotify,
+  Apple Music, un navigateur) ; il est relu toutes les deux secondes tant qu'un appareil
+  regarde.
+- **Cases en direct et curseurs** : une case en direct peut aussi montrer le niveau d'une
+  voie (son vumètre ; la toucher ouvre son panneau) ou la charge du PC. L'action
+  « Curseur de volume » pose un curseur sur le pavé, pour le niveau d'une voie ou le
+  volume d'une application du mélangeur de Windows.
+- **Image d'un bouton** : une photo ou un logo de l'appareil à la place de l'émoji. La
+  tablette la réduit à 256 px et l'envoie en PNG, sans les informations que porte une
+  photo ; le PC la range dans `images\` et la supprime quand plus aucun bouton ne s'en
+  sert.
 - **Poignée des macros** : entre les voies et les macros, une poignée se glisse pour
   répartir la largeur. Élargie, la colonne aligne plusieurs boutons par rangée.
 - **Alerte de solo** : dès qu'une entrée est en solo, même masquée, un bouton orange le
@@ -267,7 +280,7 @@ jour » lui repose la question tout de suite.
 | `--install` / `--uninstall` | Ajoute ou retire le lancement à l'ouverture de session |
 
 Les données sont dans `%APPDATA%\regie\` : `token` (code d'accès), `config.json` (voies
-masquées, ordre, couleurs, émojis, scènes, effets enregistrés et boutons macro) et `server.log` (journal). Supprimer `token` en
+masquées, ordre, couleurs, émojis, scènes, effets enregistrés et boutons macro), `images\` (images des boutons) et `server.log` (journal). Supprimer `token` en
 génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
 
 ## Sécurité
@@ -286,6 +299,11 @@ génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
   instant : l'interface renvoie l'identifiant reçu du PC, jamais un chemin ni un numéro
   de processus. Avec le code d'accès, on voit donc quelles applications jouent du son
   sur le PC.
+- Une image de bouton est décodée puis réécrite par le serveur avant d'être rangée :
+  seule une image PNG de 512 px et 512 Kio au plus passe. Un bouton ne désigne jamais un
+  fichier, seulement l'empreinte de son contenu.
+- Avec le code d'accès, on voit le titre de ce qui joue sur le PC. Sa vignette n'est
+  servie que si c'est bien une image.
 - Une touche multimédia se choisit parmi quatre : l'interface n'envoie pas de code de
   touche, et aucune autre touche du clavier ne peut être pressée.
 - Un bouton n'ouvre qu'un raccourci ou une application du Microsoft Store que le PC
@@ -381,6 +399,8 @@ toujours du même état.
 | `hub.go` | Connexion à Voicemeeter et diffusion en direct (Server-Sent Events) |
 | `config.go` | Voies masquées, scènes et boutons macro, enregistrés dans `config.json` |
 | `macropages.go` | Pages du pavé de boutons et appui long |
+| `macroimage.go` | Images des boutons : vérification, rangement, nettoyage |
+| `nowplaying.go`, `nowplaying_windows.go` | Morceau en lecture sur le PC, lu auprès de Windows |
 | `server.go` | Routes HTTP et contrôle d'accès |
 | `update.go` | Vérification et installation des mises à jour depuis GitHub |
 | `apps.go`, `apps_windows.go` | Applications du menu Démarrer : liste, ouverture, icône |
