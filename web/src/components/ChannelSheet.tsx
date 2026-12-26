@@ -362,7 +362,8 @@ function SidePanel({ sheet, channel }: SideProps) {
           <header className="side-head">
             <div className="side-title">
               <h2 id="sheet-title"><ChannelName channel={channel} /></h2>
-              <p id="sheet-name">{originalName(channel)} · {kindOf(sheet.bank, channel)}</p>
+              {/* Une voie qui n'a pas été renommée porte déjà son nom d'origine en titre. */}
+              <p id="sheet-name">{[originalName(channel), kindOf(sheet.bank, channel)].filter(Boolean).join(" · ")}</p>
             </div>
             <button
               type="button"
