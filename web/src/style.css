@@ -2460,7 +2460,12 @@ body[data-view="patch"] .tabs { display: none; }
   .mixer, .bank, .bank.is-inactive { gap: 12px; }
   #strips:not(.is-empty) + #buses { padding-left: 0; border-left: 0; }
   .channels { gap: 4px; padding: var(--group-pad); border-radius: 16px; background: var(--group); }
-  .channel, .channel.is-bus { background: transparent; }
+  /* Sans fond, une bordure arrondie se dessinerait en arc : le liseré de couleur d'une voie
+     est un trait droit, posé dans la marge du haut. */
+  .channel, .channel.is-bus {
+    border-top-color: transparent;
+    background: linear-gradient(var(--channel, transparent) 0 0) top 1px center / calc(100% - 18px) 3px no-repeat border-box transparent;
+  }
   .scale-marks {
     height: calc(100% - var(--row-caption) - var(--row-head) - var(--row-gain) - var(--row-solo) - var(--row-mute) - 4 * var(--row-gap) - 2 * var(--strip-pad) - 2 * var(--group-pad));
     margin-top: calc(var(--row-caption) + var(--group-pad) + var(--strip-pad) + var(--row-head) + var(--row-gap));
