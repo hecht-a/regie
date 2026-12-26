@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
-import { BUTTON_SHAPES, BUTTON_STYLES, DEFAULT_PAD_SHAPE, DEFAULT_PAD_STYLE, type PadShape, type PadStyle } from "./lib/look";
+import { BUTTON_SHAPES, BUTTON_STYLES, DEFAULT_PAD_SHAPE, DEFAULT_PAD_STYLE, TABLET_PAD_STYLE, type PadShape, type PadStyle } from "./lib/look";
+import { CONSOLE_LAYOUT } from "./hooks/useMediaQuery";
 import { readFlag, readStored, STORAGE_KEYS } from "./lib/storage";
-import type { Bank, Channel, LinkSelection, MixerState, SystemUsage, Track } from "./types";
+import type { Bank, Channel, LinkSelection, LiveValue, MacroKind, MixerState, SystemUsage, Track } from "./types";
 
 // État de l'interface, partagé par tous les composants. Il se modifie par setState,
 // toujours en remplaçant les objets (jamais en les modifiant sur place) : un composant
@@ -17,7 +18,8 @@ export type SettingsTab = "channels" | "scenes" | "macros" | "interface" | "help
 export type IconStroke = "thin" | "normal" | "bold";
 const ICON_STROKES: readonly IconStroke[] = ["thin", "normal", "bold"];
 const storedIconStroke = () => ICON_STROKES.find(stroke => stroke === readStored(STORAGE_KEYS.iconStroke)) ?? "normal";
-const storedPadStyle = () => BUTTON_STYLES.find(([style]) => style === readStored(STORAGE_KEYS.padStyle))?.[0] ?? DEFAULT_PAD_STYLE;
+const storedPadStyle = () => BUTTON_STYLES.find(([style]) => style === readStored(STORAGE_KEYS.padStyle))?.[0]
+  ?? (window.matchMedia(CONSOLE_LAYOUT).matches ? TABLET_PAD_STYLE : DEFAULT_PAD_STYLE);
 const storedPadShape = () => BUTTON_SHAPES.find(([shape]) => shape === readStored(STORAGE_KEYS.padShape))?.[0] ?? DEFAULT_PAD_SHAPE;
 
 // Thème : celui de l'appareil, ou un choix fait ici.
@@ -92,11 +94,20 @@ export interface AppState {
   consoleMacros: boolean;             // sur cet appareil, la colonne de boutons à droite de la console
 }
 
+// Ce que le tiroir « Ajouter » du pavé choisit d'avance pour un nouveau bouton : l'éditeur
+// s'ouvre alors sur les réglages de cette action.
+export interface MacroPreset {
+  action: MacroKind;
+  value?: LiveValue;
+  muteStyle?: "toggle" | "cough" | "talk";
+}
+
 // Demande d'ouverture de l'éditeur de bouton. `id` nul : un nouveau bouton. `from` dit où
 // revenir une fois le bouton enregistré : la liste des réglages, ou le pavé.
 export interface MacroEditorRequest {
   id: number | null;
   from: "settings" | "pad";
+  preset?: MacroPreset;
   opening: number;   // change à chaque ouverture : l'éditeur repart alors de zéro
 }
 

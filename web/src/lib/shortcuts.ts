@@ -3,8 +3,8 @@ import type { Macro, MacroKind } from "../types";
 
 // Boutons du bandeau : trois boutons du pavé, gardés sous la main sur toutes les pages.
 
-// Ce qui ne tient pas dans le bandeau : un titre, une case en direct, un curseur, un dossier.
-const TOO_BIG: readonly MacroKind[] = ["label", "value", "fader", "folder"];
+// Ce qui ne tient pas dans le bandeau : un titre, une case en direct, un curseur, une tuile de voie, un dossier.
+const TOO_BIG: readonly MacroKind[] = ["label", "value", "fader", "strip", "folder"];
 
 export const canBeShortcut = (macro: Macro) => !TOO_BIG.includes(macro.kind ?? "");
 

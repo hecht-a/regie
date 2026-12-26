@@ -100,6 +100,8 @@ await page.navigate(pageUrl);
 // essais passent par elle, on la demande donc d'entrée.
 await evaluate(`localStorage.clear()`);
 await evaluate(`localStorage.setItem("regie-console-macros", "1")`);
+// Sur tablette, le pavé est teinté d'origine ; les essais d'apparence partent du style plein.
+await evaluate(`localStorage.setItem("regie-pad-style", "solid")`);
 await page.reload();
 
 section("Liaison (page ouverte sur le PC)");
@@ -1473,8 +1475,9 @@ await tap("#pad-arrange");
 await sleep(300);
 const cellsBefore = await padCells();
 await tap("#pad-add");
+await tap("#pad-add-blank");
 await sleep(500);
-check("« Ajouter un bouton » ouvre l'éditeur depuis le pavé", await settingsOpened() && await editorTitle() === "Nouveau bouton" && await visible("#macro-form"), await editorTitle());
+check("« Ajouter » puis « Autre bouton » ouvre l'éditeur depuis le pavé", await settingsOpened() && await editorTitle() === "Nouveau bouton" && await visible("#macro-form"), await editorTitle());
 await typeLabel("Micro pavé");
 await chooseAction("mute");
 await tap("#macro-channels .visibility", 0);
@@ -1549,6 +1552,7 @@ await sleep(800);
 check("ajouter une page donne deux onglets et ouvre la nouvelle, vide", await pageTabs() === "Principale|Musique"
   && await evaluate(`document.querySelector('#pad-pages [aria-selected="true"]').textContent`) === "Musique" && await padCells() === 0, await pageTabs());
 await tap("#pad-add");
+await tap("#pad-add-blank");
 await sleep(500);
 await openMore();
 check("un nouveau bouton va sur la page ouverte", await evaluate(`document.getElementById("macro-page").value`) === "Musique" && (await texts("#macro-recap small")).includes("Page Musique"), await texts("#macro-recap small"));
@@ -1847,8 +1851,8 @@ check("au départ, un bouton est plein, à coins doux", paroleAtRest.startsWith(
 await tap("#settings-open");
 await tap("#settings [data-settings-tab='interface']");
 const chosen = group => evaluate(`document.querySelector("#${group} [aria-checked='true']").dataset.option`);
-check("les réglages proposent trois styles et trois formes, plein et coins doux choisis",
-  await count("#pad-styles [role='radio']") === 3 && await count("#pad-shapes [role='radio']") === 3 && await chosen("pad-styles") === "solid" && await chosen("pad-shapes") === "rounded");
+check("les réglages proposent quatre styles et trois formes, plein et coins doux choisis",
+  await count("#pad-styles [role='radio']") === 4 && await count("#pad-shapes [role='radio']") === 3 && await chosen("pad-styles") === "solid" && await chosen("pad-shapes") === "rounded");
 await tap("#pad-styles [data-option='outline']");
 check("« Contour » vide le fond de tous les boutons du pavé", (await lookOf("Parole")).startsWith(`outline||${TRANSPARENT}|`), await lookOf("Parole"));
 check("l'aperçu des réglages suit", await evaluate(`[...document.querySelectorAll(".stroke-preview .macro")].every(face => face.dataset.style === "outline")`));
@@ -2226,6 +2230,7 @@ section("Coquille de la tablette : rail, bandeau, groupes de voies, thème");
 await page.device(1180, 820);
 await page.theme("dark");
 await evaluate(`localStorage.clear()`);
+await evaluate(`localStorage.setItem("regie-pad-style", "solid")`);
 await page.reload();
 await hidePairing();
 await sleep(800);
@@ -2469,6 +2474,122 @@ check("ouvrir une page aussi, et il ne revient pas tout seul", (await sideBoxes(
 await tap(sheetHead("strips", 0));
 await tap("#sheet-close");
 check("la croix le referme et rend toute la largeur à la console", (await sideBoxes()).sheet === null && await evaluate(`document.querySelector("main").getBoundingClientRect().right`) === innerSize.width);
+
+// Pavé : style teinté, tuile de voie, tiroir « Ajouter ».
+await evaluate(`localStorage.removeItem("regie-pad-style")`);
+await api("/api/macros/save", { label: "Teinte essai", kind: "gain", channels: [{ target: "strip", index: 2 }], gain: 0, color: "red", icon: "icon:volume" });
+await api("/api/macros/save", { label: "Tuile essai", kind: "strip", channels: [{ target: "strip", index: 3 }] });
+await page.reload();
+await hidePairing();
+await sleep(800);
+if (!(await evaluate(`document.querySelector("main").classList.contains("is-pad")`))) await tap("#pad-toggle");
+await sleep(700);
+// Les essais se font sur la page du pavé où les deux cases viennent d'être posées.
+const tileSelector = '#macro-list .strip-tile[data-tile="strips:3"]';
+const pressedOrExpanded = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).getAttribute("aria-expanded")`);
+const showTilePage = async () => {
+  const tabs = await count("#pad-pages [role='tab']");
+  for (let index = 0; index < tabs && !(await count(tileSelector)); index++) { await tap("#pad-pages [role='tab']", index); await sleep(400); }
+};
+await showTilePage();
+const tinted = await evaluate(`(() => {
+  const face = [...document.querySelectorAll("#macro-list .macro")].find(candidate => candidate.textContent.includes("Teinte essai"));
+  const style = getComputedStyle(face);
+  return { style: face.dataset.style, background: style.backgroundColor, icon: getComputedStyle(face.querySelector(".macro-icon")).color, text: style.color };
+})()`);
+check("sur tablette, un pavé que l'on n'a pas réglé est teinté : fond voilé de la couleur, icône franche",
+  tinted.style === "tinted" && !tinted.background.includes("229, 72, 77") && tinted.background !== "rgba(0, 0, 0, 0)" && tinted.icon !== tinted.text, tinted);
+const tile = () => evaluate(`(() => {
+  const tile = document.querySelector('${tileSelector}');
+  if (!tile) return null;
+  const box = tile.getBoundingClientRect();
+  const fader = tile.querySelector(".fader");
+  const course = fader.getBoundingClientRect();
+  const button = [...document.querySelectorAll("#macro-list .toggle.macro")].find(candidate => candidate.textContent.includes("Teinte essai")).getBoundingClientRect();
+  return {
+    width: Math.round(box.width), height: Math.round(box.height), button: Math.round(button.height),
+    course: Math.round(course.height), x: course.left + course.width * 0.6, y: course.top + course.height / 2,
+    orientation: fader.getAttribute("aria-orientation"), gain: Number(fader.getAttribute("aria-valuenow")),
+    title: tile.querySelector(".strip-tile-title strong").textContent, about: tile.querySelector(".strip-tile-about small").textContent,
+    shown: tile.querySelector(".strip-tile-gain").textContent, mute: tile.querySelector(".mute").getAttribute("aria-pressed"),
+    marks: tile.querySelectorAll(".strip-tile-scale span").length,
+  };
+})()`);
+let tileNow = await tile();
+check("une tuile de voie pose sur le pavé la tranche d'une voie : nom, échelle, fader vertical, niveau, Mute",
+  tileNow !== null && tileNow.title === "Tuile essai" && tileNow.about === "IN 4" && tileNow.orientation === "vertical" && tileNow.marks === 7 && tileNow.mute === "false", tileNow);
+check("elle naît haute, pour laisser de la course à son fader", tileNow.height > 3 * tileNow.button && tileNow.course > 200, tileNow);
+const consoleGain = async index => toNumber((await texts(`#strips .channel[data-index="${index}"] .gain-value`))[0]);
+const tileGainBefore = tileNow.gain;
+await page.drag(tileNow.x, tileNow.y, tileNow.x, tileNow.y + 46, 23);
+await sleep(600);
+tileNow = await tile();
+check("glisser son fader règle la voie, comme sur la console", tileNow.gain < tileGainBefore - 3 && Math.abs(await consoleGain(3) - tileNow.gain) < 0.05 && tileNow.shown.startsWith(String(tileNow.gain).replace("-", "−").replace(".", ",")),
+  [tileGainBefore, tileNow.gain, await consoleGain(3), tileNow.shown]);
+await tap(`${tileSelector} .mute`);
+await sleep(400);
+check("son bouton Mute coupe la voie", (await tile()).mute === "true" && await stripMuted(3) === "true");
+await tap(`${tileSelector} .mute`);
+await tap(`${tileSelector} .strip-tile-head`);
+await sleep(600);
+side = await sideBoxes();
+check("toucher son en-tête ouvre le détail de la voie, à côté du pavé ; une voie sans nom donné n'y répète pas le sien", side.sheet !== null && side.title === "IN 4" && side.about === "entrée matérielle" && await count(tileSelector) === 1, side);
+await tap("#sheet-close");
+await api("/api/set", { target: "strip", index: 3, param: "gain", value: tileGainBefore });
+
+await tap("#pad-arrange");
+await sleep(400);
+check("pendant le rangement, la tuile garde son allure mais ne réagit plus au doigt", await count(`#macro-list .strip-tile-still[inert] .strip-tile`) === 1 && !(await visible("#pad-drawer")));
+const padCellsNow = () => count("#macro-list .macro-cell");
+const cellsAtStart = await padCellsNow();
+await tap("#pad-add");
+await sleep(400);
+const drawerRows = await texts("#pad-drawer h4");
+check("« Ajouter » ouvre un tiroir sous la grille, rangé par famille",
+  await visible("#pad-drawer") && await pressedOrExpanded("#pad-add") === "true" && ["Voies", "Cases en direct", "Boutons"].every(row => drawerRows.includes(row))
+  && await count('#pad-drawer [data-add="strip"]') === 1, drawerRows);
+check("le tiroir ne glisse pas de côté", await evaluate(`document.documentElement.scrollWidth - innerWidth`) === 0 && await evaluate(`(drawer => drawer.scrollWidth <= drawer.clientWidth)(document.getElementById("pad-drawer"))`));
+await tap('#pad-drawer [data-add="system"]');
+await sleep(800);
+check("une case sans réglage se pose d'un appui, le tiroir reste ouvert", await padCellsNow() === cellsAtStart + 1 && await lastToast() === "« Charge du PC » posé sur le pavé" && await visible("#pad-drawer"), [cellsAtStart, await padCellsNow(), await lastToast()]);
+await tap('#pad-drawer [data-add="strip"]');
+await sleep(600);
+check("« Fader » ouvre l'éditeur sur les réglages de la tuile, action déjà choisie",
+  await evaluate(isOpen("settings")) && await evaluate(`document.querySelector("#macro-form [aria-current='step']").dataset.step`) === "settings" && await visible("#macro-strip-channel"));
+await evaluate(`(select => { select.value = "bus:0"; select.dispatchEvent(new Event("change", { bubbles: true })); })(document.getElementById("macro-strip-channel"))`);
+await tap("#macro-next");
+await sleep(300);
+const busName = (await texts(`#buses .channel[data-index="0"] .channel-title`))[0];
+check("sans libellé, la tuile portera le nom de sa voie", await evaluate(`document.getElementById("macro-label").placeholder`) === busName && await evaluate(`document.getElementById("macro-label").required`) === false, busName);
+await tap("#macro-submit");
+await sleep(900);
+const busTile = '#macro-list .strip-tile[data-tile="buses:0"]';
+check("la tuile d'une sortie se pose sur le pavé, tiroir refermé",
+  !(await evaluate(isOpen("settings"))) && await count(busTile) === 1 && (await texts(`${busTile} .strip-tile-title strong`))[0] === busName && !(await visible("#pad-drawer")), await count(busTile));
+await tap("#pad-add");
+await tap("#pad-add-blank");
+await sleep(500);
+check("« Autre bouton… » ouvre l'éditeur sur le choix de l'action", await evaluate(`document.querySelector("#macro-form [aria-current='step']").dataset.step`) === "action");
+await tap("#macro-cancel");
+await sleep(400);
+await tap("#pad-arrange-done");
+// Sur téléphone, pas de grille : la tuile se réduit à un curseur dans la liste.
+await page.device(390, 844);
+await sleep(700);
+check("sur téléphone, une tuile de voie est un curseur dans la liste", await count(".strip-tile") === 0 && await count('.macro-live[data-live="fader"]') >= 2, await count('.macro-live[data-live="fader"]'));
+await page.device(1180, 820);
+await sleep(700);
+// Ménage : les cases de ce passage quittent le pavé, qui retrouve le style plein des essais suivants.
+const essayIds = await evaluate(`[...document.querySelectorAll("#macro-list .macro-cell")].filter(cell => cell.querySelector('.strip-tile[data-tile="strips:3"], .strip-tile[data-tile="buses:0"]') || cell.textContent.includes("Teinte essai")).map(cell => Number(cell.dataset.id))`);
+const lastSystem = await evaluate(`Number([...document.querySelectorAll('#macro-list .macro-cell')].filter(cell => cell.querySelector('.macro-live[data-live="system"]')).at(-1)?.dataset.id ?? 0)`);
+for (const id of [...essayIds, lastSystem].filter(Boolean)) await api("/api/macros/delete", { id });
+await sleep(600);
+check("les cases de l'essai quittent le pavé", await count(tileSelector) === 0 && await count(busTile) === 0 && await padCellsNow() === cellsAtStart - 2, [essayIds, lastSystem, cellsAtStart, await padCellsNow()]);
+await evaluate(`localStorage.setItem("regie-pad-style", "solid")`);
+await tap("#nav-console");
+await page.reload();
+await hidePairing();
+await sleep(800);
 
 // Bandeau : le morceau en cours, ses commandes, trois boutons du pavé.
 const stripState = () => evaluate(`(() => ({

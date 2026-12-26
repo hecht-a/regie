@@ -8,13 +8,15 @@ import { useSecondTap } from "../hooks/useSecondTap";
 import { useTap } from "../hooks/useTap";
 import { COLORS } from "../lib/color";
 import { PALETTES } from "../lib/look";
-import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, pageOf, placeMacros, placementKey, unfoldFolder } from "../lib/macroGrid";
+import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, STRIP_MIN_HEIGHT, pageOf, placeMacros, placementKey, unfoldFolder } from "../lib/macroGrid";
 import { arrangeMacros, saveMacro } from "../macros";
 import { folderItems, placedMacros } from "../lib/folders";
 import { useStore } from "../store";
 import type { Macro, MacroCell, PadPalette } from "../types";
 import { editMacro, notify, report, setArranging, setPadPage, showToast } from "../ui";
 import { MacroButton, MacroFace } from "./MacroButton";
+import { PadDrawer } from "./PadDrawer";
+import { StripTile } from "./StripTile";
 import { Swatches } from "./Swatches";
 
 // Le pavé : les boutons macro en plein écran, sur une grille libre. « Organiser » permet
@@ -77,11 +79,13 @@ interface BarProps {
   onSelecting: (selecting: boolean) => void;
   paletting: boolean;       // le choix de la palette de la page est déplié
   onPaletting: (paletting: boolean) => void;
+  adding: boolean;          // le tiroir « Ajouter » est ouvert
+  onAdding: (adding: boolean) => void;
   onAuto: () => void;
   onAddPage?: () => void;   // présent tant que le pavé n'a pas de page : les onglets n'existent pas encore
 }
 
-function ArrangeBar({ arranging, selecting, selected, onSelecting, paletting, onPaletting, onAuto, onAddPage }: BarProps) {
+function ArrangeBar({ arranging, selecting, selected, onSelecting, paletting, onPaletting, adding, onAdding, onAuto, onAddPage }: BarProps) {
   // Le verrou de disposition retire l'entrée du rangement, sur cet appareil.
   const blocked = useStore(state => state.stale || state.locked || state.layoutLock);
   const [armed, confirm] = useSecondTap();
@@ -104,7 +108,7 @@ function ArrangeBar({ arranging, selecting, selected, onSelecting, paletting, on
   return (
     <div className="macro-grid-bar" data-arranging="true">
       <p>Glisse pour déplacer, tire un coin pour agrandir, touche pour modifier.</p>
-      <button type="button" id="pad-add" onClick={() => editMacro(null, "pad")}>Ajouter un bouton</button>
+      <button type="button" id="pad-add" aria-expanded={adding} aria-controls="pad-drawer" onClick={() => onAdding(!adding)}>Ajouter</button>
       {onAddPage && <button type="button" id="pad-page-add" onClick={onAddPage}>Ajouter une page</button>}
       <button type="button" id="pad-select" onClick={() => onSelecting(true)}>Sélectionner</button>
       <button type="button" id="pad-palette" aria-expanded={paletting} aria-controls="pad-palettes" onClick={() => onPaletting(!paletting)}>Palette</button>
@@ -277,7 +281,8 @@ function ArrangedMacro({ macro, selecting, selected, onToggle }: ArrangedProps) 
   const tap = useTap(() => (selecting ? onToggle(macro.id) : editMacro(macro.id, "pad")), DRAG_THRESHOLD_PX);
   return (
     <div className="macro-cell-face" data-selected={selected} data-dormant={macro.dormant || undefined} {...tap}>
-      <MacroFace macro={macro} tabIndex={-1} />
+      {/* Une tuile de voie garde son allure pendant le rangement, sans réagir au doigt. */}
+      {macro.kind === "strip" ? <div className="strip-tile-still" inert><StripTile macro={macro} /></div> : <MacroFace macro={macro} tabIndex={-1} />}
     </div>
   );
 }
@@ -295,6 +300,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
   const [selection, setSelection] = useState<number[]>([]);
   const [naming, setNaming] = useState<PageNaming | null>(null);
   const [paletting, setPaletting] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   // Ni case pour un bouton masqué, ni pour un bouton rangé dans un dossier. Un bouton en
   // sommeil garde la sienne pendant le rangement, pour rester à portée.
@@ -309,6 +315,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
       setSelecting(false);
       setNaming(null);
       setPaletting(false);
+      setAdding(false);
     }
   }, [arranging, page]);
 
@@ -323,7 +330,8 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
     const unfolded = unfoldedFolder ? unfoldFolder(placed, unfoldedFolder.id, items) : null;
     const cells = unfolded?.cells ?? placed;
     return {
-      layout: [...shown, ...(unfolded ? items : [])].map(macro => ({ i: String(macro.id), ...cells.get(macro.id)! })),
+      // Une tuile de voie ne se réduit pas en deçà de ce qu'il faut à son fader.
+      layout: [...shown, ...(unfolded ? items : [])].map(macro => ({ i: String(macro.id), ...cells.get(macro.id)!, ...(macro.kind === "strip" && { minH: STRIP_MIN_HEIGHT }) })),
       band: unfolded && unfoldedFolder ? { cell: unfolded.band, folder: placed.get(unfoldedFolder.id)! } : null,
       // Rangées de la page, dossier replié : un dossier qu'on déplie ne resserre pas les autres boutons.
       pageRows: [...placed.values()].reduce((bottom, cell) => Math.max(bottom, cell.y + cell.h), 0),
@@ -350,7 +358,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
       <div key={macro.id} className="macro-cell" data-id={macro.id}>
         {arranging
           ? <ArrangedMacro macro={macro} selecting={selecting} selected={selection.includes(macro.id)} onToggle={toggle} />
-          : <MacroButton macro={macro} />}
+          : <MacroButton macro={macro} tile />}
       </div>
     )),
     ...bandItems.map(macro => (
@@ -369,6 +377,8 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
         onSelecting={setSelecting}
         paletting={paletting}
         onPaletting={setPaletting}
+        adding={adding}
+        onAdding={setAdding}
         onAuto={() => arrangeMacros(page, members, [])}
         onAddPage={pages.length === 0 && naming === null ? () => setNaming({ adding: true, text: "" }) : undefined}
       />
@@ -408,6 +418,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
           </div>
         )}
       </div>
+      {editable && !selecting && adding && <PadDrawer page={page} onClose={() => setAdding(false)} />}
     </section>
   );
 }

@@ -48,7 +48,7 @@ export type MacroMode = "pulse" | "toggle" | "hold";
 // Ce qu'un bouton montre, et à quelle taille ; une valeur vide est le réglage d'origine.
 export type MacroDisplay = "" | "icon" | "label";
 export type MacroSize = "" | "small" | "large" | "fit";
-export type MacroKind = "" | "scene" | "mute" | "gain" | "app" | "route" | "media" | "label" | "value" | "fader" | "folder" | "rest";
+export type MacroKind = "" | "scene" | "mute" | "gain" | "app" | "route" | "media" | "label" | "value" | "fader" | "strip" | "folder" | "rest";
 // Condition d'affichage d'un bouton ; vide : toujours visible.
 export type ShowIf = "" | "app" | "scene";
 // Ce que montre une case en direct.
@@ -62,7 +62,7 @@ export interface ChannelRef {
 }
 
 // Style et forme d'un bouton ; vide : ceux choisis pour tout le pavé sur l'appareil.
-export type ButtonStyle = "" | "solid" | "outline" | "subtle";
+export type ButtonStyle = "" | "solid" | "outline" | "subtle" | "tinted";
 export type ButtonShape = "" | "rounded" | "square" | "pill";
 // Palette d'une page du pavé ; vide : les couleurs d'origine.
 export type PadPalette = "" | "pastel" | "mist" | "ocean" | "ember" | "slate";

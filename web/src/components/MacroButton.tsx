@@ -12,6 +12,7 @@ import type { Macro, MacroShape } from "../types";
 import { setResting, showToast, toggleFolder } from "../ui";
 import { Glyph, IconMark } from "./Glyph";
 import { FaderCell, ValueCell } from "./LiveCells";
+import { StripTile } from "./StripTile";
 
 const MACRO_FLASH_MS = 250;   // retour visuel d'un bouton à impulsion
 const MACRO_LONG_WORD = 11;   // au-delà, un mot ne tient plus dans une case étroite de la colonne
@@ -95,7 +96,9 @@ export function MacroFace({ macro, label, active, ...attributes }: FaceProps) {
   );
 }
 
-export const MacroButton = memo(function MacroButton({ macro }: { macro: Macro }) {
+// `tile` : la case est sur la grille du pavé, où une tuile de voie a la place de son fader
+// vertical ; ailleurs (liste, dossier déplié) elle se réduit à un curseur.
+export const MacroButton = memo(function MacroButton({ macro, tile }: { macro: Macro; tile?: boolean }) {
   const [armed, confirm] = useSecondTap();
   const [flash, setFlash] = useState(false);
   const [held, setHeld] = useState(false);
@@ -111,6 +114,7 @@ export const MacroButton = memo(function MacroButton({ macro }: { macro: Macro }
   if (macro.kind === "label") return <MacroFace macro={macro} />;
   if (macro.kind === "value") return <ValueCell macro={macro} />;
   if (macro.kind === "fader") return <FaderCell macro={macro} />;
+  if (macro.kind === "strip") return tile ? <StripTile macro={macro} /> : <FaderCell macro={macro} />;
   // Un dossier n'agit pas sur le PC : il déplie ses boutons sous lui, et les replie.
   if (macro.kind === "folder") return <MacroFace macro={macro} data-folder="true" aria-expanded={unfolded} onClick={() => toggleFolder(macro.id)} />;
 

@@ -7,7 +7,7 @@ import { BUTTON_SHAPES, BUTTON_STYLES, paletteName } from "../../lib/look";
 import { macroImageUrl, uploadMacroImage } from "../../lib/image";
 import { pageOf } from "../../lib/macroGrid";
 import { appName, describeMacro, MEDIA_KEYS } from "../../macros";
-import { getState } from "../../store";
+import { getState, type MacroPreset } from "../../store";
 import {
   type ButtonShape,
   type ButtonStyle,
@@ -79,6 +79,7 @@ const ACTION_FAMILIES: readonly { caption: string; actions: readonly ActionCard[
     caption: "Sur le pavé lui-même",
     actions: [
       { kind: "value", icon: "meter", title: "Case en direct", detail: "Morceau, niveau ou charge du PC" },
+      { kind: "strip", icon: "sliders", title: "Tuile de voie", detail: "Fader, vumètre et coupure d'une voie" },
       { kind: "fader", icon: "fader", title: "Curseur de volume", detail: "Une voie ou une application" },
       { kind: "label", icon: "title", title: "Titre de zone", detail: "Un intertitre, qui n'agit pas" },
       { kind: "folder", icon: "folder", title: "Dossier", detail: "Déplie un groupe de boutons" },
@@ -255,7 +256,7 @@ function initialFields(macro: Macro | null, { scenes, routes, pages, padPage }: 
     longPress: macro?.longPress ? String(macro.longPress) : "",
     hidden: Boolean(macro?.hidden),
     value: macro?.value ?? "playing",
-    cellChannel: action === "value" || action === "fader" ? channelKey(macro?.channels?.[0]) : "strip:0",
+    cellChannel: action === "value" || action === "fader" || action === "strip" ? channelKey(macro?.channels?.[0]) : "strip:0",
     sound: macro?.sound ?? "",
     image: macro?.image ?? "",
     items: action === "folder" ? [...(macro?.items ?? [])] : [],
@@ -270,8 +271,8 @@ function toDraft(id: number, fields: Fields): MacroDraft {
   const kind = fields.action;
   // Une action de Régie impose son mode ; le serveur fait de même de son côté.
   const held = kind === "mute" && fields.muteStyle !== "toggle";
-  // Un titre, une case en direct ou un curseur ne se pressent pas comme un bouton.
-  const passive = kind === "label" || kind === "value" || kind === "fader";
+  // Un titre, une case en direct, un curseur ou une tuile de voie ne se pressent pas comme un bouton.
+  const passive = kind === "label" || kind === "value" || kind === "fader" || kind === "strip";
   // Un dossier ou un écran de repos a l'allure d'un bouton, mais n'agit que sur la tablette.
   const inert = passive || kind === "folder" || kind === "rest";
   const mode: MacroMode = kind === "" ? fields.mode : held ? "hold" : kind === "mute" || kind === "route" ? "toggle" : "pulse";
@@ -310,6 +311,7 @@ function toDraft(id: number, fields: Fields): MacroDraft {
     ...(fields.showIf === "scene" && { showIf: fields.showIf, showScene: fields.showScene }),
     ...(kind === "value" && { value: fields.value }),
     ...(kind === "value" && fields.value === "level" && { channels: [channelOf(fields.cellChannel)] }),
+    ...(kind === "strip" && { channels: [channelOf(fields.cellChannel)] }),
     ...(kind === "fader" && (fields.sound ? { sound: fields.sound } : { channels: [channelOf(fields.cellChannel)] })),
     ...(fields.image && { image: fields.image }),
   };
@@ -320,6 +322,13 @@ const channelKey = (channel: ChannelRef | undefined) => (channel ? `${channel.ta
 function channelOf(key: string): ChannelRef {
   const [target, index] = key.split(":");
   return { target: target === "bus" ? "bus" : "strip", index: Number(index) };
+}
+
+// Le nom d'une voie, tel qu'un libellé de bouton peut le porter.
+function channelLabel(view: Record<Bank, Channel[]>, key: string) {
+  const { target, index } = channelOf(key);
+  const channel = view[target === "bus" ? "buses" : "strips"][index];
+  return channel ? displayName(channel).slice(0, LABEL_MAX) : "";
 }
 
 const sameChannel = (one: ChannelRef, other: ChannelRef) => one.target === other.target && one.index === other.index;
@@ -808,6 +817,18 @@ function FaderFields({ fields, set, view }: FieldsProps & { view: Record<Bank, C
   );
 }
 
+// Tuile de voie : la voie qu'elle montre.
+function StripFields({ fields, set, view }: FieldsProps & { view: Record<Bank, Channel[]> }) {
+  return (
+    <ActionFields kinds="strip" action={fields.action}>
+      <Field label="Voie">
+        <ChannelSelect id="macro-strip-channel" value={fields.cellChannel} view={view} onChange={value => set("cellChannel", value)} />
+      </Field>
+      <p className="settings-hint">La tranche de la voie sur le pavé : son fader, son vumètre et son bouton Mute. Sans libellé, la tuile porte le nom de la voie. Sur le pavé, donne-lui de la hauteur pour un fader plus long.</p>
+    </ActionFields>
+  );
+}
+
 // Image du bouton, envoyée depuis l'appareil : elle remplace l'icône, allumé comme éteint.
 function ImageField({ fields, set }: FieldsProps) {
   const [sending, setSending] = useState(false);
@@ -895,7 +916,7 @@ const STEPS: readonly (readonly [id: Step, caption: string])[] = [
 // Ce qu'est le bouton d'après son action et son mode : seuls les réglages qui ont un effet
 // sur lui sont proposés.
 function traitsOf(draft: MacroDraft) {
-  const live = draft.kind === "value" || draft.kind === "fader";   // case en direct, curseur
+  const live = draft.kind === "value" || draft.kind === "fader" || draft.kind === "strip";   // case en direct, curseur, tuile de voie
   const title = draft.kind === "label";
   const acts = !live && !title && draft.kind !== "folder" && draft.kind !== "rest";   // se presse et agit sur le PC
   return { live, title, acts, lights: acts && draft.mode !== "pulse", holds: draft.mode === "hold" };
@@ -948,6 +969,7 @@ function SettingsStep({ fields, set, around, draft, onChooseApp, onChangeAction 
       <MediaFields fields={fields} set={set} />
       <ValueFields fields={fields} set={set} view={around.view} />
       <FaderFields fields={fields} set={set} view={around.view} />
+      <StripFields fields={fields} set={set} view={around.view} />
       <FolderFields fields={fields} set={set} choices={around.foldable} />
       <ActionFields kinds="rest" action={fields.action}>
         <p id="macro-rest-hint" className="settings-hint">Ce bouton assombrit l'écran de l'appareil où on le touche, avec l'heure et le morceau en cours. Un appui n'importe où le referme. Rien à régler ici.</p>
@@ -994,7 +1016,7 @@ function LookStep({ fields, set, around, draft }: StepProps) {
         </div>
       </div>
       <Field label="Libellé">
-        <input id="macro-label" type="text" maxLength={LABEL_MAX} autoComplete="off" required value={fields.label} onChange={event => set("label", event.target.value)} />
+        <input id="macro-label" type="text" maxLength={LABEL_MAX} autoComplete="off" required={draft.kind !== "strip"} placeholder={draft.kind === "strip" ? draft.label : undefined} value={fields.label} onChange={event => set("label", event.target.value)} />
       </Field>
       {!live && <IconField fields={fields} set={set} draft={draft} />}
       <Group label={palette ? `Couleur · palette ${paletteName(palette)} de la page` : "Couleur"}>
@@ -1090,6 +1112,7 @@ function problemOf(draft: MacroDraft, fields: Fields): Problem | null {
 
 interface Props {
   macro: Macro | null;   // le bouton à modifier, ou null pour en créer un
+  preset?: MacroPreset;  // pour un nouveau bouton : l'action déjà choisie
   hidden: boolean;
   onClose: () => void;
 }
@@ -1104,15 +1127,18 @@ function StepPane({ step, current, children }: { step: Step; current: Step; chil
 
 // L'éditeur lit son bouton et ce qui l'entoure une fois, à sa création : l'appelant en
 // crée un nouveau (par `key`) à chaque ouverture.
-export function MacroEditor({ macro, hidden, onClose }: Props) {
+export function MacroEditor({ macro, preset, hidden, onClose }: Props) {
   const [around] = useState(() => readSurroundings(macro));
-  const [fields, setFields] = useState(() => initialFields(macro, around));
+  const [fields, setFields] = useState<Fields>(() => ({ ...initialFields(macro, around), ...preset }));
   // Un nouveau bouton se construit dans l'ordre ; un bouton existant s'ouvre sur son
   // apparence, où se trouve aussi le résumé de ce qu'il fait.
-  const [step, setStep] = useState<Step>(macro ? "look" : "action");
+  // Venu du tiroir du pavé, l'action est déjà choisie : il reste à la régler.
+  const [step, setStep] = useState<Step>(macro ? "look" : preset ? "settings" : "action");
   const form = useRef<HTMLFormElement>(null);
   const set = useCallback<SetField>((name, value) => setFields(current => ({ ...current, [name]: value })), []);
-  const draft = toDraft(macro?.id ?? 0, fields);
+  const typed = toDraft(macro?.id ?? 0, fields);
+  // Une tuile de voie sans libellé porte le nom de sa voie.
+  const draft = typed.kind === "strip" && !typed.label ? { ...typed, label: channelLabel(around.view, fields.cellChannel) } : typed;
   const position = STEPS.findIndex(([id]) => id === step);
 
   // L'éditeur et chacune de ses étapes s'ouvrent sur leur début, où que la page ait été laissée.

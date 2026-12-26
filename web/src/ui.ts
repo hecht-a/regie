@@ -2,7 +2,7 @@ import { errorMessage } from "./api";
 import { folderItems } from "./lib/folders";
 import type { PadShape, PadStyle } from "./lib/look";
 import { STORAGE_KEYS, store, storeFlag } from "./lib/storage";
-import { getState, setState, SHORTCUT_COUNT, type AppState, type IconStroke, type PinnedChannel, type Screen, type SettingsTab, type ShownTab, type Theme, type UiFont } from "./store";
+import { getState, setState, SHORTCUT_COUNT, type AppState, type IconStroke, type MacroPreset, type PinnedChannel, type Screen, type SettingsTab, type ShownTab, type Theme, type UiFont } from "./store";
 import type { Bank, LinkSelection } from "./types";
 
 // Actions sur l'interface elle-même : messages, vues, fenêtres, verrou.
@@ -81,9 +81,9 @@ export function showScreen(screen: Screen) {
 // d'eux-mêmes une fois le bouton enregistré.
 let macroEditorOpenings = 0;   // chaque ouverture a son numéro, même après une fermeture
 
-export function editMacro(id: number | null, from: "settings" | "pad") {
+export function editMacro(id: number | null, from: "settings" | "pad", preset?: MacroPreset) {
   macroEditorOpenings += 1;
-  setState(current => ({ ...shownPage(current, "settings", "macros"), macroEditor: { id, from, opening: macroEditorOpenings } }));
+  setState(current => ({ ...shownPage(current, "settings", "macros"), macroEditor: { id, from, preset, opening: macroEditorOpenings } }));
 }
 
 // Referme l'éditeur de bouton, et les réglages avec lui s'il venait du pavé.

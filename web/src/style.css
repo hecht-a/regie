@@ -1771,6 +1771,8 @@ main {
 .macro-cell .macro-live { width: 100%; height: 100%; border-radius: 16px; font-size: 15px; }
 .macro-list .macro-live { grid-column: 1 / -1; }
 .macro-live[data-color] { background: var(--channel); color: var(--ink, #fff); }
+.macro-live[data-style="tinted"][data-color] { background: color-mix(in srgb, var(--channel) 24%, var(--strip)); color: var(--text); }
+.macro-live[data-style="tinted"][data-color] input[type="range"] { accent-color: var(--channel); }
 .macro-live[data-ink="dark"] { --ink: #10141a; }
 .macro-live[data-ink="light"] { --ink: #fff; }
 .macro-live[data-size="small"] { font-size: 12.5px; }
@@ -2165,6 +2167,7 @@ body[data-view="patch"] .tabs { display: none; }
 .look-sample .glyph { width: 20px; height: 20px; }
 .look-sample[data-look="outline"] { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
 .look-sample[data-look="subtle"] { background: var(--bg); color: var(--accent); }
+.look-sample[data-look="tinted"] { background: color-mix(in srgb, var(--accent) 26%, var(--bg)); color: var(--accent); }
 .look-sample[data-look="square"] { border-radius: 3px; }
 .look-sample[data-look="pill"] { border-radius: 999px; }
 .editor-hint { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
@@ -2189,11 +2192,82 @@ body[data-view="patch"] .tabs { display: none; }
 .toggle.macro[data-style="subtle"][data-color]:is([aria-pressed="true"], [data-flash="true"], [data-held="true"]):not([data-armed="true"]) { background: color-mix(in srgb, var(--tone) 30%, var(--control)); color: var(--text); box-shadow: inset 0 0 0 2px var(--tone); }
 .toggle.macro[data-style="subtle"][data-color]:is([aria-pressed="true"], [data-flash="true"], [data-held="true"]):not([data-armed="true"]) .macro-icon { color: inherit; }
 
+/* Teinté : le fond prend un voile de la couleur, l'icône la porte franche ; allumé, le
+   bouton se remplit. */
+.toggle.macro[data-style="tinted"]:not([data-armed="true"]) { background: var(--control); color: var(--text); box-shadow: none; }
+.toggle.macro[data-style="tinted"][data-color]:not([data-armed="true"]) { background: color-mix(in srgb, var(--channel) 24%, var(--strip)); }
+.toggle.macro[data-style="tinted"][data-color]:not([data-armed="true"]) .macro-icon { color: var(--tone); }
+.toggle.macro[data-style="tinted"]:is([aria-pressed="true"], [data-flash="true"], [data-held="true"]):not([data-armed="true"]) { background: var(--accent); color: #fff; }
+.toggle.macro[data-style="tinted"][data-color]:is([aria-pressed="true"], [data-flash="true"], [data-held="true"]):not([data-armed="true"]) { background: var(--channel); color: var(--ink, #fff); }
+.toggle.macro[data-style="tinted"][data-color]:is([aria-pressed="true"], [data-flash="true"], [data-held="true"]):not([data-armed="true"]) .macro-icon { color: inherit; }
+
 /* Forme : la case reste remplie, seuls les coins changent. En gélule, une case aussi haute
    que large donne un rond ; le voyant rentre dans l'arrondi. */
 .toggle.macro[data-shape="square"], .macro-live[data-shape="square"] { border-radius: 4px; }
 .toggle.macro[data-shape="pill"] { padding-right: 10%; padding-left: 10%; border-radius: 999px; }
 .macro[data-shape="pill"][data-mode]::after { top: 14%; right: 18%; }
+
+/* ───────────── Tuile de voie et tiroir « Ajouter » du pavé ───────────── */
+
+/* Tuile de voie : la tranche d'une voie dans une case du pavé. Son fader est celui de la
+   console ; la tuile n'existe que sur la grille, donc sur tablette. */
+.strip-tile {
+  --cap: 26px;
+  --meter-zone: 14px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 12px 12px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--strip);
+  color: var(--text);
+  container-type: size;
+}
+.strip-tile-still { width: 100%; height: 100%; }
+.strip-tile[data-absent="true"] { align-content: center; justify-items: center; gap: 2px; color: var(--muted); }
+.strip-tile-head { display: grid; gap: 2px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.strip-tile-title { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 15px; }
+.strip-tile-title .glyph { flex: none; width: 17px; height: 17px; color: var(--channel, var(--muted)); }
+.strip-tile-title strong { overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.strip-tile-about { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
+.strip-tile-about small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.strip-tile .channel-routes { flex: none; flex-wrap: nowrap; justify-content: flex-end; gap: 4px; font-size: 11px; }
+.strip-tile .channel-routes span { padding: 0; background: none; }
+.strip-tile-course { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 0; }
+.strip-tile-scale { position: relative; width: 26px; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.strip-tile-scale span { position: absolute; right: 4px; bottom: calc(var(--cap) / 2 + var(--at) * (100% - var(--cap))); line-height: 1; transform: translateY(50%); }
+/* Dans la console, le fader a sa place nommée dans la grille de la tranche ; pas ici. */
+.strip-tile .fader { grid-area: auto; height: 100%; min-height: 0; }
+.strip-tile-gain { justify-self: center; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.strip-tile-gain small { color: var(--muted); font-size: 11px; font-weight: 500; }
+.strip-tile .toggle.mute { width: 100%; min-height: 40px; border-radius: 10px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.strip-tile[data-dragging="true"] .strip-tile-gain { color: var(--accent); }
+.strip-tile[data-muted="true"] :is(.strip-tile-title, .strip-tile-gain) { color: var(--muted); }
+.strip-tile[data-muted="true"] .fader-fill { background: var(--tick); }
+.strip-tile[data-muted="true"] .fader-meter-level { background: var(--tick-strong); }
+.strip-tile[data-muted="true"] .fader-meter-peak { border-color: var(--tick-strong); }
+.strip-tile[data-muted="true"] .fader-cap { opacity: 0.55; }
+/* Une tuile qu'on a faite petite garde l'essentiel : le fader, le niveau, la coupure. */
+@container (max-height: 300px) { .strip-tile-about, .strip-tile-scale { display: none; } }
+@container (max-width: 118px) { .strip-tile-scale { display: none; } }
+.macro-pad[data-arranging="true"] .macro-cell .strip-tile { outline: 1.5px dashed var(--tick-strong); outline-offset: -1.5px; }
+.macro-pad[data-arranging="true"] .macro-cell .macro-cell-face[data-selected="true"] .strip-tile { outline: 4px solid var(--accent); outline-offset: -4px; }
+
+/* Tiroir « Ajouter » : sous la grille, pendant le rangement. */
+.pad-drawer { display: grid; flex: none; gap: 10px; max-height: 46%; margin-top: 8px; padding: 12px 16px 14px; overflow: hidden auto; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); scrollbar-width: none; }
+.pad-drawer header { display: flex; align-items: center; gap: 12px; }
+.pad-drawer h3 { margin: 0; font-size: 17px; }
+.pad-drawer header p { flex: 1; min-width: 0; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.25; }
+.pad-drawer-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 16px; }
+.pad-drawer h4 { margin: 0; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.pad-drawer-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pad-drawer-chip, #pad-add-blank { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--control); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.pad-drawer-chip .glyph { flex: none; width: 17px; height: 17px; color: var(--muted); }
+#pad-add-blank { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.macro-grid-bar #pad-add[aria-expanded="true"] { border-color: transparent; background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent-ink); }
 
 /* Palette d'une page : les huit emplacements de couleur y prennent d'autres teintes. Une
    couleur libre n'a pas d'emplacement : elle ne change pas. */

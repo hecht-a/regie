@@ -133,6 +133,7 @@ export function describeMacro(macro: MacroShape) {
       return `Dossier · ${items} bouton${items > 1 ? "s" : ""}`;
     }
     case "value": return { playing: "Affiche le morceau en cours", level: "Affiche le niveau d'une voie", system: "Affiche la charge du PC" }[macro.value ?? "system"];
+    case "strip": return "Tuile de voie : fader, vumètre et coupure";
     case "fader": return macro.sound ? `Curseur du volume de ${appName(macro.sound)}` : "Curseur du niveau d'une voie";
     case "gain": return `Met ${channels} à ${formatGain(macro.gain ?? 0)}`;
     case "app": return `Ouvre ${appName(macro.app ?? "")}`;

@@ -28,8 +28,10 @@ function Shell({ macro, kind, children }: { macro: Macro; kind: string; children
   const ref = useInk<HTMLDivElement>(macro.color, palette);
   // Une case suit les angles vifs du pavé ; en gélule, son contenu serait rogné.
   const square = useStore(state => state.padShape === "square");
+  // Sur un pavé teinté, la case l'est aussi : sa couleur en voile, pas en aplat.
+  const tinted = useStore(state => state.padStyle === "tinted");
   return (
-    <div ref={ref} className="macro-live" data-live={kind} data-size={macro.size || undefined} data-shape={square ? "square" : undefined} data-palette={palette} {...colorProps(macro.color)}>
+    <div ref={ref} className="macro-live" data-live={kind} data-style={tinted ? "tinted" : undefined} data-size={macro.size || undefined} data-shape={square ? "square" : undefined} data-palette={palette} {...colorProps(macro.color)}>
       {children}
     </div>
   );

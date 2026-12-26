@@ -10,9 +10,16 @@ const AUTO_WIDTH = 2;
 const AUTO_WIDTH_WIDE = 4;   // bouton « double largeur »
 const AUTO_HEIGHT = 2;
 
+const AUTO_HEIGHT_STRIP = 8;   // une tuile de voie naît haute : il faut de la course à son fader
+export const STRIP_MIN_HEIGHT = 5;
+
 // Une case en direct ou un curseur a besoin de largeur : il naît large, comme un bouton
-// « double largeur ».
-const startsWide = (macro: Macro) => Boolean(macro.wide) || macro.kind === "value" || macro.kind === "fader";
+// « double largeur ». Hors de la grille (dans un dossier), une tuile de voie est un curseur.
+const startsWide = (macro: Macro) => Boolean(macro.wide) || macro.kind === "value" || macro.kind === "fader" || macro.kind === "strip";
+// Taille d'une case que personne n'a encore rangée.
+const autoSize = (macro: Macro) => (macro.kind === "strip"
+  ? { w: AUTO_WIDTH, h: AUTO_HEIGHT_STRIP }
+  : { w: startsWide(macro) ? AUTO_WIDTH_WIDE : AUTO_WIDTH, h: AUTO_HEIGHT });
 
 const cellKey = (x: number, y: number) => `${x}:${y}`;
 
@@ -43,10 +50,10 @@ export function placeMacros(macros: Macro[]): Map<number, MacroCell> {
   }
   for (const macro of macros) {
     if (macro.cell) continue;
-    const w = startsWide(macro) ? AUTO_WIDTH_WIDE : AUTO_WIDTH;
+    const { w, h } = autoSize(macro);
     for (let y = 0; !cells.has(macro.id); y++) {
       for (let x = 0; x + w <= MACRO_GRID_COLUMNS && !cells.has(macro.id); x++) {
-        const cell = { x, y, w, h: AUTO_HEIGHT };
+        const cell = { x, y, w, h };
         if (isFree(cell)) settle(macro.id, cell);
       }
     }
@@ -91,7 +98,7 @@ export function unfoldFolder(cells: Map<number, MacroCell>, folderId: number, it
 // Ce qui décide du placement, en une chaîne : tant qu'elle ne change pas, la grille n'a
 // pas à être recalculée (l'état allumé ou éteint d'un bouton ne la concerne pas).
 export const placementKey = (macros: Macro[]) => macros
-  .map(macro => `${macro.id}:${macro.cell ? `${macro.cell.x},${macro.cell.y},${macro.cell.w},${macro.cell.h}` : startsWide(macro) ? "wide" : "auto"}`)
+  .map(macro => `${macro.id}:${macro.cell ? `${macro.cell.x},${macro.cell.y},${macro.cell.w},${macro.cell.h}` : macro.kind === "strip" ? "strip" : startsWide(macro) ? "wide" : "auto"}`)
   .join(" ");
 
 // La page où se trouve un bouton : la sienne si elle existe encore, sinon la première.

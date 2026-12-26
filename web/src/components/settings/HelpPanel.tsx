@@ -39,7 +39,7 @@ export function HelpPanel() {
       <dt>Ranger le pavé de boutons</dt>
       <dd>En plein écran, « Organiser » : glisse un bouton où tu veux, tire son coin pour l'agrandir. Le rangement est le même sur tous les appareils.</dd>
       <dt>Ajouter ou modifier un bouton depuis le pavé</dt>
-      <dd>Toujours avec « Organiser » : « Ajouter un bouton » ouvre l'éditeur, et toucher un bouton sans le glisser ouvre le sien. « Dupliquer » et « Supprimer » sont en haut de l'éditeur.</dd>
+      <dd>Toujours avec « Organiser » : « Ajouter » ouvre un tiroir sous la grille, rangé par famille. Une case sans réglage (une scène, la charge du PC, le volume d'une application qui joue) se pose d'un appui à la première place libre ; les autres ouvrent l'éditeur sur leurs réglages, et « Autre bouton… » l'ouvre sur le choix de l'action. Toucher un bouton sans le glisser ouvre le sien. « Dupliquer » et « Supprimer » sont en haut de l'éditeur.</dd>
       <dt>L'éditeur d'un bouton, en trois étapes</dt>
       <dd>D'abord l'action, à choisir parmi des cartes ; puis ses réglages ; enfin l'apparence, avec un aperçu du bouton éteint et allumé. Un nouveau bouton suit les étapes avec « Suivant » ; un bouton existant s'ouvre sur son apparence, et tu passes d'une étape à l'autre en touchant leurs pastilles.</dd>
       <dt>Pages de boutons</dt>
@@ -50,6 +50,8 @@ export function HelpPanel() {
       <dd>Dans l'éditeur, l'action « Titre de zone » pose une étiquette sur la grille pour séparer des groupes. « Appui long » donne une seconde action au bouton : celle d'un autre bouton, que tu peux masquer s'il ne sert qu'à ça. Trois petits points le signalent.</dd>
       <dt>Morceau en cours</dt>
       <dd>Dans l'éditeur, l'action « Case en direct » avec « Le morceau en cours » pose sur le pavé le titre, l'artiste et la pochette de ce qui joue sur le PC, avec précédent, lecture ou pause, et suivant. Une barre montre où en est le morceau quand le lecteur le dit. Si plusieurs lecteurs sont ouverts (Apple Music et une vidéo dans le navigateur, par exemple), ils s'affichent en haut de la case, une pastille verte sur ceux qui jouent : touche celui que la case doit montrer, ses commandes ne vont plus qu'à lui. Les boutons « Touche multimédia », eux, vont toujours au lecteur que Windows choisit.</dd>
+      <dt>Tuile de voie</dt>
+      <dd>« Fader », dans le tiroir « Ajouter », pose sur le pavé la tranche d'une voie : son fader vertical avec vumètre, son niveau et son Mute. Elle se règle comme sur la console (double appui pour 0 dB, doigt écarté pour le réglage fin), et toucher son nom ouvre le détail de la voie. Tire son coin pour lui donner de la hauteur.</dd>
       <dt>Cases en direct et curseurs</dt>
       <dd>Une case en direct peut aussi montrer le niveau d'une voie ou la charge du PC. L'action « Curseur de volume » pose un curseur sur le pavé : le niveau d'une voie, ou le volume d'une application qui joue.</dd>
       <dt>Icône d'un bouton</dt>
@@ -59,7 +61,7 @@ export function HelpPanel() {
       <dt>Épaisseur du trait des icônes</dt>
       <dd>Dans Réglages, rubrique « Interface » : fin, normal ou appuyé. Le choix vaut pour cet appareil seulement.</dd>
       <dt>Style et forme des boutons</dt>
-      <dd>Dans Réglages, rubrique « Interface » : plein, contour ou discret, et coins doux, angles vifs ou gélule, pour tout le pavé sur cet appareil. Un bouton peut faire exception : à l'étape « Apparence » de son éditeur, sous « Plus d'options ».</dd>
+      <dd>Dans Réglages, rubrique « Interface » : plein, contour, discret ou teinté (le style d'origine sur tablette), et coins doux, angles vifs ou gélule, pour tout le pavé sur cet appareil. Un bouton peut faire exception : à l'étape « Apparence » de son éditeur, sous « Plus d'options ».</dd>
       <dt>Palette d'une page</dt>
       <dd>Sur le pavé, « Organiser » puis « Palette » : six jeux de teintes pour la page ouverte. Les boutons colorés changent tout de suite ; un bouton en couleur libre garde la sienne.</dd>
       <dt>Dossier de boutons</dt>

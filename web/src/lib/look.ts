@@ -9,6 +9,7 @@ export const BUTTON_STYLES: Choices<Exclude<ButtonStyle, "">> = [
   ["solid", "Plein"],
   ["outline", "Contour"],
   ["subtle", "Discret"],
+  ["tinted", "Teinté"],
 ];
 export const BUTTON_SHAPES: Choices<Exclude<ButtonShape, "">> = [
   ["rounded", "Coins doux"],
@@ -19,6 +20,8 @@ export const BUTTON_SHAPES: Choices<Exclude<ButtonShape, "">> = [
 export type PadStyle = (typeof BUTTON_STYLES)[number][0];
 export type PadShape = (typeof BUTTON_SHAPES)[number][0];
 export const DEFAULT_PAD_STYLE: PadStyle = "solid";
+// Sur tablette, un appareil qui n'a rien choisi prend le style teinté de la nouvelle interface.
+export const TABLET_PAD_STYLE: PadStyle = "tinted";
 export const DEFAULT_PAD_SHAPE: PadShape = "rounded";
 
 const captionOf = <T extends string>(choices: Choices<T>, value: T) => choices.find(([key]) => key === value)?.[1] ?? "";

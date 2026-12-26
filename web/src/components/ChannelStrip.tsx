@@ -13,7 +13,7 @@ import type { Bank, Channel } from "../types";
 import { openSheet } from "../ui";
 
 // Sorties vers lesquelles une entrée est envoyée, en pastilles sous son nom.
-function Routes({ channel, routes }: { channel: Channel; routes: string[] }) {
+export function Routes({ channel, routes }: { channel: Channel; routes: string[] }) {
   const active = routes.filter((_, routeIndex) => channel.routes?.[routeIndex]);
   return (
     <span className="channel-routes">
