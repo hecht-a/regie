@@ -86,6 +86,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/scenes/save", s.protect(s.scene(s.hub.SaveScene)))
 	mux.HandleFunc("POST /api/scenes/apply", s.protect(s.scene(s.hub.ApplyScene)))
 	mux.HandleFunc("POST /api/scenes/delete", s.protect(s.scene(s.hub.DeleteScene)))
+	mux.HandleFunc("POST /api/scenes/rename", s.protect(s.renameScene))
 	mux.HandleFunc("POST /api/presets/apply", s.protect(s.preset(s.hub.ApplyPreset)))
 	mux.HandleFunc("POST /api/presets/save", s.protect(s.preset(s.hub.SavePreset)))
 	mux.HandleFunc("POST /api/presets/delete", s.protect(s.deletePreset))
@@ -601,6 +602,17 @@ func (s *Server) scene(action func(context.Context, string) error) http.HandlerF
 		if decode(w, r, &request) {
 			reply(w, action(r.Context(), request.Name))
 		}
+	}
+}
+
+// renameScene donne un nouveau nom à une scène.
+func (s *Server) renameScene(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Name string `json:"name"`
+		To   string `json:"to"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.RenameScene(r.Context(), request.Name, request.To))
 	}
 }
 

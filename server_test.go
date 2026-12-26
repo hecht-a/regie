@@ -317,6 +317,56 @@ func TestScenesAreSavedRecalledAndDeleted(t *testing.T) {
 	waitForState(t, stream, func(state State) bool { return len(state.Scenes) == 0 })
 }
 
+func TestASceneIsRenamedWithTheButtonsThatUseIt(t *testing.T) {
+	server := startServerWithStore(t, ConfigStore{path: filepath.Join(t.TempDir(), "config.json")})
+	stream := openStream(t, server)
+	waitForState(t, stream, func(State) bool { return true }) // une scène ne s'enregistre qu'une fois Voicemeeter joint
+	post(t, server, "/api/scenes/save", `{"name":"Calme"}`)
+	post(t, server, "/api/scenes/save", `{"name":"Jeu"}`)
+	waitForState(t, stream, func(state State) bool { return state.ActiveScene == "Jeu" })
+	for _, button := range []string{
+		`{"label":"Rappel","kind":"scene","scene":"Jeu"}`,
+		`{"index":1,"label":"Manette","mode":"pulse","showIf":"scene","showScene":"Jeu"}`,
+	} {
+		if status := post(t, server, "/api/macros/save", button); status != http.StatusNoContent {
+			t.Fatalf("bouton %s : statut %d", button, status)
+		}
+	}
+	waitForState(t, stream, func(state State) bool { return len(state.Macros) == 2 })
+
+	if status := post(t, server, "/api/scenes/rename", `{"name":"Jeu","to":"  Soirée  "}`); status != http.StatusNoContent {
+		t.Fatalf("renommage : statut %d", status)
+	}
+	state := waitForState(t, stream, func(state State) bool { return slices.Equal(state.Scenes, []string{"Calme", "Soirée"}) })
+	if state.ActiveScene != "Soirée" {
+		t.Errorf("scène active : %q ; elle doit suivre le nouveau nom", state.ActiveScene)
+	}
+	if recall := macroByLabel(t, state, "Rappel"); recall.Scene != "Soirée" {
+		t.Errorf("bouton de rappel : scène %q", recall.Scene)
+	}
+	if shown := macroByLabel(t, state, "Manette"); shown.ShowScene != "Soirée" || shown.Dormant {
+		t.Errorf("bouton conditionnel : %+v", shown)
+	}
+	// Le bouton rappelle toujours la scène, sous son nouveau nom.
+	if status := post(t, server, "/api/macros/trigger", `{"id":`+strconv.Itoa(macroByLabel(t, state, "Rappel").ID)+`,"on":true}`); status != http.StatusNoContent {
+		t.Errorf("rappel après renommage : statut %d", status)
+	}
+
+	for body, reason := range map[string]string{
+		`{"name":"Soirée","to":"Calme"}`:  "nom déjà pris",
+		`{"name":"Absente","to":"Autre"}`: "scène inconnue",
+		`{"name":"Soirée","to":"   "}`:    "nom vide",
+	} {
+		if status := post(t, server, "/api/scenes/rename", body); status != http.StatusBadRequest {
+			t.Errorf("%s : statut %d ; attendu 400", reason, status)
+		}
+	}
+	// Renommer une scène sous son propre nom ne change rien.
+	if status := post(t, server, "/api/scenes/rename", `{"name":"Soirée","to":"Soirée"}`); status != http.StatusNoContent {
+		t.Errorf("même nom : statut %d", status)
+	}
+}
+
 func TestConfigurationSurvivesARestart(t *testing.T) {
 	store := ConfigStore{path: filepath.Join(t.TempDir(), "config.json")}
 	first := startServerWithStore(t, store)

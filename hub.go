@@ -796,6 +796,33 @@ func (h *Hub) DeleteScene(ctx context.Context, name string) error {
 	})
 }
 
+// RenameScene renomme une scène. Les boutons qui la rappellent, ou qui n'apparaissent
+// qu'avec elle, la suivent sous son nouveau nom.
+func (h *Hub) RenameScene(ctx context.Context, name, to string) error {
+	return h.do(ctx, func() error {
+		to, err := normalizeName(to)
+		if err != nil {
+			return invalid(err)
+		}
+		index := h.config.sceneIndex(name)
+		if index < 0 {
+			return invalid(fmt.Errorf("scène inconnue : %q", name))
+		}
+		if to == name {
+			return nil
+		}
+		if h.config.sceneIndex(to) >= 0 {
+			return invalid(fmt.Errorf("une scène s'appelle déjà %q", to))
+		}
+		updated := h.config
+		updated.Scenes = slices.Clone(h.config.Scenes)
+		updated.Scenes[index].Name = to
+		updated.Macros = slices.Clone(h.config.Macros)
+		updated.renameScene(name, to)
+		return h.saveConfig(updated)
+	})
+}
+
 // RestartEngine redémarre le moteur audio de Voicemeeter (utile quand un périphérique décroche).
 func (h *Hub) RestartEngine(ctx context.Context) error {
 	return h.do(ctx, func() error {

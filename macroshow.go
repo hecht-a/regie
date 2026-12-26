@@ -81,6 +81,22 @@ func (c *Config) forgetScene(name string) {
 	}
 }
 
+// renameScene suit une scène renommée : elle reste la scène active si elle l'était, et les
+// boutons qui la rappellent ou qui n'apparaissent qu'avec elle prennent son nouveau nom.
+func (c *Config) renameScene(name, to string) {
+	if c.ActiveScene == name {
+		c.ActiveScene = to
+	}
+	for i := range c.Macros {
+		if c.Macros[i].Kind == macroKindScene && c.Macros[i].Scene == name {
+			c.Macros[i].Scene = to
+		}
+		if c.Macros[i].ShowIf == showIfScene && c.Macros[i].ShowScene == name {
+			c.Macros[i].ShowScene = to
+		}
+	}
+}
+
 // dormant dit si un bouton conditionnel est en sommeil : sa condition n'est pas remplie.
 // Tant qu'on ne sait pas encore si son application est ouverte, il reste visible.
 func (h *Hub) dormant(macro Macro) bool {
