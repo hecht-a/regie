@@ -49,7 +49,7 @@ export function HelpPanel() {
       <dt>Titre de zone et appui long</dt>
       <dd>Dans l'éditeur, l'action « Titre de zone » pose une étiquette sur la grille pour séparer des groupes. « Appui long » donne une seconde action au bouton : celle d'un autre bouton, que tu peux masquer s'il ne sert qu'à ça. Trois petits points le signalent.</dd>
       <dt>Morceau en cours</dt>
-      <dd>Dans l'éditeur, l'action « Case en direct » avec « Le morceau en cours » pose sur le pavé le titre, l'artiste et la pochette de ce qui joue sur le PC, avec précédent, lecture ou pause, et suivant.</dd>
+      <dd>Dans l'éditeur, l'action « Case en direct » avec « Le morceau en cours » pose sur le pavé le titre, l'artiste et la pochette de ce qui joue sur le PC, avec précédent, lecture ou pause, et suivant. Une barre montre où en est le morceau quand le lecteur le dit. Si plusieurs lecteurs sont ouverts (Apple Music et une vidéo dans le navigateur, par exemple), ils s'affichent en haut de la case, une pastille verte sur ceux qui jouent : touche celui que la case doit montrer, ses commandes ne vont plus qu'à lui. Les boutons « Touche multimédia », eux, vont toujours au lecteur que Windows choisit.</dd>
       <dt>Cases en direct et curseurs</dt>
       <dd>Une case en direct peut aussi montrer le niveau d'une voie ou la charge du PC. L'action « Curseur de volume » pose un curseur sur le pavé : le niveau d'une voie, ou le volume d'une application qui joue.</dd>
       <dt>Icône d'un bouton</dt>

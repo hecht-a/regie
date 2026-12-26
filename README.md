@@ -198,8 +198,11 @@ runtime à installer.
 - **Morceau en cours** : une case du pavé (action « Case en direct ») affiche le titre,
   l'artiste et la pochette de ce qui joue sur le PC, avec précédent, lecture ou pause, et
   suivant. Régie le lit auprès de Windows, pour tout lecteur qui s'y annonce (Spotify,
-  Apple Music, un navigateur) ; il est relu toutes les deux secondes tant qu'un appareil
-  regarde.
+  Apple Music, un navigateur) ; il est relu chaque seconde tant qu'un appareil regarde.
+  Une barre montre où en est le morceau quand le lecteur annonce sa durée. Quand plusieurs
+  lecteurs sont ouverts, la case les liste : on choisit celui qu'elle montre, et ses
+  commandes ne vont qu'à lui (les boutons « Touche multimédia » restent des touches du
+  clavier, que Windows adresse au lecteur de son choix).
 - **Cases en direct et curseurs** : une case en direct peut aussi montrer le niveau d'une
   voie (son vumètre ; la toucher ouvre son panneau) ou la charge du PC. L'action
   « Curseur de volume » pose un curseur sur le pavé, pour le niveau d'une voie ou le
