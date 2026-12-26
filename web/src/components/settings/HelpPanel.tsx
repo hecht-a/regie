@@ -11,7 +11,7 @@ export function HelpPanel() {
       <dt>Couleur, solo et sorties d'une voie</dt>
       <dd>Touche son nom pour ouvrir son panneau.</dd>
       <dt>Renommer une voie</dt>
-      <dd>Dans son panneau : un émoji, un nom, puis « Renommer ». Le nom change aussi dans Voicemeeter ; un nom vide rend à la voie son nom d'origine.</dd>
+      <dd>Dans son panneau : une icône (le bouton à gauche du nom), un nom, puis « Renommer ». Le nom change aussi dans Voicemeeter ; un nom vide rend à la voie son nom d'origine.</dd>
       <dt>Changer de casque ou de carte son</dt>
       <dd>Dans le panneau d'une entrée ou d'une sortie matérielle, « Changer » liste les périphériques du PC. Choisis-en un, puis « Brancher ».</dd>
       <dt>Baisser une seule application</dt>
@@ -50,8 +50,12 @@ export function HelpPanel() {
       <dd>Dans l'éditeur, l'action « Case en direct » avec « Le morceau en cours » pose sur le pavé le titre, l'artiste et la pochette de ce qui joue sur le PC, avec précédent, lecture ou pause, et suivant.</dd>
       <dt>Cases en direct et curseurs</dt>
       <dd>Une case en direct peut aussi montrer le niveau d'une voie ou la charge du PC. L'action « Curseur de volume » pose un curseur sur le pavé : le niveau d'une voie, ou le volume d'une application qui joue.</dd>
+      <dt>Icône d'un bouton</dt>
+      <dd>Dans l'éditeur, la ligne « Icône » ouvre le sélecteur : les icônes de Régie par thème, avec une recherche. Un bouton qui s'allume a deux emplacements, « Au repos » et « Allumé » : sans second choix, la même icône passe du trait au plein. « Utiliser un émoji à la place » garde les émojis à portée.</dd>
       <dt>Image sur un bouton</dt>
-      <dd>Dans l'éditeur, « Choisir une image » remplace l'émoji par une photo ou un logo de ton appareil. L'image est réduite avant d'être envoyée au PC.</dd>
+      <dd>Dans le sélecteur d'icône, l'onglet « Image » remplace l'icône par une photo ou un logo de ton appareil. L'image est réduite avant d'être envoyée au PC.</dd>
+      <dt>Épaisseur du trait des icônes</dt>
+      <dd>Dans Réglages, rubrique « Interface » : fin, normal ou appuyé. Le choix vaut pour cet appareil seulement.</dd>
       <dt>Icône seule, taille, couleur allumé</dt>
       <dd>Dans l'éditeur d'un bouton : « Affichage » cache le libellé ou l'icône, « Taille » grossit l'icône et le texte ou les ajuste à la case, et une seconde couleur peut marquer le bouton quand il est allumé.</dd>
       <dt>Savoir ce qui marche chez toi</dt>

@@ -19,9 +19,9 @@ runtime à installer.
   rien) ; double appui sur un fader pour revenir à 0 dB ; appui sur le nom d'une voie
   pour ouvrir son panneau (réglage au demi-dB, couleur, mute, solo, envoi vers chaque
   sortie).
-- **Nom d'une voie** : dans son panneau, un champ la renomme et lui donne un émoji,
-  affiché devant son nom. Le nom est celui de Voicemeeter (il change aussi sur le PC) ;
-  l'émoji est gardé par Régie. Un nom vide rend à la voie son nom d'origine.
+- **Nom d'une voie** : dans son panneau, un champ la renomme et un bouton lui donne une
+  icône, affichée devant son nom. Le nom est celui de Voicemeeter (il change aussi sur le
+  PC) ; l'icône est gardée par Régie. Un nom vide rend à la voie son nom d'origine.
 - **Périphérique audio** : le panneau d'une entrée ou d'une sortie matérielle montre le
   périphérique sur lequel elle est branchée. « Changer » liste ceux du PC, tels que
   Voicemeeter les propose, rangés par pilote (WDM, MME, KS, et ASIO pour la sortie A1) ;
@@ -119,14 +119,13 @@ runtime à installer.
     ensuite sur le bouton voulu dans MacroButtons, en le tenant un instant, et Régie
     remplit le numéro (dix secondes pour le faire). « Tester » envoie un appui bref au
     numéro saisi ;
-  - un **libellé**, une **icône** (un émoji) et une **couleur** (palette ou couleur
-    libre) : le texte passe au sombre ou au blanc selon la teinte, pour rester lisible ;
+  - un **libellé**, une **icône** et une **couleur** (palette ou couleur libre) : le
+    texte et l'icône passent au sombre ou au blanc selon la teinte, pour rester lisibles ;
   - son **type** : « Impulsion » l'enfonce puis le relâche, « Deux positions » suit
     l'état du bouton, « Maintenu » le garde enfoncé tant que le doigt reste posé ;
   - en option, un **affichage** (icône et libellé, icône seule ou libellé seul), une
     **taille** d'icône et de texte (petite, normale, grande, ou ajustée à la case du
-    pavé), une **couleur quand il est allumé**, et une bibliothèque d'icônes rangée par
-    thème ;
+    pavé) et une **couleur quand il est allumé** ;
   - en option, une **double largeur**, un **groupe** (les boutons d'un même groupe sont
     rangés sous un intertitre) et un **second appui de confirmation**.
 
@@ -151,12 +150,12 @@ runtime à installer.
   le PC relâche de lui-même si la tablette se tait pendant 1,5 s.
 - **Touches multimédia** : un bouton peut presser lecture / pause, piste suivante, piste
   précédente ou arrêt sur le PC, comme la touche du clavier ; c'est le lecteur en cours
-  qui y répond. Le bouton porte le symbole de la touche, sauf si un émoji est choisi.
+  qui y répond. Le bouton porte l'icône de la touche, sauf si une autre est choisie.
 - **Ouvrir une application du PC** : autre action possible. L'éditeur propose les
   raccourcis du menu Démarrer du PC (celui du compte et celui commun à tous) et les
   applications installées par le Microsoft Store (Apple Music, par exemple), relus à
   chaque ouverture, avec une recherche. Le bouton porte l'icône de l'application, sauf
-  si un émoji est choisi. Si l'application est déjà ouverte, sa fenêtre revient à
+  si une autre est choisie. Si l'application est déjà ouverte, sa fenêtre revient à
   l'écran, même réduite dans la barre des tâches, au lieu d'en lancer une seconde ;
   sinon l'appui équivaut à un double-clic sur le raccourci, et Régie passe la fenêtre
   devant les autres dès qu'elle paraît (cas d'une application rangée dans la zone de
@@ -195,7 +194,18 @@ runtime à installer.
   voie (son vumètre ; la toucher ouvre son panneau) ou la charge du PC. L'action
   « Curseur de volume » pose un curseur sur le pavé, pour le niveau d'une voie ou le
   volume d'une application du mélangeur de Windows.
-- **Image d'un bouton** : une photo ou un logo de l'appareil à la place de l'émoji. La
+- **Icônes de Régie** : un jeu d'icônes sobres dessiné pour l'application (son, musique,
+  jeu et discussion, PC et écran, divers, et les gestes propres à Régie), à choisir dans
+  un sélecteur rangé par thème, avec une recherche. Elles prennent la couleur du texte du
+  bouton. Un bouton qui s'allume (deux positions, maintenu) montre son icône en trait au
+  repos et pleine une fois allumé ; on peut aussi lui choisir une autre icône pour l'état
+  allumé (un micro, puis un micro barré). Les voies portent les mêmes icônes. Un émoji
+  reste possible, par « Utiliser un émoji à la place » ; les boutons et les voies qui en
+  portent déjà un le gardent.
+- **Réglages › Interface** : l'épaisseur du trait des icônes (fin, normal, appuyé), retenue
+  appareil par appareil.
+- **Image d'un bouton** : une photo ou un logo de l'appareil à la place de l'icône, dans
+  l'onglet « Image » du sélecteur. La
   tablette la réduit à 256 px et l'envoie en PNG, sans les informations que porte une
   photo ; le PC la range dans `images\` et la supprime quand plus aucun bouton ne s'en
   sert.
@@ -208,8 +218,8 @@ runtime à installer.
 - **Reprise de connexion** : au réveil de l'appareil ou après une coupure du réseau,
   l'affichage est estompé et bloqué tant que l'état réel n'est pas revenu du PC.
 
-Voies masquées, ordre, couleurs, émojis, scènes, effets enregistrés et boutons macro sont enregistrés sur le PC et
-partagés par tous les appareils. Le verrou et la largeur des macros sont propres à
+Voies masquées, ordre, couleurs, icônes, scènes, effets enregistrés et boutons macro sont enregistrés sur le PC et
+partagés par tous les appareils. Le verrou, la largeur des macros et l'épaisseur du trait des icônes sont propres à
 chaque appareil.
 
 Sur une tablette dédiée, régler l'écran pour qu'il reste allumé : la page ne peut pas
@@ -280,7 +290,7 @@ jour » lui repose la question tout de suite.
 | `--install` / `--uninstall` | Ajoute ou retire le lancement à l'ouverture de session |
 
 Les données sont dans `%APPDATA%\regie\` : `token` (code d'accès), `config.json` (voies
-masquées, ordre, couleurs, émojis, scènes, effets enregistrés et boutons macro), `images\` (images des boutons) et `server.log` (journal). Supprimer `token` en
+masquées, ordre, couleurs, icônes, scènes, effets enregistrés et boutons macro), `images\` (images des boutons) et `server.log` (journal). Supprimer `token` en
 génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
 
 ## Sécurité
