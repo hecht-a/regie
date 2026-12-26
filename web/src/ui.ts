@@ -1,4 +1,5 @@
 import { errorMessage } from "./api";
+import type { PadShape, PadStyle } from "./lib/look";
 import { STORAGE_KEYS, store, storeFlag } from "./lib/storage";
 import { getState, setState, type IconStroke, type Screen, type SettingsTab, type ShownTab } from "./store";
 import type { Bank, LinkSelection } from "./types";
@@ -68,6 +69,16 @@ export function closeMacroEditor() {
 export function setIconStroke(iconStroke: IconStroke) {
   store(STORAGE_KEYS.iconStroke, iconStroke);
   setState({ iconStroke });
+}
+
+export function setPadStyle(padStyle: PadStyle) {
+  store(STORAGE_KEYS.padStyle, padStyle);
+  setState({ padStyle });
+}
+
+export function setPadShape(padShape: PadShape) {
+  store(STORAGE_KEYS.padShape, padShape);
+  setState({ padShape });
 }
 
 export const openApps = () => setState({ apps: true });

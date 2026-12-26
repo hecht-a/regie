@@ -1,10 +1,13 @@
 import { memo, useEffect, useRef, useState, type ButtonHTMLAttributes } from "react";
 import { useInk } from "../hooks/useInk";
+import { usePagePalette } from "../hooks/usePagePalette";
 import { useSecondTap } from "../hooks/useSecondTap";
 import { colorProps } from "../lib/color";
 import { isDrawable } from "../lib/icons";
+import { DEFAULT_PAD_SHAPE, DEFAULT_PAD_STYLE } from "../lib/look";
 import { macroImageUrl } from "../lib/image";
 import { appIconUrl, holdMacro, MEDIA_KEYS, pulseMacro, releaseMacro, switchMacro, triggerLongPress } from "../macros";
+import { useStore } from "../store";
 import type { Macro, MacroShape } from "../types";
 import { showToast } from "../ui";
 import { Glyph, IconMark } from "./Glyph";
@@ -49,12 +52,16 @@ function hasIcon(macro: MacroShape) {
 // L'apparence d'un bouton macro : icône, libellé, couleur et encre assortie.
 export function MacroFace({ macro, label, active, ...attributes }: FaceProps) {
   const color = active && macro.colorOn ? macro.colorOn : macro.color;
-  const ref = useInk<HTMLButtonElement>(color);
+  const palette = usePagePalette(macro.page);
+  const ref = useInk<HTMLButtonElement>(color, palette);
+  // Le style et la forme du bouton, ou ceux du pavé ; ceux d'origine ne se notent pas.
+  const style = useStore(state => macro.style || state.padStyle);
+  const shape = useStore(state => macro.shape || state.padShape);
   const display = macro.display === "icon" && !hasIcon(macro) ? "" : macro.display ?? "";
   // Un titre de zone n'agit pas : il a l'allure d'un bouton plat, sans être pressable.
   if (macro.kind === "label") {
     return (
-      <button ref={ref} type="button" className="toggle macro macro-title" data-size={macro.size || undefined} tabIndex={-1} aria-disabled="true" {...colorProps(color)} {...attributes}>
+      <button ref={ref} type="button" className="toggle macro macro-title" data-size={macro.size || undefined} data-palette={palette} tabIndex={-1} aria-disabled="true" {...colorProps(color)} {...attributes}>
         <span className="macro-icon"><MacroIcon macro={macro} /></span>
         <span className="macro-label">{macro.label}</span>
       </button>
@@ -69,6 +76,9 @@ export function MacroFace({ macro, label, active, ...attributes }: FaceProps) {
       data-wide={Boolean(macro.wide)}
       data-display={display || undefined}
       data-size={macro.size || undefined}
+      data-style={style === DEFAULT_PAD_STYLE ? undefined : style}
+      data-shape={shape === DEFAULT_PAD_SHAPE ? undefined : shape}
+      data-palette={palette}
       data-long-press={macro.longPress ? "true" : undefined}
       // Sans libellé à l'écran, le bouton garde son nom pour qui ne le voit pas.
       aria-label={display === "icon" ? macro.label : undefined}

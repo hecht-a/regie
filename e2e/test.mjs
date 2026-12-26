@@ -43,8 +43,33 @@ const mixerLayout = () => evaluate(`(() => {
     macroColumns: getComputedStyle(document.getElementById("macro-list")).gridTemplateColumns.split(" ").length,
   };
 })()`);
+// L'éditeur de bouton va en trois étapes (action, réglages, apparence) : on s'y déplace par
+// leurs pastilles. Chaque aide se rend d'abord à l'étape où se trouve ce qu'elle touche.
+const editorStep = () => evaluate(`document.querySelector('#macro-steps [aria-current="step"]')?.dataset.step`);
+const goStep = name => tap(`#macro-steps [data-step="${name}"]`);
+const chooseAction = async kind => {
+  await goStep("action");
+  await tap(`#macro-actions [data-kind="${kind}"]`);
+  await goStep("settings");
+};
+const typeLabel = async text => {
+  await goStep("look");
+  await page.type("#macro-label", text);
+};
+// Un choix dans une bande de boutons (type, façon de couper, affichage, taille).
+const pick = (group, value) => tap(`#${group} [data-option="${value}"]`);
+const picked = group => evaluate(`document.getElementById(${JSON.stringify(group)})?.dataset.value`);
+const openMore = async () => {
+  await goStep("look");
+  if (await evaluate(`document.getElementById("macro-more-toggle").getAttribute("aria-expanded")`) !== "true") await tap("#macro-more-toggle");
+};
+const submitMacro = async () => {
+  await goStep("look");
+  await tap("#macro-submit");
+};
 // Choisit le premier émoji proposé (🎤) : il passe par le sélecteur d'icône, en second plan.
 const pickFirstEmoji = async () => {
+  await goStep("look");
   await tap("#macro-icon-open");
   await tap("#icon-emoji-toggle");
   await tap("#icon-emojis .icon-choices button");
@@ -503,21 +528,38 @@ await tap("#settings [data-settings-tab='macros']");
 check("sans bouton, la rubrique le dit", await visible("#settings-macros-empty") && !(await visible("#macro-form")));
 await tap("#macro-add");
 check("« Ajouter un bouton » ouvre l'éditeur à la place de la liste", await visible("#macro-form") && !(await visible("#macro-browser")));
+check("un nouveau bouton commence par son action, « Bouton de MacroButtons » choisi comme avant",
+  await editorStep() === "action" && await evaluate(`document.querySelector('#macro-actions [aria-checked="true"]').dataset.kind`) === ""
+  && await count("#macro-submit") === 0 && await count("#macro-back") === 0, await editorStep());
+check("les actions sont rangées en trois familles", (await texts("#macro-actions .editor-caption")).join("|") === "Sur les voies du mixeur|Sur le PC|Sur le pavé, sans appui"
+  && await count("#macro-actions .action-card") === 10, await texts("#macro-actions .editor-caption"));
+await tap("#macro-next");
+check("« Suivant » mène aux réglages de l'action", await editorStep() === "settings" && (await texts("#macro-action-line b"))[0] === "Bouton de MacroButtons", await editorStep());
+await tap("#macro-next");
+check("il ne quitte pas une étape incomplète", await editorStep() === "settings", await editorStep());
 await page.type("#macro-index", "3");
+await pick("macro-kind", "toggle");
+await tap("#macro-next");
+check("puis à l'apparence, où le bouton s'ajoute", await editorStep() === "look" && (await texts("#macro-submit"))[0] === "Ajouter" && await count("#macro-next") === 0, await editorStep());
 await page.type("#macro-label", "Micro coupé");
-await page.fill("#macro-kind", "toggle");
 await pickFirstEmoji();
 await tap("#macro-swatches .swatch", 1);          // rouge
+check("les réglages plus rares sont repliés", await count("#macro-more") === 0 && /double largeur/.test((await texts("#macro-more-toggle small"))[0]), await texts("#macro-more-toggle small"));
+await openMore();
 await tap("#macro-wide");
 const preview = await evaluate(`(() => {
   const button = document.querySelector("#macro-preview .macro");
   return [button.querySelector(".macro-label").textContent, button.querySelector(".macro-icon").textContent, button.dataset.color, button.dataset.mode, button.dataset.wide].join("|");
 })()`);
 check("l'aperçu suit la saisie", preview === "Micro coupé|🎤|red|toggle|true", preview);
+check("un bouton à deux positions se voit éteint et allumé, avec ce qu'il fait", await count("#macro-preview .macro") === 2
+  && (await texts("#macro-recap-title"))[0] === "N° 3 · deux positions", await texts("#macro-recap-title"));
+await tap("#macro-back");
+check("« Retour » revient aux réglages, sans rien perdre", await editorStep() === "settings" && await evaluate(`document.getElementById("macro-index").value`) === "3" && await picked("macro-kind") === "toggle");
 await tap("#macro-test");
 await sleep(300);
 check("« Tester » envoie un appui au numéro saisi", (await texts("#toast"))[0] === "Appui envoyé au bouton n° 3", await texts("#toast"));
-await tap("#macro-submit");
+await submitMacro();
 await sleep(400);
 check("le bouton est ajouté et la liste revient",
   (await texts("#toast"))[0] === "Bouton « Micro coupé » ajouté" && await visible("#macro-browser") && !(await visible("#macro-form"))
@@ -589,6 +631,7 @@ await tap("#settings [data-settings-tab='macros']");
 await tap("#settings-macros [data-action='edit']", 1);
 check("« Modifier » ouvre l'éditeur prérempli",
   (await texts("#macro-editor-title"))[0] === "Modifier « Jingle »" && await evaluate(`document.getElementById("macro-index").value + "|" + document.getElementById("macro-label").value + "|" + document.getElementById("macro-submit").textContent`) === "7|Jingle|Enregistrer");
+check("un bouton existant s'ouvre sur son apparence, « Enregistrer » à portée à chaque étape", await editorStep() === "look" && await count("#macro-duplicate") === 1 && await count("#macro-delete") === 1);
 await page.fill("#macro-label", "Générique");
 await tap("#macro-submit");
 await sleep(500);
@@ -611,21 +654,28 @@ await tap("#settings-close");
 section("Actions de Régie et détection du numéro");
 const tapMacro = async label => tap("#macro-list .macro", (await texts("#macro-list .macro-label")).indexOf(label));
 const macroPressed = async label => pressed("#macro-list .macro", (await texts("#macro-list .macro-label")).indexOf(label));
-const chooseAction = kind => page.fill("#macro-action", kind);
 await tap("#settings-open");
 await tap("#settings [data-settings-tab='macros']");
 await tap("#macro-add");
-await page.type("#macro-label", "Silence");
 await chooseAction("mute");
 const shownFields = () => evaluate(`[...document.querySelectorAll("#macro-form [data-action-fields]")].filter(f => !f.hidden).map(f => f.dataset.actionFields).join("|")`);
 check("l'éditeur ne montre que les champs de l'action choisie", await shownFields() === "mute gain|mute", await shownFields());
+await tap("#macro-next");
+await sleep(300);
+check("une action sur les voies exige au moins une voie", (await texts("#toast"))[0] === "Choisis au moins une voie" && await editorStep() === "settings", await texts("#toast"));
+await typeLabel("Silence");
+check("un bouton à impulsion n'a pas de couleur « allumé », un bouton de coupure si", await (async () => {
+  await openMore();
+  return await count("#macro-swatches-on") === 1;
+})());
 await tap("#macro-submit");
 await sleep(300);
-check("une action sur les voies exige au moins une voie", (await texts("#toast"))[0] === "Choisis au moins une voie" && await visible("#macro-form"), await texts("#toast"));
+check("enregistrer ramène à l'étape où il manque quelque chose", await editorStep() === "settings" && await visible("#macro-form"), await editorStep());
 await tap("#macro-channels .visibility", 0);
 await tap("#macro-channels .visibility", 1);
+await openMore();
 await page.type("#macro-group", "Régie");
-await tap("#macro-submit");
+await submitMacro();
 await sleep(400);
 check("le bouton d'action est décrit dans la liste", (await texts("#settings-macros li small")).at(-1) === "Coupe 2 voies · Régie", await texts("#settings-macros li small"));
 await api("/api/macros/save", { label: "Rappel Jeu", kind: "scene", scene: "Jeu", group: "Régie" });
@@ -657,6 +707,7 @@ check("le bouton de scène la rappelle", !(await gains())[5].includes("30,0") &&
 await tap("#settings-open");
 await tap("#settings [data-settings-tab='macros']");
 await tap("#macro-add");
+await goStep("settings");
 await tap("#macro-learn");
 check("« Détecter » attend un appui dans MacroButtons",
   await evaluate(`document.getElementById("macro-learn").disabled + "|" + document.getElementById("macro-learn").textContent`) === "true|Appuie dans MacroButtons…");
@@ -896,9 +947,10 @@ const pinnedActions = await evaluate(`(() => {
   body.scrollTop = 0;
   const area = body.getBoundingClientRect();
   const room = id => Math.round(area.bottom - document.getElementById(id).getBoundingClientRect().bottom);
-  return { scrollable: body.scrollHeight > body.clientHeight, submit: room("macro-submit"), cancel: room("macro-cancel") };
+  return { scrollable: body.scrollHeight > body.clientHeight, submit: room("macro-next"), cancel: room("macro-cancel") };
 })()`);
-check("« Annuler » et « Ajouter » se voient sans défiler", pinnedActions.scrollable && pinnedActions.submit >= 0 && pinnedActions.cancel >= 0, pinnedActions);
+check("« Annuler » et « Suivant » se voient sans défiler", pinnedActions.scrollable && pinnedActions.submit >= 0 && pinnedActions.cancel >= 0, pinnedActions);
+await openMore();
 const editorFit = await settingsFit("#macro-submit");
 check("l'éditeur de bouton défile jusqu'à « Ajouter »", editorFit.sheet - editorFit.body <= 24 && editorFit.last <= editorFit.body, editorFit);
 const swatchRing = await evaluate(`(() => {
@@ -937,7 +989,7 @@ section("Boutons d'application");
 await tap("#settings-open");
 await tap("#settings [data-settings-tab='macros']");
 await tap("#macro-add");
-await page.type("#macro-label", "Parties");
+await typeLabel("Parties");
 await chooseAction("app");
 await sleep(700);
 await evaluate(`document.getElementById("macro-apps").scrollIntoView({ block: "center" })`);
@@ -945,9 +997,9 @@ await sleep(500);
 check("l'éditeur propose les applications du menu Démarrer du PC",
   (await texts("#macro-apps .app-choice")).join("|") === "Bloc-notes|Discord|Échecs|Navigateur|OBS Studio|Spotify", await texts("#macro-apps .app-choice"));
 check("chaque application a son icône", await evaluate(`[...document.querySelectorAll("#macro-apps img")].filter(image => image.complete && image.naturalWidth === 96).length`) === 6);
-await tap("#macro-submit");
+await submitMacro();
 await sleep(300);
-check("un bouton d'application exige une application", (await texts("#toast"))[0] === "Choisis une application" && await visible("#macro-form"), await texts("#toast"));
+check("un bouton d'application exige une application", (await texts("#toast"))[0] === "Choisis une application" && await editorStep() === "settings", await texts("#toast"));
 await page.type("#macro-app-search", "echec");
 // La touche « Rechercher » du clavier : elle referme le clavier, sans enregistrer le bouton.
 await evaluate(`document.getElementById("toast").hidden = true`);
@@ -966,7 +1018,7 @@ const chosenApp = await evaluate(`(() => {
 check("l'application choisie met son icône sur l'aperçu, sans toucher au libellé saisi", chosenApp === "Échecs|Parties|/api/apps/icon?id=demo:Jeux/Echecs.url", chosenApp);
 await page.fill("#macro-app-search", "spot");
 check("elle reste en tête de liste quand la recherche change", (await texts("#macro-apps .app-choice")).join("|") === "Échecs|Spotify", await texts("#macro-apps .app-choice"));
-await tap("#macro-submit");
+await submitMacro();
 await sleep(400);
 check("le bouton est décrit dans la liste des réglages", (await texts("#settings-macros li small")).at(-1) === "Ouvre Echecs", await texts("#settings-macros li small"));
 check("avec l'icône de l'application", await evaluate(`Boolean(document.querySelector("#settings-macros li:last-child .macro-chip img.app-icon"))`));
@@ -997,40 +1049,40 @@ const lastDescription = async () => (await texts("#settings-macros li small")).a
 await tap("#settings-open");
 await tap("#settings [data-settings-tab='macros']");
 await tap("#macro-add");
-await page.type("#macro-label", "Suivant");
+await typeLabel("Suivant");
 await chooseAction("media");
 check("une touche multimédia n'a qu'un réglage : la touche", await shownFields() === "media", await shownFields());
 await page.fill("#macro-media", "next");
 const mediaGlyph = await evaluate(`document.querySelector("#macro-preview .macro-icon .glyph")?.dataset.icon`);
 check("l'aperçu porte l'icône de la touche", mediaGlyph === "skip-forward", mediaGlyph);
-await tap("#macro-submit");
+await submitMacro();
 await sleep(400);
 check("le bouton est décrit par sa touche", await lastDescription() === "Touche « Piste suivante »", await lastDescription());
 
 await tap("#macro-add");
-await page.type("#macro-label", "Tousser");
+await typeLabel("Tousser");
 await chooseAction("mute");
 check("une coupure propose sa façon de couper", await shownFields() === "mute gain|mute", await shownFields());
-await page.fill("#macro-mute-style", "cough");
-check("tousser agit dès l'appui : rien à confirmer", await evaluate(`document.getElementById("macro-confirm").disabled`)
+await pick("macro-mute-style", "cough");
+check("tousser agit dès l'appui : rien à confirmer", await evaluate(`document.getElementById("macro-confirm") === null`)
   && /tant que le doigt reste posé/.test((await texts("#macro-form [data-action-hint='mute']"))[0]), await texts("#macro-form [data-action-hint='mute']"));
 await tap("#macro-channels .visibility", 0);
-await tap("#macro-submit");
+await submitMacro();
 await sleep(400);
 check("le bouton « tousser » est décrit dans la liste", await lastDescription() === "Coupe 1 voie tant qu'on appuie", await lastDescription());
 
 await tap("#macro-add");
-await page.type("#macro-label", "Retour micro");
+await typeLabel("Retour micro");
 await chooseAction("route");
 const linkChoice = await evaluate(`[document.querySelectorAll("#macro-link-strip option").length, document.querySelectorAll("#macro-link-route option").length,
   document.getElementById("macro-link-strip").value, document.getElementById("macro-link-route").value].join("|")`);
 check("un bouton de lien choisit une entrée et une sortie de ce Voicemeeter", await shownFields() === "route" && linkChoice === "8|8|0|A1", linkChoice);
-await tap("#macro-submit");
+await submitMacro();
 await sleep(400);
 check("le bouton de lien est décrit par ses deux bouts", /^Lien .+ → A1$/.test(await lastDescription()), await lastDescription());
 await tap("#settings-macros [data-action='edit']", await count("#settings-macros [data-action='edit']") - 2);   // Tousser
 check("l'éditeur rouvre un bouton « tousser » tel quel",
-  await evaluate(`document.getElementById("macro-mute-style").value + "|" + document.querySelectorAll('#macro-channels .visibility[aria-pressed="true"]').length`) === "cough|1");
+  await evaluate(`document.getElementById("macro-mute-style").dataset.value + "|" + document.querySelectorAll('#macro-channels .visibility[aria-pressed="true"]').length`) === "cough|1");
 await tap("#macro-cancel");
 await tap("#settings-close");
 await sleep(400);
@@ -1379,20 +1431,21 @@ const cellsBefore = await padCells();
 await tap("#pad-add");
 await sleep(500);
 check("« Ajouter un bouton » ouvre l'éditeur depuis le pavé", await settingsOpened() && await editorTitle() === "Nouveau bouton" && await visible("#macro-form"), await editorTitle());
-await page.type("#macro-label", "Micro pavé");
+await typeLabel("Micro pavé");
 await chooseAction("mute");
 await tap("#macro-channels .visibility", 0);
 await pickFirstEmoji();
 await tap("#macro-swatches .swatch", 1);
+await openMore();
 await tap("#macro-swatches-on .swatch", 4);
-await page.fill("#macro-display", "icon");
-await page.fill("#macro-size", "fit");
+await pick("macro-display", "icon");
+await pick("macro-size", "fit");
 const previewLook = await evaluate(`(() => {
   const face = document.querySelector("#macro-preview .macro");
   return face.dataset.display + "|" + face.dataset.size + "|" + getComputedStyle(face.querySelector(".macro-label")).display + "|" + face.querySelector(".macro-icon").textContent;
 })()`);
 check("l'aperçu montre l'icône seule, à la taille choisie", previewLook === "icon|fit|none|🎤", previewLook);
-await tap("#macro-submit");
+await submitMacro();
 await sleep(800);
 check("le bouton enregistré, on revient au pavé, toujours en rangement", !(await settingsOpened()) && await padCells() === cellsBefore + 1 && await visible("#pad-arrange-done"), await padCells());
 const addedLook = await evaluate(`(() => {
@@ -1406,7 +1459,7 @@ check("il n'affiche que son icône, en grand, et garde son nom pour la lecture d
 await tap(padButton("Micro pavé"));
 await sleep(600);
 check("toucher un bouton pendant le rangement ouvre son éditeur", await settingsOpened() && await editorTitle() === "Modifier « Micro pavé »"
-  && await evaluate(`document.getElementById("macro-display").value + "|" + document.getElementById("macro-size").value`) === "icon|fit", await editorTitle());
+  && await picked("macro-display") + "|" + await picked("macro-size") === "icon|fit" && await editorStep() === "look", await editorTitle());
 check("l'éditeur ouvert depuis le pavé ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
 await tap("#macro-duplicate");
 await sleep(800);
@@ -1453,9 +1506,14 @@ check("ajouter une page donne deux onglets et ouvre la nouvelle, vide", await pa
   && await evaluate(`document.querySelector('#pad-pages [aria-selected="true"]').textContent`) === "Musique" && await padCells() === 0, await pageTabs());
 await tap("#pad-add");
 await sleep(500);
-check("un nouveau bouton va sur la page ouverte", await evaluate(`document.getElementById("macro-page").value`) === "Musique");
+await openMore();
+check("un nouveau bouton va sur la page ouverte", await evaluate(`document.getElementById("macro-page").value`) === "Musique" && (await texts("#macro-recap small")).includes("Page Musique"), await texts("#macro-recap small"));
 await page.type("#macro-label", "Zone musique");
 await chooseAction("label");
+check("un titre de zone n'a ni appui long, ni second appui, ni bouton à masquer", await count("#macro-long-press") === 0 && await count("#macro-confirm") === 0 && await (async () => {
+  await openMore();
+  return await count("#macro-hidden") === 0 && await count("#macro-display") === 0;
+})());
 await tap("#macro-submit");
 await sleep(800);
 check("un titre de zone se pose sur la grille, sans être un bouton qui agit", await count("#macro-list .macro-cell .macro-title") === 1 && await padCells() === 1
@@ -1615,7 +1673,7 @@ check("la barre du haut porte les icônes de Régie", await glyphOf("#settings-o
 await tap("#settings-open");
 await tap("#settings [data-settings-tab='macros']");
 await tap("#macro-add");
-await page.type("#macro-label", "Parole");
+await typeLabel("Parole");
 await tap("#macro-icon-open");
 check("le sélecteur range les icônes par thème", (await texts("#icon-picker .icon-set-caption")).join("|") === "Régie|Son|Musique|Jeu et discussion|PC et écran|Divers" && await count("[data-icon-choice]") > 65, await count("[data-icon-choice]"));
 check("un bouton à impulsion n'a qu'une icône : pas d'emplacement « Allumé »", await count("#icon-slot-on") === 0 && await count("#icon-emojis") === 0);
@@ -1630,6 +1688,7 @@ check("le sélecteur fermé, l'éditeur est toujours là", await count("#icon-pi
 
 await chooseAction("mute");
 await tap("#macro-channels .visibility", 0);
+await goStep("look");
 await tap("#macro-icon-open");
 await tap("[data-icon-choice='mic']");
 await tap("#icon-slot-on");
@@ -1639,7 +1698,8 @@ check("un bouton qui s'allume a deux icônes : en trait au repos, puis celle de 
 check("le sélecteur ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
 await tap("#icon-picker-close");
 check("la ligne « Icône » résume le choix", (await texts("#macro-icon-summary"))[0] === "Micro · allumé : Micro coupé", await texts("#macro-icon-summary"));
-await tap("#macro-submit");
+check("l'éditeur en trois étapes ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
+await submitMacro();
 await sleep(700);
 await tap("#settings-close");
 const paroleGlyph = () => evaluate(`(() => {
@@ -1689,6 +1749,120 @@ await tap("#icon-strokes [data-stroke='thin']");
 check("« Fin » les affine", await strokeWidth() === "1.5px", await strokeWidth());
 await tap("#icon-strokes [data-stroke='normal']");
 await tap("#settings-close");
+
+section("Style, forme et palette des boutons");
+const faceNamed = label => `[...document.querySelectorAll("#macro-list .macro")].find(candidate => candidate.textContent.includes(${JSON.stringify(label)}) || candidate.getAttribute("aria-label") === ${JSON.stringify(label)})`;
+const lookOf = label => evaluate(`(() => {
+  const face = ${faceNamed(label)};
+  const style = getComputedStyle(face);
+  return [face.dataset.style ?? "", face.dataset.shape ?? "", style.backgroundColor, style.borderTopLeftRadius].join("|");
+})()`);
+const TRANSPARENT = "rgba(0, 0, 0, 0)";
+const paroleAtRest = await lookOf("Parole");
+check("au départ, un bouton est plein, à coins doux", paroleAtRest.startsWith("||rgb("), paroleAtRest);
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='interface']");
+const chosen = group => evaluate(`document.querySelector("#${group} [aria-checked='true']").dataset.option`);
+check("les réglages proposent trois styles et trois formes, plein et coins doux choisis",
+  await count("#pad-styles [role='radio']") === 3 && await count("#pad-shapes [role='radio']") === 3 && await chosen("pad-styles") === "solid" && await chosen("pad-shapes") === "rounded");
+await tap("#pad-styles [data-option='outline']");
+check("« Contour » vide le fond de tous les boutons du pavé", (await lookOf("Parole")).startsWith(`outline||${TRANSPARENT}|`), await lookOf("Parole"));
+check("l'aperçu des réglages suit", await evaluate(`[...document.querySelectorAll(".stroke-preview .macro")].every(face => face.dataset.style === "outline")`));
+await tap("#pad-shapes [data-option='pill']");
+check("« Gélule » arrondit les boutons à fond", /^outline\|pill\|.*\|999px$/.test(await lookOf("Parole")), await lookOf("Parole"));
+check("la rubrique Interface, plus longue, ne glisse toujours pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
+await page.reload();
+check("le style et la forme du pavé sont retenus sur cet appareil", /^outline\|pill\|/.test(await lookOf("Parole")), await lookOf("Parole"));
+
+// Un bouton peut faire exception.
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='macros']");
+await tap("#settings-macros [data-action='edit']", (await texts("#settings-macros li strong")).indexOf("Parole"));
+await openMore();
+check("un bouton suit le pavé tant qu'on ne lui choisit rien", await picked("macro-style") === "" && await picked("macro-shape") === "" && await count("#macro-style [role='radio']") === 4);
+await pick("macro-style", "subtle");
+await pick("macro-shape", "square");
+const previewStyle = await evaluate(`[...document.querySelectorAll("#macro-preview .macro")].map(face => face.dataset.style + ":" + face.dataset.shape).join("|")`);
+check("l'aperçu montre le style et la forme choisis, éteint et allumé", previewStyle === "subtle:square|subtle:square", previewStyle);
+const previewWidths = await evaluate(`[...document.querySelectorAll("#macro-preview .macro")].map(face => Math.round(face.getBoundingClientRect().width)).join("|")`);
+check("les deux boutons de l'aperçu gardent leur largeur à côté du résumé", previewWidths === "120|120", previewWidths);
+await submitMacro();
+await sleep(700);
+await tap("#macro-add");
+await chooseAction("label");
+await goStep("look");
+await openMore();
+check("un titre de zone n'a ni style ni forme", await count("#macro-style") === 0 && await count("#macro-shape") === 0 && await count("#macro-size") === 1);
+await tap("#macro-cancel");
+await tap("#settings [data-settings-tab='interface']");
+await tap("#pad-styles [data-option='solid']");
+await tap("#pad-shapes [data-option='rounded']");
+await tap("#settings-close");
+check("le pavé revenu au plein, le bouton garde son exception", /^subtle\|square\|rgb\(.*\|4px$/.test(await lookOf("Parole"))
+  && await evaluate(`document.querySelectorAll("#macro-list .macro[data-style], #macro-list .macro[data-shape]").length`) === 1, await lookOf("Parole"));
+await tapMacro("Parole");
+await sleep(600);
+const litShadow = await evaluate(`getComputedStyle(${faceNamed("Parole")}).boxShadow`);
+check("discret et allumé, il se borde au lieu de se remplir", await macroPressed("Parole") === "true" && litShadow.includes("inset"), litShadow);
+await tapMacro("Parole");
+await sleep(600);
+
+// La palette d'une page.
+await tap("#pad-toggle");
+await sleep(700);
+const tintOf = label => evaluate(`(() => {
+  const face = ${faceNamed(label)};
+  return [face.dataset.palette ?? "", getComputedStyle(face).backgroundColor, face.dataset.ink].join("|");
+})()`);
+await api("/api/macros/save", { index: 41, label: "Teinte libre", mode: "pulse", color: "#123456" });
+await sleep(600);
+check("sans palette, un bouton rouge a le rouge d'origine", await tintOf("Micro pavé") === "|rgb(229, 72, 77)|dark", await tintOf("Micro pavé"));
+await tap("#pad-arrange");
+await sleep(300);
+check("la palette ne se déplie qu'à la demande", await count("#pad-palettes") === 0);
+await tap("#pad-palette");
+const paletteChosen = () => chosen("pad-palettes");
+check("« Palette » propose six palettes, celle d'origine choisie", await count("#pad-palettes [role='radio']") === 6 && await paletteChosen() === ""
+  && (await texts("#pad-palettes b")).join("|") === "Régie|Pastel|Brume|Océan|Braise|Ardoise", await texts("#pad-palettes b"));
+await tap("#pad-palettes [data-option='ocean']");
+await sleep(700);
+check("choisir « Océan » reteinte tout de suite les boutons de la page, encre comprise", await tintOf("Micro pavé") === "ocean|rgb(47, 111, 214)|light" && await paletteChosen() === "ocean", await tintOf("Micro pavé"));
+check("un bouton en couleur libre garde la sienne", (await tintOf("Teinte libre")).startsWith("ocean|rgb(18, 52, 86)|"), await tintOf("Teinte libre"));
+check("la rangée des palettes ne fait pas glisser le pavé de côté", await evaluate(`document.documentElement.scrollWidth <= innerWidth`));
+
+// Dans l'éditeur, les pastilles sont celles de la palette de la page.
+await tap(padButton("Micro pavé").replace(" .macro[", " .macro-cell-face .macro["));
+await sleep(500);
+const swatchLook = await evaluate(`(() => {
+  const swatches = document.getElementById("macro-swatches");
+  return [swatches.dataset.palette, getComputedStyle(swatches.querySelector('[data-value="red"]')).backgroundColor, swatches.closest(".field").querySelector("span").textContent].join("|");
+})()`);
+check("l'éditeur d'un bouton propose les teintes de la palette de sa page, et la nomme", swatchLook === "ocean|rgb(47, 111, 214)|Couleur · palette Océan de la page", swatchLook);
+await tap("#macro-cancel");
+await sleep(400);
+
+// Chaque page a la sienne.
+await tap("#pad-page-add");
+await page.type("#pad-page-name", "Nuit");
+await tap("#pad-page-save");
+await sleep(800);
+check("une nouvelle page garde les couleurs d'origine", await paletteChosen() === "", await paletteChosen());
+await tap("#pad-palettes [data-option='ember']");
+await sleep(600);
+await openPage_("Principale");
+await sleep(500);
+check("chaque page garde sa palette", await paletteChosen() === "ocean" && (await tintOf("Micro pavé")).startsWith("ocean|"), await paletteChosen());
+await openPage_("Nuit");
+await sleep(400);
+check("la palette de la page ouverte est celle qu'on lui a choisie", await paletteChosen() === "ember", await paletteChosen());
+await tap("#pad-page-delete");
+await tap("#pad-page-delete");
+await sleep(900);
+await tap("#pad-palettes [data-option='']");
+await sleep(600);
+check("revenir à « Régie » rend les couleurs d'origine", await tintOf("Micro pavé") === "|rgb(229, 72, 77)|dark", await tintOf("Micro pavé"));
+await tap("#pad-arrange-done");
+check("le rangement terminé, les palettes se replient", await count("#pad-palettes") === 0);
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

@@ -59,6 +59,12 @@ export interface ChannelRef {
   index: number;
 }
 
+// Style et forme d'un bouton ; vide : ceux choisis pour tout le pavé sur l'appareil.
+export type ButtonStyle = "" | "solid" | "outline" | "subtle";
+export type ButtonShape = "" | "rounded" | "square" | "pill";
+// Palette d'une page du pavé ; vide : les couleurs d'origine.
+export type PadPalette = "" | "pastel" | "mist" | "ocean" | "ember" | "slate";
+
 // Ce que fait et à quoi ressemble un bouton macro, sans son identité ni son état.
 export interface MacroShape {
   index?: number;        // numéro du bouton dans MacroButtons
@@ -80,6 +86,8 @@ export interface MacroShape {
   confirm?: boolean;
   display?: MacroDisplay;
   size?: MacroSize;
+  style?: ButtonStyle;
+  shape?: ButtonShape;
   colorOn?: string;      // couleur du bouton quand il est allumé ; absente : la même
   page?: string;         // page du pavé où il se trouve ; absente : la première
   longPress?: number;    // identifiant d'un autre bouton, déclenché par un appui long
@@ -159,6 +167,7 @@ export interface MixerState {
   presets: PresetInfo[];
   macros: Macro[];
   macroPages: string[];  // pages du pavé ; vide : une seule grille
+  macroPalettes: Record<string, string>;   // palette des pages qui en ont une ; la première a un nom vide
   strips: Channel[];
   buses: Channel[];
 }

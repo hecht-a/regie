@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { BUTTON_SHAPES, BUTTON_STYLES, DEFAULT_PAD_SHAPE, DEFAULT_PAD_STYLE, type PadShape, type PadStyle } from "./lib/look";
 import { readFlag, readStored, STORAGE_KEYS } from "./lib/storage";
 import type { Bank, Channel, LinkSelection, MixerState, SystemUsage, Track } from "./types";
 
@@ -13,6 +14,8 @@ export type SettingsTab = "channels" | "scenes" | "macros" | "interface" | "help
 export type IconStroke = "thin" | "normal" | "bold";
 const ICON_STROKES: readonly IconStroke[] = ["thin", "normal", "bold"];
 const storedIconStroke = () => ICON_STROKES.find(stroke => stroke === readStored(STORAGE_KEYS.iconStroke)) ?? "normal";
+const storedPadStyle = () => BUTTON_STYLES.find(([style]) => style === readStored(STORAGE_KEYS.padStyle))?.[0] ?? DEFAULT_PAD_STYLE;
+const storedPadShape = () => BUTTON_SHAPES.find(([shape]) => shape === readStored(STORAGE_KEYS.padShape))?.[0] ?? DEFAULT_PAD_SHAPE;
 
 export interface AppState {
   server: MixerState | null;          // dernier état reçu de Voicemeeter
@@ -35,6 +38,8 @@ export interface AppState {
   macroEditor: MacroEditorRequest | null;   // bouton en cours de création ou de modification
   padPage: string;                    // page du pavé affichée ; vide : la première
   iconStroke: IconStroke;             // retenue sur cet appareil
+  padStyle: PadStyle;                 // style et forme des boutons du pavé, sur cet appareil
+  padShape: PadShape;
 }
 
 // Demande d'ouverture de l'éditeur de bouton. `id` nul : un nouveau bouton. `from` dit où
@@ -67,6 +72,8 @@ let state: AppState = {
   macroEditor: null,
   padPage: "",
   iconStroke: storedIconStroke(),
+  padStyle: storedPadStyle(),
+  padShape: storedPadShape(),
 };
 
 const listeners = new Set<() => void>();

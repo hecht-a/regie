@@ -4,6 +4,7 @@ import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { memo, useCallback, useState } from "react";
 import { post } from "../../api";
 import { useInk } from "../../hooks/useInk";
+import { usePagePalette } from "../../hooks/usePagePalette";
 import { colorProps } from "../../lib/color";
 import { moveItem } from "../../lib/format";
 import { dragSensors } from "../../lib/sortable";
@@ -36,7 +37,8 @@ interface RowProps {
 // Une ligne de la liste : elle se déplace par sa poignée, pas par le reste de la ligne.
 const MacroRow = memo(function MacroRow({ macro, position, onEdit }: RowProps) {
   const { ref, handleRef, isDragSource } = useSortable({ id: macro.id, index: position });
-  const chip = useInk<HTMLSpanElement>(macro.color);
+  const palette = usePagePalette(macro.page);
+  const chip = useInk<HTMLSpanElement>(macro.color, palette);
   const remove = () => {
     post("/api/macros/delete", { id: macro.id }).then(notify(`Bouton « ${macro.label} » retiré`)).catch(report);
   };
@@ -45,7 +47,7 @@ const MacroRow = memo(function MacroRow({ macro, position, onEdit }: RowProps) {
       <button ref={handleRef} type="button" className="grip" aria-label="Déplacer ce bouton">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14" /></svg>
       </button>
-      <span ref={chip} className="macro-chip" aria-hidden="true" {...colorProps(macro.color)}><MacroIcon macro={macro} /></span>
+      <span ref={chip} className="macro-chip" aria-hidden="true" data-palette={palette} {...colorProps(macro.color)}><MacroIcon macro={macro} /></span>
       <div className="macro-row-text">
         <strong>{macro.label}</strong>
         <small>{[describeMacro(macro), macro.group, macro.page, macro.hidden && "masqué"].filter(Boolean).join(" · ")}</small>

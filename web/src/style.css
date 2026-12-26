@@ -1151,8 +1151,8 @@ main {
 .text-link { justify-self: start; min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 13.5px; text-decoration: underline; }
 
 /* Réglages, rubrique Interface. */
-.stroke-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.stroke-choices button {
+.look-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.look-choices button {
   display: grid;
   justify-items: center;
   gap: 6px;
@@ -1164,11 +1164,11 @@ main {
   font-size: 13.5px;
   font-weight: 600;
 }
-.stroke-choices button[aria-checked="true"] { border-color: var(--accent); }
-.stroke-choices .glyph { width: 32px; height: 32px; }
-.stroke-choices [data-stroke="thin"] { --icon-stroke: 1.5; }
-.stroke-choices [data-stroke="normal"] { --icon-stroke: 2; }
-.stroke-choices [data-stroke="bold"] { --icon-stroke: 2.5; }
+.look-choices button[aria-checked="true"] { border-color: var(--accent); }
+.look-choices > button > .glyph { width: 32px; height: 32px; }
+.look-choices [data-stroke="thin"] { --icon-stroke: 1.5; }
+.look-choices [data-stroke="normal"] { --icon-stroke: 2; }
+.look-choices [data-stroke="bold"] { --icon-stroke: 2.5; }
 .stroke-preview { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .interface-panel { display: grid; gap: 14px; }
 .interface-panel .settings-hint { margin: 0; }
@@ -1197,7 +1197,135 @@ main {
   background: var(--panel);
 }
 .editor-actions button { background: var(--panel); }
-#macro-submit { border-color: var(--accent); background: var(--accent); color: #fff; }
+#macro-submit, #macro-next[data-primary] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.editor-actions button { display: inline-flex; align-items: center; gap: 4px; }
+.editor-actions-gap { flex: 1; }
+
+/* Formulaire de bouton en trois étapes. */
+.editor-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.editor-head h3 { flex: 1 1 12ch; min-width: 0; overflow: hidden; color: var(--text); font-size: 17px; letter-spacing: 0; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
+.editor-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.editor-head button[data-armed="true"] { background: var(--mute); color: #fff; }
+.stepper { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.stepper li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* Le trait qui relie deux étapes prend la place qui reste. */
+.stepper li + li { flex: 1; }
+.stepper li + li::before { flex: 1; min-width: 8px; height: 1px; background: var(--line); content: ""; }
+.stepper button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.stepper i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--control);
+  font-size: 12px;
+  font-style: normal;
+}
+.stepper i .glyph { width: 14px; height: 14px; --icon-stroke: 2.5; }
+.stepper button[aria-current="step"] { color: var(--text); }
+.stepper button[aria-current="step"] i { background: var(--accent); color: #fff; }
+.stepper button[data-done] i { background: var(--bus-b); color: #06210f; }
+.editor-question { margin: 0; font-size: 16px; font-weight: 650; }
+.editor-caption { color: var(--muted); font-size: 11.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+.action-families { display: grid; gap: 10px; }
+.action-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.action-cards .editor-caption { grid-column: 1 / -1; }
+.action-card, .editor-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--strip);
+  color: var(--text);
+  text-align: left;
+}
+.action-card[aria-checked="true"] { border-color: var(--accent); background: rgb(76 154 255 / 0.18); }
+.editor-line-text { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.editor-line-text b { font-weight: 650; }
+.editor-line-text small { color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.editor-line > .glyph { flex: none; color: var(--muted); }
+.editor-line[aria-expanded="true"] > .glyph { transform: rotate(180deg); }
+.editor-line-action { flex: none; min-height: 40px; padding: 0 8px; border: 0; background: transparent; color: var(--accent); font-size: 13px; font-weight: 650; }
+.switch-line { padding-left: 12px; }
+.switch-line input {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 28px;
+  margin: 0;
+  border-radius: 14px;
+  background: var(--control);
+  appearance: none;
+  -webkit-appearance: none;
+}
+.switch-line input::before {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--muted);
+  content: "";
+  transition: transform 0.12s;
+}
+.switch-line input:checked { background: var(--accent); }
+.switch-line input:checked::before { background: #fff; transform: translateX(18px); }
+.segmented { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); }
+.segmented button {
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.segmented button[aria-checked="true"] { background: var(--control); color: var(--text); }
+.editor-recap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px; border-radius: 14px; background: var(--bg); }
+/* L'aperçu prend la largeur de ses boutons, un ou deux ; le résumé, ce qui reste. */
+/* Une liste de boutons se mesure d'habitude sur sa propre largeur (double largeur des
+   boutons), ce qui la réduirait ici à rien : dans le résumé, elle reprend sa largeur
+   naturelle, et ses boutons ne se laissent pas écraser. */
+.editor-recap .macro-preview { container-type: normal; display: flex; flex: none; gap: 8px; margin: 0; padding: 0; background: transparent; }
+.editor-recap .macro-preview .macro { flex: none; width: 120px; }
+.editor-recap .editor-line-text { flex: 1 1 14ch; text-align: left; }
+.editor-more { display: grid; gap: 12px; }
+@media (max-width: 719px) {
+  .action-cards { grid-template-columns: minmax(0, 1fr); }
+  .action-card { min-height: 52px; }
+  .editor-head button { padding: 0 6px; }
+}
 
 .settings-scenes { display: grid; gap: 8px; margin: 0 0 10px; padding: 0; list-style: none; }
 .settings-scenes:empty { display: none; }
@@ -1496,6 +1624,13 @@ main {
 .macro-grid-bar { display: flex; flex: none; align-items: center; gap: 10px; min-height: 40px; margin-bottom: 6px; }
 .macro-grid-bar .group-caption { flex: 1; height: auto; margin: 0 0 0 2px; line-height: 1.3; }
 .macro-grid-bar p { flex: 1; min-width: 0; margin: 0 0 0 2px; color: var(--muted); font-size: 13px; line-height: 1.25; }
+/* La barre garde sa hauteur quand on entre en rangement, pour ne pas décaler la grille :
+   la consigne tient sur deux lignes au plus. Sur un écran étroit, elle passe au-dessus. */
+.macro-grid-bar[data-arranging="true"] p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+@media (max-width: 1000px) {
+  .macro-grid-bar[data-arranging="true"] { flex-wrap: wrap; }
+  .macro-grid-bar[data-arranging="true"] p { flex-basis: 100%; }
+}
 .macro-grid-bar button {
   min-height: 38px;
   padding: 0 14px;
@@ -1959,3 +2094,106 @@ body[data-view="patch"] .tabs { display: none; }
   /* Sur téléphone, le lien d'abord : c'est lui qu'on a touché. */
   .link-column[data-scope="link"] { order: -1; }
 }
+
+/* ───────────── Style, forme et palette des boutons du pavé ───────────── */
+
+/* Échantillons des réglages (Réglages › Interface). */
+.look-sample { display: grid; place-items: center; width: 60px; height: 40px; border-radius: 10px; background: var(--accent); color: #fff; }
+.look-sample .glyph { width: 20px; height: 20px; }
+.look-sample[data-look="outline"] { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.look-sample[data-look="subtle"] { background: var(--bg); color: var(--accent); }
+.look-sample[data-look="square"] { border-radius: 3px; }
+.look-sample[data-look="pill"] { border-radius: 999px; }
+.editor-hint { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+
+/* La teinte d'un bouton, posée en trait ou en icône sur le fond : tirée vers la couleur du
+   texte, elle se lit sur le thème sombre comme sur le clair. */
+.macro[data-color] { --tone: color-mix(in srgb, var(--channel) 72%, var(--text)); }
+
+/* Contour : la couleur dessine le bord et l'icône ; allumé, le bouton se remplit. Un bouton
+   qui attend sa confirmation garde son allure d'alerte, quel que soit le style. */
+.toggle.macro[data-style="outline"]:not([data-armed="true"]) { background: transparent; color: var(--text); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--muted) 70%, transparent); }
+.toggle.macro[data-style="outline"][data-color]:not([data-armed="true"]) { box-shadow: inset 0 0 0 2px var(--tone); }
+.toggle.macro[data-style="outline"][data-color]:not([data-armed="true"]) .macro-icon { color: var(--tone); }
+.toggle.macro[data-style="outline"]:is([aria-pressed="true"], [data-flash="true"], [data-held="true"]):not([data-armed="true"]) { background: var(--accent); color: #fff; box-shadow: none; }
+.toggle.macro[data-style="outline"][data-color]:is([aria-pressed="true"], [data-flash="true"], [data-held="true"]):not([data-armed="true"]) { background: var(--channel); color: var(--ink, #fff); box-shadow: none; }
+.toggle.macro[data-style="outline"][data-color]:is([aria-pressed="true"], [data-flash="true"], [data-held="true"]):not([data-armed="true"]) .macro-icon { color: inherit; }
+
+/* Discret : seule l'icône porte la couleur ; allumé, le fond se teinte et un bord apparaît. */
+.toggle.macro[data-style="subtle"]:not([data-armed="true"]) { background: var(--control); color: var(--text); box-shadow: none; }
+.toggle.macro[data-style="subtle"][data-color]:not([data-armed="true"]) .macro-icon { color: var(--tone); }
+.toggle.macro[data-style="subtle"]:is([aria-pressed="true"], [data-flash="true"], [data-held="true"]):not([data-armed="true"]) { background: color-mix(in srgb, var(--accent) 30%, var(--control)); box-shadow: inset 0 0 0 2px var(--accent); }
+.toggle.macro[data-style="subtle"][data-color]:is([aria-pressed="true"], [data-flash="true"], [data-held="true"]):not([data-armed="true"]) { background: color-mix(in srgb, var(--tone) 30%, var(--control)); color: var(--text); box-shadow: inset 0 0 0 2px var(--tone); }
+.toggle.macro[data-style="subtle"][data-color]:is([aria-pressed="true"], [data-flash="true"], [data-held="true"]):not([data-armed="true"]) .macro-icon { color: inherit; }
+
+/* Forme : la case reste remplie, seuls les coins changent. En gélule, une case aussi haute
+   que large donne un rond ; le voyant rentre dans l'arrondi. */
+.toggle.macro[data-shape="square"], .macro-live[data-shape="square"] { border-radius: 4px; }
+.toggle.macro[data-shape="pill"] { padding-right: 10%; padding-left: 10%; border-radius: 999px; }
+.macro[data-shape="pill"][data-mode]::after { top: 14%; right: 18%; }
+
+/* Palette d'une page : les huit emplacements de couleur y prennent d'autres teintes. Une
+   couleur libre n'a pas d'emplacement : elle ne change pas. */
+[data-palette="pastel"] [data-color="red"], [data-palette="pastel"][data-color="red"] { --channel-rgb: 242 163 166; }
+[data-palette="pastel"] [data-color="orange"], [data-palette="pastel"][data-color="orange"] { --channel-rgb: 246 192 143; }
+[data-palette="pastel"] [data-color="yellow"], [data-palette="pastel"][data-color="yellow"] { --channel-rgb: 236 220 142; }
+[data-palette="pastel"] [data-color="green"], [data-palette="pastel"][data-color="green"] { --channel-rgb: 165 220 182; }
+[data-palette="pastel"] [data-color="teal"], [data-palette="pastel"][data-color="teal"] { --channel-rgb: 159 220 214; }
+[data-palette="pastel"] [data-color="blue"], [data-palette="pastel"][data-color="blue"] { --channel-rgb: 168 204 248; }
+[data-palette="pastel"] [data-color="purple"], [data-palette="pastel"][data-color="purple"] { --channel-rgb: 198 181 247; }
+[data-palette="pastel"] [data-color="pink"], [data-palette="pastel"][data-color="pink"] { --channel-rgb: 243 178 211; }
+
+[data-palette="mist"] [data-color="red"], [data-palette="mist"][data-color="red"] { --channel-rgb: 184 104 107; }
+[data-palette="mist"] [data-color="orange"], [data-palette="mist"][data-color="orange"] { --channel-rgb: 189 138 92; }
+[data-palette="mist"] [data-color="yellow"], [data-palette="mist"][data-color="yellow"] { --channel-rgb: 179 160 90; }
+[data-palette="mist"] [data-color="green"], [data-palette="mist"][data-color="green"] { --channel-rgb: 111 159 128; }
+[data-palette="mist"] [data-color="teal"], [data-palette="mist"][data-color="teal"] { --channel-rgb: 95 156 152; }
+[data-palette="mist"] [data-color="blue"], [data-palette="mist"][data-color="blue"] { --channel-rgb: 111 147 191; }
+[data-palette="mist"] [data-color="purple"], [data-palette="mist"][data-color="purple"] { --channel-rgb: 140 125 189; }
+[data-palette="mist"] [data-color="pink"], [data-palette="mist"][data-color="pink"] { --channel-rgb: 184 122 156; }
+
+[data-palette="ocean"] [data-color="red"], [data-palette="ocean"][data-color="red"] { --channel-rgb: 47 111 214; }
+[data-palette="ocean"] [data-color="orange"], [data-palette="ocean"][data-color="orange"] { --channel-rgb: 61 139 234; }
+[data-palette="ocean"] [data-color="yellow"], [data-palette="ocean"][data-color="yellow"] { --channel-rgb: 109 182 245; }
+[data-palette="ocean"] [data-color="green"], [data-palette="ocean"][data-color="green"] { --channel-rgb: 63 191 201; }
+[data-palette="ocean"] [data-color="teal"], [data-palette="ocean"][data-color="teal"] { --channel-rgb: 46 168 155; }
+[data-palette="ocean"] [data-color="blue"], [data-palette="ocean"][data-color="blue"] { --channel-rgb: 79 191 138; }
+[data-palette="ocean"] [data-color="purple"], [data-palette="ocean"][data-color="purple"] { --channel-rgb: 122 140 240; }
+[data-palette="ocean"] [data-color="pink"], [data-palette="ocean"][data-color="pink"] { --channel-rgb: 169 180 255; }
+
+[data-palette="ember"] [data-color="red"], [data-palette="ember"][data-color="red"] { --channel-rgb: 208 64 60; }
+[data-palette="ember"] [data-color="orange"], [data-palette="ember"][data-color="orange"] { --channel-rgb: 232 97 44; }
+[data-palette="ember"] [data-color="yellow"], [data-palette="ember"][data-color="yellow"] { --channel-rgb: 240 138 36; }
+[data-palette="ember"] [data-color="green"], [data-palette="ember"][data-color="green"] { --channel-rgb: 242 177 52; }
+[data-palette="ember"] [data-color="teal"], [data-palette="ember"][data-color="teal"] { --channel-rgb: 227 200 115; }
+[data-palette="ember"] [data-color="blue"], [data-palette="ember"][data-color="blue"] { --channel-rgb: 224 138 154; }
+[data-palette="ember"] [data-color="purple"], [data-palette="ember"][data-color="purple"] { --channel-rgb: 201 90 122; }
+[data-palette="ember"] [data-color="pink"], [data-palette="ember"][data-color="pink"] { --channel-rgb: 168 71 94; }
+
+[data-palette="slate"] [data-color="red"], [data-palette="slate"][data-color="red"] { --channel-rgb: 229 72 77; }
+[data-palette="slate"] [data-color="orange"], [data-palette="slate"][data-color="orange"] { --channel-rgb: 95 115 136; }
+[data-palette="slate"] [data-color="yellow"], [data-palette="slate"][data-color="yellow"] { --channel-rgb: 113 134 155; }
+[data-palette="slate"] [data-color="green"], [data-palette="slate"][data-color="green"] { --channel-rgb: 132 153 173; }
+[data-palette="slate"] [data-color="teal"], [data-palette="slate"][data-color="teal"] { --channel-rgb: 152 171 189; }
+[data-palette="slate"] [data-color="blue"], [data-palette="slate"][data-color="blue"] { --channel-rgb: 76 154 255; }
+[data-palette="slate"] [data-color="purple"], [data-palette="slate"][data-color="purple"] { --channel-rgb: 172 188 203; }
+[data-palette="slate"] [data-color="pink"], [data-palette="slate"][data-color="pink"] { --channel-rgb: 193 204 216; }
+
+/* Le choix de la palette, pendant le rangement du pavé. */
+.pad-palettes { display: grid; flex: none; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.pad-palettes button {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--control);
+  color: var(--text);
+  font-size: 13.5px;
+}
+.pad-palettes button[aria-checked="true"] { border-color: var(--accent); }
+.palette-dots { display: flex; gap: 4px; }
+.palette-dots i { width: 13px; height: 13px; border-radius: 50%; background: var(--channel); }
+.macro-grid-bar button[aria-expanded="true"] { border-color: var(--accent); }

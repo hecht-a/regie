@@ -82,11 +82,17 @@ export const ICONS: Record<string, Icon> = {
   "moon": { label: "Nuit", body: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 6.8 6.8 0 0 0 20 14.5z" fill="currentColor"/>' },
   "grid": { label: "Pavé de boutons", body: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.8" fill="currentColor"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/>' },
   "search": { label: "Chercher", body: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>' },
+  "title": { label: "Titre", body: '<path d="M5 7V5h14v2"/><path d="M12 5v14"/><path d="M9.5 19h5"/>' },
+  "copy": { label: "Dupliquer", body: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/>' },
+  "trash": { label: "Supprimer", body: '<path d="M4.5 7h15"/><path d="M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2"/><path d="M6.5 7l.8 11a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-11"/><path d="M10.2 11v5M13.8 11v5"/>' },
+  "plus": { label: "Plus", body: '<path d="M12 5v14M5 12h14"/>' },
+  "chevron-down": { label: "Déplier", body: '<path d="M6 9.5l6 6 6-6"/>' },
+  "chevron-left": { label: "Retour", body: '<path d="M14.5 6l-6 6 6 6"/>' },
   "image": { label: "Image", body: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3.5 17l5-5 4 4 3-3 5 5"/><circle cx="15.5" cy="9" r="1.5" fill="currentColor"/>' },
 };
 
-// Les icônes proposées dans le sélecteur, par thème. Celles de l'interface (recherche, image)
-// n'y figurent pas.
+// Les icônes proposées dans le sélecteur, par thème. Celles de l'interface (recherche, image,
+// formulaire de bouton) n'y figurent pas.
 export const ICON_THEMES: readonly (readonly [caption: string, names: readonly string[]])[] = [
   ["Régie", ["link", "sidetone", "fader", "meter", "equalizer", "compressor", "gate", "pad", "long-press"]],
   ["Son", ["mic", "mic-off", "headphones", "speaker", "volume", "volume-low", "mute", "bell", "bell-off", "sliders", "megaphone", "radio"]],

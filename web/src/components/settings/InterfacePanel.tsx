@@ -1,6 +1,7 @@
+import { BUTTON_SHAPES, BUTTON_STYLES } from "../../lib/look";
 import { useStore, type IconStroke } from "../../store";
 import type { MacroShape } from "../../types";
-import { setIconStroke } from "../../ui";
+import { setIconStroke, setPadShape, setPadStyle } from "../../ui";
 import { Glyph } from "../Glyph";
 import { MacroFace } from "../MacroButton";
 
@@ -13,7 +14,7 @@ const STROKES: readonly (readonly [stroke: IconStroke, caption: string])[] = [
   ["bold", "Appuyé"],
 ];
 
-// De quoi juger du trait : des boutons éteints, allumés et sans état.
+// De quoi juger du trait, du style et de la forme : des boutons éteints, allumés et sans état.
 const SAMPLES: readonly (MacroShape & { on?: boolean })[] = [
   { label: "Micro", mode: "toggle", icon: "icon:mic", color: "red", on: true },
   { label: "Casque", mode: "toggle", icon: "icon:headphones", color: "blue" },
@@ -23,15 +24,39 @@ const SAMPLES: readonly (MacroShape & { on?: boolean })[] = [
 
 export function InterfacePanel() {
   const stroke = useStore(state => state.iconStroke);
+  const padStyle = useStore(state => state.padStyle);
+  const padShape = useStore(state => state.padShape);
   return (
     <div className="interface-panel">
       <p className="settings-hint">Ces réglages valent pour cet appareil seulement.</p>
       <div className="field">
         <span id="icon-stroke-caption">Épaisseur du trait des icônes</span>
-        <div id="icon-strokes" className="stroke-choices" role="radiogroup" aria-labelledby="icon-stroke-caption">
+        <div id="icon-strokes" className="look-choices" role="radiogroup" aria-labelledby="icon-stroke-caption">
           {STROKES.map(([id, caption]) => (
             <button key={id} type="button" role="radio" data-stroke={id} aria-checked={id === stroke} onClick={() => setIconStroke(id)}>
               <Glyph name="headphones" />
+              {caption}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span id="pad-style-caption">Style des boutons du pavé</span>
+        <div id="pad-styles" className="look-choices" role="radiogroup" aria-labelledby="pad-style-caption">
+          {BUTTON_STYLES.map(([id, caption]) => (
+            <button key={id} type="button" role="radio" data-option={id} aria-checked={id === padStyle} onClick={() => setPadStyle(id)}>
+              <span className="look-sample" data-look={id}><Glyph name="mic" /></span>
+              {caption}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span id="pad-shape-caption">Forme des boutons du pavé</span>
+        <div id="pad-shapes" className="look-choices" role="radiogroup" aria-labelledby="pad-shape-caption">
+          {BUTTON_SHAPES.map(([id, caption]) => (
+            <button key={id} type="button" role="radio" data-option={id} aria-checked={id === padShape} onClick={() => setPadShape(id)}>
+              <span className="look-sample" data-look={id} />
               {caption}
             </button>
           ))}
@@ -45,6 +70,7 @@ export function InterfacePanel() {
           ))}
         </div>
       </div>
+      <p className="settings-hint">Un bouton peut garder son propre style ou sa propre forme : dans son éditeur, à l'étape « Apparence », sous « Plus d'options ». La palette de couleurs se choisit page par page, sur le pavé, depuis « Organiser ».</p>
       <p className="settings-hint">Plus le trait est épais, mieux une icône se lit de loin ; trop épais, les petites se bouchent. Un émoji choisi à la place d'une icône ne change pas.</p>
     </div>
   );

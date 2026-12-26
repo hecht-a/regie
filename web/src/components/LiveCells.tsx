@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { getJSON, post } from "../api";
 import { useInk } from "../hooks/useInk";
+import { usePagePalette } from "../hooks/usePagePalette";
 import { colorProps } from "../lib/color";
 import { GAIN_MAX, GAIN_MIN, displayName, formatGain } from "../lib/format";
 import { createLatestSender } from "../lib/latest";
@@ -19,8 +20,15 @@ const bankOf = (target: string): Bank => (target === "bus" ? "buses" : "strips")
 const pressMedia = (key: string) => { post("/api/media", { key }).catch(report); };
 
 function Shell({ macro, kind, children }: { macro: Macro; kind: string; children: React.ReactNode }) {
-  const ref = useInk<HTMLDivElement>(macro.color);
-  return <div ref={ref} className="macro-live" data-live={kind} data-size={macro.size || undefined} {...colorProps(macro.color)}>{children}</div>;
+  const palette = usePagePalette(macro.page);
+  const ref = useInk<HTMLDivElement>(macro.color, palette);
+  // Une case suit les angles vifs du pavé ; en gélule, son contenu serait rogné.
+  const square = useStore(state => state.padShape === "square");
+  return (
+    <div ref={ref} className="macro-live" data-live={kind} data-size={macro.size || undefined} data-shape={square ? "square" : undefined} data-palette={palette} {...colorProps(macro.color)}>
+      {children}
+    </div>
+  );
 }
 
 // ───────────── Morceau en cours ─────────────

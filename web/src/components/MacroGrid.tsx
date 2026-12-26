@@ -3,12 +3,15 @@ import ReactGridLayout, { noCompactor, type Compactor, type Layout } from "react
 import { GridBackground } from "react-grid-layout/extras";
 import { post } from "../api";
 import { useElementSize } from "../hooks/useElementSize";
+import { usePagePalette } from "../hooks/usePagePalette";
 import { useSecondTap } from "../hooks/useSecondTap";
 import { useTap } from "../hooks/useTap";
+import { COLORS } from "../lib/color";
+import { PALETTES } from "../lib/look";
 import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, pageOf, placeMacros, placementKey } from "../lib/macroGrid";
 import { arrangeMacros, saveMacro } from "../macros";
 import { useStore } from "../store";
-import type { Macro } from "../types";
+import type { Macro, PadPalette } from "../types";
 import { editMacro, notify, report, setArranging, setPadPage, showToast } from "../ui";
 import { MacroButton, MacroFace } from "./MacroButton";
 import { Swatches } from "./Swatches";
@@ -41,7 +44,7 @@ const GRID = { cols: MACRO_GRID_COLUMNS, rowHeight: ROW_HEIGHT, margin: MARGIN, 
 const NO_PAGES: string[] = [];
 
 const gridHeight = (rows: number) => rows * (ROW_HEIGHT + GAP) - GAP + 2 * PADDING;
-const editPages = (body: { action: "add" | "rename" | "delete"; name: string; to?: string }) => post("/api/macros/pages", body);
+const editPages = (body: { action: "add" | "rename" | "delete" | "palette"; name: string; to?: string }) => post("/api/macros/pages", body);
 
 // ───────────── Barre du pavé ─────────────
 
@@ -50,11 +53,13 @@ interface BarProps {
   selecting: boolean;
   selected: number;
   onSelecting: (selecting: boolean) => void;
+  paletting: boolean;       // le choix de la palette de la page est déplié
+  onPaletting: (paletting: boolean) => void;
   onAuto: () => void;
   onAddPage?: () => void;   // présent tant que le pavé n'a pas de page : les onglets n'existent pas encore
 }
 
-function ArrangeBar({ arranging, selecting, selected, onSelecting, onAuto, onAddPage }: BarProps) {
+function ArrangeBar({ arranging, selecting, selected, onSelecting, paletting, onPaletting, onAuto, onAddPage }: BarProps) {
   const blocked = useStore(state => state.stale || state.locked);
   const [armed, confirm] = useSecondTap();
   if (!arranging) {
@@ -75,14 +80,36 @@ function ArrangeBar({ arranging, selecting, selected, onSelecting, onAuto, onAdd
   }
   return (
     <div className="macro-grid-bar" data-arranging="true">
-      <p>Glisse un bouton pour le déplacer, tire son coin pour l'agrandir, touche-le pour le modifier.</p>
+      <p>Glisse pour déplacer, tire un coin pour agrandir, touche pour modifier.</p>
       <button type="button" id="pad-add" onClick={() => editMacro(null, "pad")}>Ajouter un bouton</button>
       {onAddPage && <button type="button" id="pad-page-add" onClick={onAddPage}>Ajouter une page</button>}
       <button type="button" id="pad-select" onClick={() => onSelecting(true)}>Sélectionner</button>
+      <button type="button" id="pad-palette" aria-expanded={paletting} aria-controls="pad-palettes" onClick={() => onPaletting(!paletting)}>Palette</button>
       <button type="button" id="pad-auto" data-armed={armed} onClick={() => { if (confirm()) onAuto(); }}>
         {armed ? "Tout ranger ?" : "Rangement automatique"}
       </button>
       <button type="button" id="pad-arrange-done" className="primary" onClick={() => setArranging(false)}>Terminé</button>
+    </div>
+  );
+}
+
+// ───────────── Palette de la page ─────────────
+
+// Les palettes proposées pour la page ouverte. Les boutons qui portent une couleur de la
+// palette changent tout de suite ; ceux en couleur libre gardent la leur.
+function PaletteRow({ page }: { page: string }) {
+  const current = usePagePalette(page) ?? "";
+  const choose = (palette: PadPalette) => { editPages({ action: "palette", name: page, to: palette }).catch(report); };
+  return (
+    <div id="pad-palettes" className="pad-palettes" role="radiogroup" aria-label={page ? `Palette de la page ${page}` : "Palette du pavé"}>
+      {PALETTES.map(([palette, name, hint]) => (
+        <button key={palette} type="button" role="radio" data-option={palette} aria-checked={palette === current} title={hint} onClick={() => choose(palette)}>
+          <b>{name}</b>
+          <span className="palette-dots" data-palette={palette || undefined} aria-hidden="true">
+            {COLORS.map(color => <i key={color} data-color={color} />)}
+          </span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -243,6 +270,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
   const [selecting, setSelecting] = useState(false);
   const [selection, setSelection] = useState<number[]>([]);
   const [naming, setNaming] = useState<PageNaming | null>(null);
+  const [paletting, setPaletting] = useState(false);
 
   // Un bouton masqué ne sert qu'à l'appui long d'un autre : il n'a pas de case.
   const shown = useMemo(() => macros.filter(macro => !macro.hidden && pageOf(macro, pages) === page), [macros, pages, page]);
@@ -255,6 +283,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
     if (!arranging) {
       setSelecting(false);
       setNaming(null);
+      setPaletting(false);
     }
   }, [arranging, page]);
 
@@ -287,11 +316,14 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
         selecting={selecting}
         selected={picked.length}
         onSelecting={setSelecting}
+        paletting={paletting}
+        onPaletting={setPaletting}
         onAuto={() => arrangeMacros(page, members, [])}
         onAddPage={pages.length === 0 && naming === null ? () => setNaming({ adding: true, text: "" }) : undefined}
       />
       {arranging && selecting && <SelectionBar macros={picked} pages={pages} page={page} onDone={() => setSelection([])} />}
       <PageTabs pages={pages} page={page} arranging={arranging && !selecting} naming={naming} setNaming={setNaming} />
+      {arranging && !selecting && paletting && <PaletteRow page={page} />}
       <div ref={frame} id="macro-list" className="macro-grid">
         {size.width > 0 && (
           <div className="macro-grid-board">

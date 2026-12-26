@@ -8,13 +8,14 @@ interface Props {
   id: string;
   label: string;
   value: string;
+  palette?: string;   // palette de la page du bouton : les pastilles en prennent les teintes
   // sliding : le sélecteur de couleur est encore ouvert, d'autres teintes vont suivre.
   onPick: (color: string, sliding: boolean) => void;
 }
 
 // Pastilles de couleur : « aucune », la palette, puis une couleur libre par le sélecteur
 // de couleur de l'appareil.
-export function Swatches({ id, label, value, onPick }: Props) {
+export function Swatches({ id, label, value, palette, onPick }: Props) {
   // Pendant qu'on choisit, le sélecteur garde la main : la valeur reçue a un temps de
   // retard, et s'y recaler ferait sauter la teinte sous le doigt.
   const [picking, setPicking] = useState<string | null>(null);
@@ -25,7 +26,7 @@ export function Swatches({ id, label, value, onPick }: Props) {
   const custom = picking ?? (isCustom ? value : "");
 
   return (
-    <div id={id} className="swatches" role="group" aria-label={label}>
+    <div id={id} className="swatches" role="group" aria-label={label} data-palette={palette}>
       {["", ...COLORS].map(color => (
         <button
           key={color}

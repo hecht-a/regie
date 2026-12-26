@@ -1,36 +1,44 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage, getJSON, post, postForJSON } from "../../api";
-import { displayName, searchKey } from "../../lib/format";
+import { displayName, GAIN_MAX, GAIN_MIN, searchKey } from "../../lib/format";
 import { iconCaption } from "../../lib/icons";
+import { BUTTON_SHAPES, BUTTON_STYLES, paletteName } from "../../lib/look";
 import { macroImageUrl, uploadMacroImage } from "../../lib/image";
 import { pageOf } from "../../lib/macroGrid";
-import { appName, MEDIA_KEYS } from "../../macros";
+import { appName, describeMacro, MEDIA_KEYS } from "../../macros";
 import { getState } from "../../store";
 import {
+  type ButtonShape,
+  type ButtonStyle,
   BANK_CAPTIONS, TARGETS,
   type AppSound, type Bank, type Channel, type ChannelRef, type LiveValue, type Macro, type MacroDisplay, type MacroKind, type MacroMode,
   type MacroShape, type MacroSize, type MediaKey, type PcApp,
 } from "../../types";
+import { usePagePalette } from "../../hooks/usePagePalette";
 import { useSecondTap } from "../../hooks/useSecondTap";
 import { notify, report, showToast } from "../../ui";
-import { ChannelName } from "../Glyph";
+import { ChannelName, Glyph } from "../Glyph";
 import { IconPicker } from "../IconPicker";
 import { AppIcon, MacroFace, MacroIcon } from "../MacroButton";
 import { Swatches } from "../Swatches";
 
-// Éditeur de bouton macro. Le même formulaire sert à créer un bouton et à en modifier
-// un ; un aperçu montre le bouton tel qu'il sera, couleur et contraste compris.
+// Éditeur de bouton macro, en trois étapes : ce que fait le bouton, les réglages de cette
+// action, puis son apparence. Le même formulaire sert à créer un bouton et à en modifier
+// un ; un aperçu montre le bouton tel qu'il sera, éteint et allumé.
 
 const DISPLAYS: Options<MacroDisplay> = [
   ["", "Icône et libellé"],
   ["icon", "Icône seule"],
   ["label", "Libellé seul"],
 ];
+// « Du pavé » : le bouton suit le style et la forme choisis pour tout le pavé.
+const STYLES: Options<ButtonStyle> = [["", "Du pavé"], ...BUTTON_STYLES];
+const SHAPES: Options<ButtonShape> = [["", "Du pavé"], ...BUTTON_SHAPES];
 const SIZES: Options<MacroSize> = [
-  ["", "Normale"],
   ["small", "Petite"],
+  ["", "Normale"],
   ["large", "Grande"],
-  ["fit", "Ajustée à la case"],
+  ["fit", "Ajustée"],
 ];
 const APP_CHOICES_SHOWN = 60;   // au-delà, la recherche affine la liste des applications
 const LABEL_MAX = 24;
@@ -41,18 +49,48 @@ const BANKS: Bank[] = ["strips", "buses"];
 type Options<T extends string> = readonly (readonly [value: T, caption: string])[];
 
 
-const ACTIONS: Options<MacroKind> = [
-  ["", "Actionner un bouton de MacroButtons"],
-  ["scene", "Rappeler une scène"],
-  ["mute", "Couper ou rétablir des voies"],
-  ["gain", "Mettre des voies à un niveau"],
-  ["route", "Ouvrir ou fermer un lien"],
-  ["media", "Presser une touche multimédia du PC"],
-  ["app", "Ouvrir une application du PC"],
-  ["label", "Titre de zone (n'agit pas)"],
-  ["value", "Case en direct : afficher une valeur"],
-  ["fader", "Curseur de volume"],
+// Les actions possibles, par famille : chacune est une carte de la première étape.
+interface ActionCard {
+  kind: MacroKind;
+  icon: string;     // icône de Régie
+  title: string;
+  detail: string;
+}
+const ACTION_FAMILIES: readonly { caption: string; actions: readonly ActionCard[] }[] = [
+  {
+    caption: "Sur les voies du mixeur",
+    actions: [
+      { kind: "mute", icon: "mic-off", title: "Couper ou rétablir des voies", detail: "Deux positions, tousser ou parler" },
+      { kind: "gain", icon: "volume", title: "Mettre des voies à un niveau", detail: "Un niveau précis, en dB" },
+      { kind: "route", icon: "link", title: "Ouvrir ou fermer un lien", detail: "Une entrée vers une sortie" },
+      { kind: "scene", icon: "sliders", title: "Rappeler une scène", detail: "Tous les réglages d'un coup" },
+    ],
+  },
+  {
+    caption: "Sur le PC",
+    actions: [
+      { kind: "app", icon: "monitor", title: "Ouvrir une application", detail: "Choisie dans le menu Démarrer" },
+      { kind: "media", icon: "play-pause", title: "Touche multimédia", detail: "Lecture, suivant, précédent, arrêt" },
+      { kind: "", icon: "keyboard", title: "Bouton de MacroButtons", detail: "Par son numéro, avec « Détecter »" },
+    ],
+  },
+  {
+    caption: "Sur le pavé, sans appui",
+    actions: [
+      { kind: "value", icon: "meter", title: "Case en direct", detail: "Morceau, niveau ou charge du PC" },
+      { kind: "fader", icon: "fader", title: "Curseur de volume", detail: "Une voie ou une application" },
+      { kind: "label", icon: "title", title: "Titre de zone", detail: "Un intertitre, qui n'agit pas" },
+    ],
+  },
 ];
+// La carte d'une action, avec sa famille.
+function actionCard(kind: MacroKind): { family: string; card: ActionCard } {
+  for (const { caption, actions } of ACTION_FAMILIES) {
+    const card = actions.find(other => other.kind === kind);
+    if (card) return { family: caption, card };
+  }
+  throw new Error(`action inconnue : ${kind}`);
+}
 const LIVE_VALUES: Options<LiveValue> = [
   ["playing", "Le morceau en cours, avec ses commandes"],
   ["level", "Le niveau d'une voie"],
@@ -61,9 +99,9 @@ const LIVE_VALUES: Options<LiveValue> = [
 // Façons de couper des voies : d'un appui sur deux, ou le temps de l'appui.
 type MuteStyle = "toggle" | "cough" | "talk";
 const MUTE_STYLES: Options<MuteStyle> = [
-  ["toggle", "Deux positions : un appui coupe, le suivant rétablit"],
-  ["cough", "Tousser : coupé tant que le doigt reste posé"],
-  ["talk", "Parler : rétabli tant que le doigt reste posé"],
+  ["toggle", "Deux positions"],
+  ["cough", "Tousser"],
+  ["talk", "Parler"],
 ];
 const MUTE_HINTS: Record<MuteStyle, string> = {
   toggle: "Un appui coupe toutes ces voies, le suivant les rétablit. Le bouton s'allume quand elles sont toutes coupées.",
@@ -77,10 +115,15 @@ const MEDIA_OPTIONS: Options<MediaKey> = [
   ["stop", MEDIA_KEYS.stop.caption],
 ];
 const MODES: Options<MacroMode> = [
-  ["pulse", "Impulsion : un appui bref"],
-  ["toggle", "Deux positions : allumé ou éteint"],
-  ["hold", "Maintenu : actif tant que le doigt reste posé"],
+  ["pulse", "Impulsion"],
+  ["toggle", "Deux positions"],
+  ["hold", "Maintenu"],
 ];
+const MODE_HINTS: Record<MacroMode, string> = {
+  pulse: "Un appui bref : le bouton de MacroButtons est enfoncé puis relâché.",
+  toggle: "Allumé ou éteint : le bouton suit l'état de celui de MacroButtons.",
+  hold: "Actif tant que le doigt reste posé.",
+};
 
 // ───────────── Saisie en cours ─────────────
 
@@ -104,6 +147,8 @@ interface Fields {
   colorOn: string;
   display: MacroDisplay;
   size: MacroSize;
+  style: ButtonStyle;
+  shape: ButtonShape;
   group: string;
   wide: boolean;
   confirm: boolean;
@@ -182,6 +227,8 @@ function initialFields(macro: Macro | null, { scenes, routes, pages, padPage }: 
     colorOn: macro?.colorOn ?? "",
     display: macro?.display ?? "",
     size: macro?.size ?? "",
+    style: macro?.style ?? "",
+    shape: macro?.shape ?? "",
     group: macro?.group ?? "",
     wide: Boolean(macro?.wide),
     confirm: Boolean(macro?.confirm),
@@ -218,9 +265,12 @@ function toDraft(id: number, fields: Fields): MacroDraft {
     label: fields.label.trim(),
     mode,
     color: fields.color,
-    colorOn: fields.colorOn,
+    colorOn: mode === "pulse" || passive ? "" : fields.colorOn,
     display: fields.display,
     size: fields.size,
+    // Un titre et une case en direct n'ont pas l'allure d'un bouton.
+    style: passive ? "" : fields.style,
+    shape: passive ? "" : fields.shape,
     icon: fields.icon.trim(),
     // Seul un bouton à deux positions ou maintenu s'allume.
     iconOn: mode === "pulse" ? "" : fields.iconOn.trim(),
@@ -285,18 +335,42 @@ function Select<T extends string>({ id, value, options, onChange }: SelectProps<
   );
 }
 
-interface CheckProps {
+// Un réglage qui n'est pas un champ de saisie : son intitulé ne doit pas être un <label>,
+// qui presserait le premier bouton du groupe.
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="field">
+      <span>{label}</span>
+      {children}
+    </div>
+  );
+}
+
+// Quelques choix courts, tous visibles : une bande de boutons plutôt qu'une liste déroulante.
+function Segmented<T extends string>({ id, label, value, options, onChange }: SelectProps<T> & { label: string }) {
+  return (
+    <div id={id} className="segmented" role="radiogroup" aria-label={label} data-value={value}>
+      {options.map(([key, caption]) => (
+        <button key={key} type="button" role="radio" data-option={key} aria-checked={key === value} onClick={() => onChange(key)}>{caption}</button>
+      ))}
+    </div>
+  );
+}
+
+interface SwitchProps {
   id: string;
-  label: string;
+  title: string;
+  detail: string;
   checked: boolean;
-  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }
 
-function Check({ id, label, checked, disabled, onChange }: CheckProps) {
+// Un réglage qu'on allume ou qu'on éteint, avec ce qu'il change en une ligne.
+function Switch({ id, title, detail, checked, onChange }: SwitchProps) {
   return (
-    <label className="check">
-      <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} /> {label}
+    <label className="editor-line switch-line">
+      <span className="editor-line-text"><b>{title}</b><small>{detail}</small></span>
+      <input id={id} type="checkbox" role="switch" checked={checked} onChange={event => onChange(event.target.checked)} />
     </label>
   );
 }
@@ -389,7 +463,7 @@ function AppFields({ action, chosen, onChoose }: AppFieldsProps) {
         ))}
       </div>
       <p id="macro-apps-status" className="settings-hint" role="status">{status}</p>
-      <p className="settings-hint">La liste est celle du menu Démarrer du PC, applications du Microsoft Store comprises. Pour une application absente, crée-lui un raccourci dans le menu Démarrer. Son icône s'affiche sur le bouton, sauf si tu lui en choisis une autre plus bas.</p>
+      <p className="settings-hint">La liste est celle du menu Démarrer du PC, applications du Microsoft Store comprises. Pour une application absente, crée-lui un raccourci dans le menu Démarrer. Son icône s'affiche sur le bouton, sauf si tu lui en choisis une autre à l'étape suivante.</p>
     </ActionFields>
   );
 }
@@ -454,9 +528,10 @@ function ButtonFields({ fields, set }: FieldsProps) {
         <button type="button" id="macro-test" onClick={test}>Tester</button>
       </div>
       <p className="settings-hint">Le numéro part de 0 : le premier bouton en haut à gauche, puis ligne par ligne. « Détecter » le trouve pour toi : appuie ensuite sur le bouton dans MacroButtons, en le tenant un instant. « Tester » envoie un appui bref à ce numéro.</p>
-      <Field label="Type">
-        <Select id="macro-kind" value={fields.mode} options={MODES} onChange={mode => set("mode", mode)} />
-      </Field>
+      <Group label="Type">
+        <Segmented id="macro-kind" label="Type du bouton" value={fields.mode} options={MODES} onChange={mode => set("mode", mode)} />
+      </Group>
+      <p className="settings-hint">{MODE_HINTS[fields.mode]}</p>
     </ActionFields>
   );
 }
@@ -511,9 +586,9 @@ function ChannelFields({ fields, set, view }: FieldsProps & { view: Record<Bank,
 function MuteFields({ fields, set }: FieldsProps) {
   return (
     <ActionFields kinds="mute" action={fields.action}>
-      <Field label="Façon de couper">
-        <Select id="macro-mute-style" value={fields.muteStyle} options={MUTE_STYLES} onChange={style => set("muteStyle", style)} />
-      </Field>
+      <Group label="Façon de couper">
+        <Segmented id="macro-mute-style" label="Façon de couper" value={fields.muteStyle} options={MUTE_STYLES} onChange={style => set("muteStyle", style)} />
+      </Group>
       <p className="settings-hint" data-action-hint="mute">{MUTE_HINTS[fields.muteStyle]}</p>
     </ActionFields>
   );
@@ -560,8 +635,8 @@ function GainFields({ fields, set }: FieldsProps) {
         <input
           id="macro-gain"
           type="number"
-          min={-60}
-          max={12}
+          min={GAIN_MIN}
+          max={GAIN_MAX}
           step={0.5}
           inputMode="decimal"
           required
@@ -686,7 +761,7 @@ function IconField({ fields, set, draft }: FieldsProps & { draft: MacroDraft }) 
   const lights = draft.mode !== "pulse";
   return (
     <div className="field">
-      <span>Icône (facultative)</span>
+      <span>Icône</span>
       <button type="button" id="macro-icon-open" className="icon-row" onClick={() => setPicking(true)}>
         <span className="icon-row-marks" aria-hidden="true">
           <span className="macro-chip"><MacroIcon macro={draft} /></span>
@@ -712,100 +787,201 @@ function IconField({ fields, set, draft }: FieldsProps & { draft: MacroDraft }) 
   );
 }
 
-// Où se trouve le bouton, et ce que fait un appui long dessus.
-function PlaceFields({ fields, set, around, holds }: FieldsProps & { around: Surroundings; holds: boolean }) {
-  const acts = fields.action !== "label" && fields.action !== "value" && fields.action !== "fader";
+// ───────────── Les trois étapes ─────────────
+
+type Step = "action" | "settings" | "look";
+const STEPS: readonly (readonly [id: Step, caption: string])[] = [
+  ["action", "Action"],
+  ["settings", "Réglages"],
+  ["look", "Apparence"],
+];
+
+// Ce qu'est le bouton d'après son action et son mode : seuls les réglages qui ont un effet
+// sur lui sont proposés.
+function traitsOf(draft: MacroDraft) {
+  const live = draft.kind === "value" || draft.kind === "fader";   // case en direct, curseur
+  const title = draft.kind === "label";
+  const acts = !live && !title;                                    // se presse
+  return { live, title, acts, lights: acts && draft.mode !== "pulse", holds: draft.mode === "hold" };
+}
+
+// Étape 1 : ce que fait le bouton, à choisir parmi des cartes rangées par famille.
+function ActionStep({ action, onChoose }: { action: MacroKind; onChoose: (action: MacroKind) => void }) {
   return (
     <>
-      {around.pages.length > 0 && (
-        <Field label="Page du pavé">
-          <select id="macro-page" value={fields.page} onChange={event => set("page", event.target.value)}>
-            {around.pages.map(page => <option key={page}>{page}</option>)}
-          </select>
-        </Field>
-      )}
-      {acts && (
-        <Field label="Appui long (facultatif)">
-          <select id="macro-long-press" value={fields.longPress} disabled={holds} onChange={event => set("longPress", event.target.value)}>
-            <option value="">Aucune seconde action</option>
-            {around.others.map(other => <option key={other.id} value={other.id}>Comme le bouton « {other.label} »</option>)}
-          </select>
-        </Field>
-      )}
-      {acts && <Check id="macro-hidden" label="Ne pas afficher ce bouton (réservé à l'appui long d'un autre)" checked={fields.hidden} onChange={hidden => set("hidden", hidden)} />}
+      <p className="editor-question">Que fait ce bouton ?</p>
+      <div id="macro-actions" className="action-families" role="radiogroup" aria-label="Action du bouton">
+        {ACTION_FAMILIES.map(({ caption, actions }) => (
+          <div key={caption} className="action-cards">
+            <span className="editor-caption">{caption}</span>
+            {actions.map(card => (
+              <button key={card.kind} type="button" role="radio" className="action-card" data-kind={card.kind} aria-checked={card.kind === action} onClick={() => onChoose(card.kind)}>
+                <span className="macro-chip"><Glyph name={card.icon} /></span>
+                <span className="editor-line-text"><b>{card.title}</b><small>{card.detail}</small></span>
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
     </>
   );
 }
 
-function LookFields({ fields, set, groups, holds, draft }: FieldsProps & { groups: string[]; holds: boolean; draft: MacroDraft }) {
-  // Une case en direct ou un curseur n'a ni icône, ni état allumé, ni appui à confirmer.
-  const live = fields.action === "value" || fields.action === "fader";
+interface StepProps extends FieldsProps {
+  around: Surroundings;
+  draft: MacroDraft;
+}
+
+// Étape 2 : les réglages de l'action choisie, puis ce qui vaut pour tout bouton qui se presse.
+function SettingsStep({ fields, set, around, draft, onChooseApp, onChangeAction }: StepProps & { onChooseApp: (app: PcApp) => void; onChangeAction: () => void }) {
+  const { family, card } = actionCard(fields.action);
+  const { title, acts, holds } = traitsOf(draft);
   return (
     <>
-      {!live && <IconField fields={fields} set={set} draft={draft} />}
-      <div className="field">
-        <span>Couleur</span>
-        <Swatches id="macro-swatches" label="Couleur du bouton" value={fields.color} onPick={color => set("color", color)} />
+      <div id="macro-action-line" className="editor-line">
+        <span className="macro-chip"><Glyph name={card.icon} /></span>
+        <span className="editor-line-text"><b>{card.title}</b><small>{family}</small></span>
+        <button type="button" id="macro-action-change" className="editor-line-action" onClick={onChangeAction}>Changer</button>
       </div>
-      {!live && (
-        <div className="field">
-          <span>Couleur quand il est allumé (facultative)</span>
-          <Swatches id="macro-swatches-on" label="Couleur du bouton allumé" value={fields.colorOn} onPick={color => set("colorOn", color)} />
+      <AppFields action={fields.action} chosen={fields.app} onChoose={onChooseApp} />
+      <ButtonFields fields={fields} set={set} />
+      <SceneFields fields={fields} set={set} scenes={around.scenes} />
+      <ChannelFields fields={fields} set={set} view={around.view} />
+      <MuteFields fields={fields} set={set} />
+      <LinkFields fields={fields} set={set} view={around.view} routes={around.routes} />
+      <MediaFields fields={fields} set={set} />
+      <ValueFields fields={fields} set={set} view={around.view} />
+      <FaderFields fields={fields} set={set} view={around.view} />
+      <GainFields fields={fields} set={set} />
+      {title && <p className="settings-hint">Un titre de zone n'a rien à régler : il sépare les boutons du pavé. Son texte se saisit à l'étape suivante.</p>}
+      {/* Un bouton maintenu agit dès que le doigt se pose : ni appui long, ni confirmation. */}
+      {acts && !holds && (
+        <>
+          <span className="editor-caption">Et aussi</span>
+          <Field label="Appui long">
+            <select id="macro-long-press" value={fields.longPress} onChange={event => set("longPress", event.target.value)}>
+              <option value="">Aucune seconde action</option>
+              {around.others.map(other => <option key={other.id} value={other.id}>Comme le bouton « {other.label} »</option>)}
+            </select>
+          </Field>
+          <Switch id="macro-confirm" title="Demander un second appui avant d'agir" detail="Pour un bouton à ne pas presser par erreur" checked={fields.confirm} onChange={confirm => set("confirm", confirm)} />
+        </>
+      )}
+    </>
+  );
+}
+
+// Étape 3 : le bouton tel qu'il sera, son libellé, son icône et sa couleur ; le reste de
+// l'apparence et sa place sur le pavé se déplient à la demande.
+function LookStep({ fields, set, around, draft }: StepProps) {
+  const { live, title, acts, lights } = traitsOf(draft);
+  // Un bouton qui porte déjà un de ces réglages les montre d'emblée.
+  const [more, setMore] = useState(() => Boolean(fields.colorOn || fields.display || fields.size || fields.style || fields.shape || fields.wide || fields.group || fields.hidden));
+  const palette = usePagePalette(fields.page);
+  const shows = !live && !title;   // une icône et un libellé, que l'affichage peut masquer
+  const paged = around.pages.length > 0;
+  const longTarget = around.others.find(other => other.id === draft.longPress);
+  const extras = [lights && "couleur allumée", shows && "style", shows && "forme", shows && "affichage", "taille", !live && "double largeur", paged && "page", "groupe", acts && "masquer"]
+    .filter((name): name is string => Boolean(name));
+  return (
+    <>
+      <div id="macro-recap" className="editor-recap">
+        <Preview id="macro-preview" draft={draft} />
+        <div className="editor-line-text">
+          <b id="macro-recap-title">{draft.kind === "" && fields.index === "" ? "Bouton de MacroButtons" : describeMacro(draft)}</b>
+          {longTarget && <small>Appui long : comme « {longTarget.label} »</small>}
+          {paged && <small>Page {fields.page}</small>}
+        </div>
+      </div>
+      <Field label="Libellé">
+        <input id="macro-label" type="text" maxLength={LABEL_MAX} autoComplete="off" required value={fields.label} onChange={event => set("label", event.target.value)} />
+      </Field>
+      {!live && <IconField fields={fields} set={set} draft={draft} />}
+      <Group label={palette ? `Couleur · palette ${paletteName(palette)} de la page` : "Couleur"}>
+        <Swatches id="macro-swatches" label="Couleur du bouton" value={fields.color} palette={palette} onPick={color => set("color", color)} />
+      </Group>
+      <button type="button" id="macro-more-toggle" className="editor-line" aria-expanded={more} aria-controls="macro-more" onClick={() => setMore(open => !open)}>
+        <span className="macro-chip"><Glyph name="plus" /></span>
+        <span className="editor-line-text"><b>Plus d'options</b><small>{extras.join(" · ")}</small></span>
+        <Glyph name="chevron-down" />
+      </button>
+      {more && (
+        <div id="macro-more" className="editor-more">
+          {lights && (
+            <Group label="Couleur une fois allumé">
+              <Swatches id="macro-swatches-on" label="Couleur du bouton allumé" value={fields.colorOn} palette={palette} onPick={color => set("colorOn", color)} />
+            </Group>
+          )}
+          {shows && (
+            <>
+              <Group label="Style">
+                <Segmented id="macro-style" label="Style" value={fields.style} options={STYLES} onChange={style => set("style", style)} />
+              </Group>
+              <Group label="Forme">
+                <Segmented id="macro-shape" label="Forme" value={fields.shape} options={SHAPES} onChange={shape => set("shape", shape)} />
+                <small className="editor-hint">« Du pavé » : le style et la forme choisis pour tous les boutons, dans Réglages › Interface.</small>
+              </Group>
+            </>
+          )}
+          {shows && (
+            <Group label="Affichage">
+              <Segmented id="macro-display" label="Affichage" value={fields.display} options={DISPLAYS} onChange={display => set("display", display)} />
+            </Group>
+          )}
+          <Group label={shows ? "Taille de l'icône et du texte" : "Taille du texte"}>
+            <Segmented id="macro-size" label="Taille" value={fields.size} options={SIZES} onChange={size => set("size", size)} />
+          </Group>
+          {!live && <Switch id="macro-wide" title="Double largeur" detail="Le bouton prend deux cases du pavé" checked={fields.wide} onChange={wide => set("wide", wide)} />}
+          {paged && (
+            <Field label="Page du pavé">
+              <select id="macro-page" value={fields.page} onChange={event => set("page", event.target.value)}>
+                {around.pages.map(page => <option key={page}>{page}</option>)}
+              </select>
+            </Field>
+          )}
+          <Field label="Groupe">
+            <input
+              id="macro-group"
+              type="text"
+              maxLength={GROUP_MAX}
+              autoComplete="off"
+              list="macro-groups"
+              placeholder="Intertitre sous lequel le rangement automatique le place"
+              value={fields.group}
+              onChange={event => set("group", event.target.value)}
+            />
+            <datalist id="macro-groups">
+              {around.groups.map(group => <option key={group}>{group}</option>)}
+            </datalist>
+          </Field>
+          {acts && <Switch id="macro-hidden" title="Ne pas afficher ce bouton" detail="Réservé à l'appui long d'un autre bouton" checked={fields.hidden} onChange={hidden => set("hidden", hidden)} />}
         </div>
       )}
-      <div className="field-pair">
-        {!live && (
-          <Field label="Affichage">
-            <Select id="macro-display" value={fields.display} options={DISPLAYS} onChange={display => set("display", display)} />
-          </Field>
-        )}
-        <Field label={live ? "Taille du texte" : "Taille de l'icône et du texte"}>
-          <Select id="macro-size" value={fields.size} options={SIZES} onChange={size => set("size", size)} />
-        </Field>
-      </div>
-      <Field label="Groupe (facultatif)">
-        <input
-          id="macro-group"
-          type="text"
-          maxLength={GROUP_MAX}
-          autoComplete="off"
-          list="macro-groups"
-          placeholder="Intertitre sous lequel ranger le bouton"
-          value={fields.group}
-          onChange={event => set("group", event.target.value)}
-        />
-        <datalist id="macro-groups">
-          {groups.map(group => <option key={group}>{group}</option>)}
-        </datalist>
-      </Field>
-      {!live && <Check id="macro-wide" label="Double largeur" checked={fields.wide} onChange={wide => set("wide", wide)} />}
-      {/* Un bouton maintenu agit dès que le doigt se pose : il n'y a rien à confirmer. */}
-      {!live && <Check id="macro-confirm" label="Demander un second appui avant d'agir" checked={fields.confirm} disabled={holds} onChange={confirm => set("confirm", confirm)} />}
     </>
   );
 }
 
 // ───────────── Éditeur ─────────────
 
-// Enregistre le bouton, après les vérifications que le navigateur ne fait pas de lui-même.
-function saveDraft(draft: MacroDraft, onSaved: () => void) {
-  if (!draft.label) return;
-  if (draft.channels?.length === 0) {
-    showToast("Choisis au moins une voie", "error");
-    return;
-  }
-  if (draft.kind === "route" && !draft.route) {
-    showToast("Choisis une sortie", "error");
-    return;
-  }
-  if (draft.kind === "app" && !draft.app) {
-    showToast("Choisis une application", "error");
-    return;
-  }
-  post("/api/macros/save", draft).then(() => {
-    onSaved();
-    showToast(`Bouton « ${draft.label} » ${draft.id ? "modifié" : "ajouté"}`);
-  }).catch(report);
+interface Problem {
+  step: Step;       // l'étape où le corriger
+  message: string;
+}
+
+const inRange = (text: string, min: number, max: number) => text.trim() !== "" && Number(text) >= min && Number(text) <= max;
+
+// Ce qui manque au bouton pour être enregistré. Les étapes se parcourent librement : la
+// vérification ne peut pas reposer sur les seuls champs à l'écran.
+function problemOf(draft: MacroDraft, fields: Fields): Problem | null {
+  const settings = (message: string): Problem => ({ step: "settings", message });
+  if (draft.kind === "" && !(inRange(fields.index, 0, MACRO_INDEX_MAX) && Number.isInteger(Number(fields.index)))) return settings(`Indique un numéro de 0 à ${MACRO_INDEX_MAX}`);
+  if (draft.kind === "scene" && !draft.scene) return settings("Enregistre d'abord une scène, dans la rubrique Scènes");
+  if (draft.channels?.length === 0) return settings("Choisis au moins une voie");
+  if (draft.kind === "gain" && !inRange(fields.gain, GAIN_MIN, GAIN_MAX)) return settings(`Indique un niveau de ${GAIN_MIN} à +${GAIN_MAX} dB`);
+  if (draft.kind === "route" && !draft.route) return settings("Choisis une sortie");
+  if (draft.kind === "app" && !draft.app) return settings("Choisis une application");
+  if (!draft.label) return { step: "look", message: "Donne un libellé au bouton" };
+  return null;
 }
 
 interface Props {
@@ -814,20 +990,32 @@ interface Props {
   onClose: () => void;
 }
 
+// Une étape du formulaire. Les trois restent montées, pour garder ce qu'on y a commencé
+// (une recherche, une liste lue auprès du PC) ; celle qui n'est pas à l'écran est aussi
+// désactivée, pour que ses champs obligatoires ne retiennent pas « Suivant ».
+function StepPane({ step, current, children }: { step: Step; current: Step; children: ReactNode }) {
+  const shown = step === current;
+  return <fieldset className="editor-step" data-step-pane={step} hidden={!shown} disabled={!shown}>{children}</fieldset>;
+}
+
 // L'éditeur lit son bouton et ce qui l'entoure une fois, à sa création : l'appelant en
 // crée un nouveau (par `key`) à chaque ouverture.
 export function MacroEditor({ macro, hidden, onClose }: Props) {
   const [around] = useState(() => readSurroundings(macro));
   const [fields, setFields] = useState(() => initialFields(macro, around));
+  // Un nouveau bouton se construit dans l'ordre ; un bouton existant s'ouvre sur son
+  // apparence, où se trouve aussi le résumé de ce qu'il fait.
+  const [step, setStep] = useState<Step>(macro ? "look" : "action");
   const form = useRef<HTMLFormElement>(null);
   const set = useCallback<SetField>((name, value) => setFields(current => ({ ...current, [name]: value })), []);
   const draft = toDraft(macro?.id ?? 0, fields);
+  const position = STEPS.findIndex(([id]) => id === step);
 
-  // L'éditeur s'ouvre sur son début, où que la liste ait été laissée.
+  // L'éditeur et chacune de ses étapes s'ouvrent sur leur début, où que la page ait été laissée.
   useLayoutEffect(() => {
     const body = form.current?.closest(".settings-body");
     if (body && !hidden) body.scrollTop = 0;
-  }, [hidden]);
+  }, [hidden, step]);
 
   const chooseApp = (app: PcApp) => setFields(current => ({
     ...current,
@@ -836,18 +1024,39 @@ export function MacroEditor({ macro, hidden, onClose }: Props) {
     label: current.label.trim() ? current.label : app.name.slice(0, LABEL_MAX),
   }));
 
+  // « Suivant » ne quitte une étape que si ce qu'elle demande est rempli.
+  const next = () => {
+    if (!form.current?.reportValidity()) return;
+    const problem = problemOf(draft, fields);
+    if (problem?.step === step) {
+      showToast(problem.message, "error");
+      return;
+    }
+    setStep(STEPS[position + 1]?.[0] ?? step);
+  };
+  // Enregistre un bouton ; s'il lui manque quelque chose, ramène à l'étape où le corriger.
+  const send = (wanted: MacroDraft, done: string) => {
+    const problem = problemOf(draft, fields);
+    if (problem) {
+      setStep(problem.step);
+      showToast(problem.message, "error");
+      return;
+    }
+    post("/api/macros/save", wanted).then(() => {
+      onClose();
+      showToast(done);
+    }).catch(report);
+  };
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    saveDraft(draft, onClose);
+    // La touche Entrée d'un nouveau bouton fait avancer, tant que l'apparence n'est pas atteinte.
+    if (!macro && step !== "look") next();
+    else send(draft, `Bouton « ${draft.label} » ${draft.id ? "modifié" : "ajouté"}`);
   };
   // Dupliquer enregistre les réglages affichés comme un nouveau bouton ; l'original ne change pas.
   const duplicate = () => {
-    if (!draft.label) return;
     const copy = { ...draft, id: 0, label: `${draft.label} (copie)`.slice(0, LABEL_MAX) };
-    post("/api/macros/save", copy).then(() => {
-      onClose();
-      showToast(`Bouton « ${copy.label} » ajouté`);
-    }).catch(report);
+    send(copy, `Bouton « ${copy.label} » ajouté`);
   };
   const [removeArmed, pressRemove] = useSecondTap();
   const remove = () => {
@@ -860,31 +1069,37 @@ export function MacroEditor({ macro, hidden, onClose }: Props) {
 
   return (
     <form ref={form} id="macro-form" className="macro-editor" hidden={hidden} onSubmit={save}>
-      <h3 id="macro-editor-title">{macro ? `Modifier « ${macro.label} »` : "Nouveau bouton"}</h3>
-      <Preview id="macro-preview" draft={draft} />
-      <Field label="Libellé">
-        <input id="macro-label" type="text" maxLength={LABEL_MAX} autoComplete="off" required value={fields.label} onChange={event => set("label", event.target.value)} />
-      </Field>
-      <Field label="Action">
-        <Select id="macro-action" value={fields.action} options={ACTIONS} onChange={action => set("action", action)} />
-      </Field>
-      <AppFields action={fields.action} chosen={fields.app} onChoose={chooseApp} />
-      <ButtonFields fields={fields} set={set} />
-      <SceneFields fields={fields} set={set} scenes={around.scenes} />
-      <ChannelFields fields={fields} set={set} view={around.view} />
-      <MuteFields fields={fields} set={set} />
-      <LinkFields fields={fields} set={set} view={around.view} routes={around.routes} />
-      <MediaFields fields={fields} set={set} />
-      <ValueFields fields={fields} set={set} view={around.view} />
-      <FaderFields fields={fields} set={set} view={around.view} />
-      <GainFields fields={fields} set={set} />
-      <PlaceFields fields={fields} set={set} around={around} holds={draft.mode === "hold"} />
-      <LookFields fields={fields} set={set} groups={around.groups} holds={draft.mode === "hold"} draft={draft} />
+      <div className="editor-head">
+        <h3 id="macro-editor-title">{macro ? `Modifier « ${macro.label} »` : "Nouveau bouton"}</h3>
+        {macro && <button type="button" id="macro-duplicate" onClick={duplicate}><Glyph name="copy" />Dupliquer</button>}
+        {macro && <button type="button" id="macro-delete" data-armed={removeArmed} onClick={remove}><Glyph name="trash" />{removeArmed ? "Supprimer ?" : "Supprimer"}</button>}
+      </div>
+      <ol id="macro-steps" className="stepper">
+        {STEPS.map(([id, caption], index) => (
+          <li key={id}>
+            <button type="button" data-step={id} data-done={index < position || undefined} aria-current={id === step ? "step" : undefined} onClick={() => setStep(id)}>
+              <i aria-hidden="true">{index < position ? <Glyph name="check" /> : index + 1}</i>
+              {caption}
+            </button>
+          </li>
+        ))}
+      </ol>
+      <StepPane step="action" current={step}>
+        <ActionStep action={fields.action} onChoose={action => set("action", action)} />
+      </StepPane>
+      <StepPane step="settings" current={step}>
+        <SettingsStep fields={fields} set={set} around={around} draft={draft} onChooseApp={chooseApp} onChangeAction={() => setStep("action")} />
+      </StepPane>
+      <StepPane step="look" current={step}>
+        <LookStep fields={fields} set={set} around={around} draft={draft} />
+      </StepPane>
       <div className="editor-actions">
-        {macro && <button type="button" id="macro-delete" data-armed={removeArmed} onClick={remove}>{removeArmed ? "Supprimer ?" : "Supprimer"}</button>}
-        {macro && <button type="button" id="macro-duplicate" onClick={duplicate}>Dupliquer</button>}
         <button type="button" id="macro-cancel" onClick={onClose}>Annuler</button>
-        <button type="submit" id="macro-submit">{macro ? "Enregistrer" : "Ajouter"}</button>
+        <span className="editor-actions-gap" />
+        {position > 0 && <button type="button" id="macro-back" onClick={() => setStep(STEPS[position - 1]?.[0] ?? step)}><Glyph name="chevron-left" />Retour</button>}
+        {/* Sur un nouveau bouton, « Suivant » est le geste attendu jusqu'à la dernière étape. */}
+        {position < STEPS.length - 1 && <button type="button" id="macro-next" data-primary={!macro || undefined} onClick={next}>Suivant</button>}
+        {(macro || position === STEPS.length - 1) && <button type="submit" id="macro-submit">{macro ? "Enregistrer" : "Ajouter"}</button>}
       </div>
     </form>
   );

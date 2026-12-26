@@ -7,6 +7,8 @@ export const STORAGE_KEYS = {
   welcomeDismissed: "regie-welcome-dismissed",
   padView: "regie-pad-view",
   iconStroke: "regie-icon-stroke",
+  padStyle: "regie-pad-style",
+  padShape: "regie-pad-shape",
 } as const;
 
 type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
