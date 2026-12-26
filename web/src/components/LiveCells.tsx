@@ -10,6 +10,7 @@ import { meterRef } from "../meters";
 import { flushGain, holdChannel, releaseChannel, setGain } from "../mixer";
 import { useStore } from "../store";
 import type { AppSound, Bank, Macro } from "../types";
+import { Glyph } from "./Glyph";
 import { openSheet, report } from "../ui";
 
 // Cases du pavé qui ne sont pas des boutons : elles montrent une valeur en direct (le
@@ -46,16 +47,16 @@ function PlayingCell({ macro }: { macro: Macro }) {
     <Shell macro={macro} kind="playing">
       {track.picture
         ? <img className="live-cover" alt="" draggable={false} src={`/api/nowplaying/picture?v=${track.picture}`} />
-        : <span className="live-cover" aria-hidden="true">🎵</span>}
+        : <span className="live-cover" aria-hidden="true"><Glyph name="music" /></span>}
       <span className="live-text">
         <strong id={`playing-title-${macro.id}`}>{track.title || "Sans titre"}</strong>
         <small>{[track.artist, track.playing ? "" : "en pause"].filter(Boolean).join(" · ")}</small>
       </span>
       <span className="live-keys" role="group" aria-label="Commandes de lecture">
-        <button type="button" data-key="previous" aria-label="Piste précédente" onClick={() => pressMedia("previous")}>⏮</button>
+        <button type="button" data-key="previous" aria-label="Piste précédente" onClick={() => pressMedia("previous")}><Glyph name="skip-back" /></button>
         {/* Lecture ou pause : l'action de la case elle-même. */}
-        <button type="button" data-key="playPause" aria-label={track.playing ? "Pause" : "Lecture"} aria-pressed={track.playing} onClick={() => pulseMacro(macro.id)}>{track.playing ? "⏸" : "▶"}</button>
-        <button type="button" data-key="next" aria-label="Piste suivante" onClick={() => pressMedia("next")}>⏭</button>
+        <button type="button" data-key="playPause" aria-label={track.playing ? "Pause" : "Lecture"} aria-pressed={track.playing} onClick={() => pulseMacro(macro.id)}><Glyph name={track.playing ? "pause" : "play"} /></button>
+        <button type="button" data-key="next" aria-label="Piste suivante" onClick={() => pressMedia("next")}><Glyph name="skip-forward" /></button>
       </span>
     </Shell>
   );

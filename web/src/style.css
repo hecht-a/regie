@@ -1752,7 +1752,8 @@ main {
 .macro-live[data-live="playing"] { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .live-cover { display: grid; place-items: center; width: 3.2em; height: 3.2em; border-radius: 8px; background: rgb(0 0 0 / 0.25); object-fit: cover; font-size: 1em; }
 .live-keys { display: flex; gap: 6px; }
-.live-keys button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.22); color: inherit; font-size: 18px; line-height: 1; }
+.live-keys button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.22); color: inherit; font-size: 20px; line-height: 1; }
+.live-cover .glyph { font-size: 1.5em; opacity: 0.8; }
 .live-keys button[data-key="playPause"] { background: var(--accent); color: #fff; }
 /* Dans une case étroite, les commandes passent sous le titre. */
 @container (max-width: 300px) {
