@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage, getJSON, post, postForJSON } from "../../api";
 import { displayName, searchKey } from "../../lib/format";
+import { iconCaption } from "../../lib/icons";
 import { macroImageUrl, uploadMacroImage } from "../../lib/image";
 import { pageOf } from "../../lib/macroGrid";
 import { appName, MEDIA_KEYS } from "../../macros";
@@ -12,20 +13,14 @@ import {
 } from "../../types";
 import { useSecondTap } from "../../hooks/useSecondTap";
 import { notify, report, showToast } from "../../ui";
-import { AppIcon, MacroFace } from "../MacroButton";
+import { ChannelName } from "../Glyph";
+import { IconPicker } from "../IconPicker";
+import { AppIcon, MacroFace, MacroIcon } from "../MacroButton";
 import { Swatches } from "../Swatches";
 
 // Éditeur de bouton macro. Le même formulaire sert à créer un bouton et à en modifier
 // un ; un aperçu montre le bouton tel qu'il sera, couleur et contraste compris.
 
-// Icônes proposées, par thème. N'importe quel autre émoji se tape dans le champ.
-const ICON_SETS: readonly (readonly [caption: string, icons: readonly string[]])[] = [
-  ["Son", ["🎤", "🎙️", "🔇", "🔈", "🔉", "🔊", "🎧", "📢", "🔔", "🔕", "🎚️", "🎛️"]],
-  ["Musique", ["🎵", "🎶", "🎸", "🎹", "🥁", "🎷", "🎺", "🎻", "📻", "💿", "▶️", "⏸️", "⏯️", "⏹️", "⏺️", "⏭️", "⏮️", "🔀", "🔁"]],
-  ["Jeu et discussion", ["🎮", "🕹️", "🎲", "🏆", "⚔️", "🚗", "💬", "🗨️", "📞", "📹", "👥", "🤫", "🤧"]],
-  ["PC et écran", ["🖥️", "💻", "⌨️", "🖱️", "🌐", "📁", "📷", "🎬", "📺", "🔒", "🔓", "⚙️", "🔌", "🔋", "💡", "🌙", "☀️"]],
-  ["Divers", ["⭐", "❤️", "⚡", "🔥", "✅", "❌", "⚠️", "⏰", "⏱️", "🏠", "☕", "🍿", "🚀", "🎯"]],
-];
 const DISPLAYS: Options<MacroDisplay> = [
   ["", "Icône et libellé"],
   ["icon", "Icône seule"],
@@ -40,7 +35,6 @@ const SIZES: Options<MacroSize> = [
 const APP_CHOICES_SHOWN = 60;   // au-delà, la recherche affine la liste des applications
 const LABEL_MAX = 24;
 const GROUP_MAX = 24;
-const ICON_MAX = 8;
 const MACRO_INDEX_MAX = 79;     // MacroButtons compte 80 boutons, numérotés à partir de 0
 const BANKS: Bank[] = ["strips", "buses"];
 
@@ -105,6 +99,7 @@ interface Fields {
   gain: string;
   app: string;              // identifiant de l'application à ouvrir
   icon: string;
+  iconOn: string;           // icône du bouton allumé ; vide : la même, pleine
   color: string;
   colorOn: string;
   display: MacroDisplay;
@@ -182,6 +177,7 @@ function initialFields(macro: Macro | null, { scenes, routes, pages, padPage }: 
     gain: String(macro?.gain ?? 0),
     app: macro?.app ?? "",
     icon: macro?.icon ?? "",
+    iconOn: macro?.iconOn ?? "",
     color: macro?.color ?? "",
     colorOn: macro?.colorOn ?? "",
     display: macro?.display ?? "",
@@ -226,6 +222,8 @@ function toDraft(id: number, fields: Fields): MacroDraft {
     display: fields.display,
     size: fields.size,
     icon: fields.icon.trim(),
+    // Seul un bouton à deux positions ou maintenu s'allume.
+    iconOn: mode === "pulse" ? "" : fields.iconOn.trim(),
     wide: fields.wide,
     group: fields.group.trim(),
     // Un bouton maintenu agit dès que le doigt se pose : il n'y a rien à confirmer.
@@ -391,7 +389,7 @@ function AppFields({ action, chosen, onChoose }: AppFieldsProps) {
         ))}
       </div>
       <p id="macro-apps-status" className="settings-hint" role="status">{status}</p>
-      <p className="settings-hint">La liste est celle du menu Démarrer du PC, applications du Microsoft Store comprises. Pour une application absente, crée-lui un raccourci dans le menu Démarrer. Son icône s'affiche sur le bouton, sauf si tu choisis un émoji plus bas.</p>
+      <p className="settings-hint">La liste est celle du menu Démarrer du PC, applications du Microsoft Store comprises. Pour une application absente, crée-lui un raccourci dans le menu Démarrer. Son icône s'affiche sur le bouton, sauf si tu lui en choisis une autre plus bas.</p>
     </ActionFields>
   );
 }
@@ -489,7 +487,7 @@ function ChannelFields({ fields, set, view }: FieldsProps & { view: Record<Bank,
         aria-pressed={fields.channels.some(other => sameChannel(other, wanted))}
         onClick={() => set("channels", toggleChannel(fields.channels, wanted))}
       >
-        {displayName(channel)}
+        <ChannelName channel={channel} />
       </button>
     );
   };
@@ -577,22 +575,6 @@ function GainFields({ fields, set }: FieldsProps) {
 
 // ───────────── Apparence du bouton ─────────────
 
-function IconChoices({ value, onPick }: { value: string; onPick: (icon: string) => void }) {
-  return (
-    <div id="macro-icons" className="icon-sets">
-      {ICON_SETS.map(([caption, icons]) => (
-        <div key={caption} className="icon-choices" role="group" aria-label={`Icônes : ${caption}`}>
-          <span className="icon-set-caption">{caption}</span>
-          {icons.map(icon => (
-            // Toucher l'icône déjà choisie la retire.
-            <button key={icon} type="button" aria-pressed={icon === value} onClick={() => onPick(icon === value ? "" : icon)}>{icon}</button>
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 // Liste déroulante d'une voie, entrées puis sorties.
 function ChannelSelect({ id, value, view, onChange }: { id: string; value: string; view: Record<Bank, Channel[]>; onChange: (value: string) => void }) {
   return (
@@ -655,7 +637,7 @@ function FaderFields({ fields, set, view }: FieldsProps & { view: Record<Bank, C
   );
 }
 
-// Image du bouton, envoyée depuis l'appareil : elle remplace l'émoji.
+// Image du bouton, envoyée depuis l'appareil : elle remplace l'icône, allumé comme éteint.
 function ImageField({ fields, set }: FieldsProps) {
   const [sending, setSending] = useState(false);
   const pick = (file: File | undefined) => {
@@ -665,7 +647,7 @@ function ImageField({ fields, set }: FieldsProps) {
   };
   return (
     <div className="field">
-      <span>Image (facultative, à la place de l'icône)</span>
+      <span>Image, à la place de l'icône</span>
       <div className="image-field">
         {fields.image && <img className="image-preview" alt="" src={macroImageUrl(fields.image)} />}
         <label className="sheet-action image-pick">
@@ -674,6 +656,58 @@ function ImageField({ fields, set }: FieldsProps) {
         </label>
         {fields.image && <button type="button" id="macro-image-remove" className="sheet-action" onClick={() => set("image", "")}>Retirer l'image</button>}
       </div>
+    </div>
+  );
+}
+
+// Le bouton tel qu'il sera : éteint, puis allumé s'il s'allume.
+function Preview({ id, draft }: { id?: string; draft: MacroDraft }) {
+  const shown = { ...draft, label: draft.label || "Libellé" };
+  const lights = draft.mode !== "pulse";
+  return (
+    <div id={id} className="macro-list macro-preview" aria-hidden="true" inert>
+      <MacroFace macro={shown} aria-pressed={lights ? false : undefined} />
+      {lights && <MacroFace macro={shown} active aria-pressed />}
+    </div>
+  );
+}
+
+// Ce que dit la ligne « Icône » du choix en cours.
+function iconSummary(fields: Fields, lights: boolean) {
+  if (fields.image) return "Une image";
+  const fallback = fields.action === "app" ? "Celle de l'application" : fields.action === "media" ? "Celle de la touche" : "Aucune";
+  const rest = fields.icon.trim() ? iconCaption(fields.icon.trim()) : fallback;
+  return lights && fields.iconOn.trim() ? `${rest} · allumé : ${iconCaption(fields.iconOn.trim())}` : rest;
+}
+
+// Icône du bouton : une ligne qui résume le choix, et le sélecteur qu'elle ouvre.
+function IconField({ fields, set, draft }: FieldsProps & { draft: MacroDraft }) {
+  const [picking, setPicking] = useState(false);
+  const lights = draft.mode !== "pulse";
+  return (
+    <div className="field">
+      <span>Icône (facultative)</span>
+      <button type="button" id="macro-icon-open" className="icon-row" onClick={() => setPicking(true)}>
+        <span className="icon-row-marks" aria-hidden="true">
+          <span className="macro-chip"><MacroIcon macro={draft} /></span>
+          {lights && <span className="macro-chip"><MacroIcon macro={draft} active /></span>}
+        </span>
+        <span id="macro-icon-summary" className="icon-row-text">{iconSummary(fields, lights)}</span>
+        <span className="icon-row-action">Choisir</span>
+      </button>
+      {picking && (
+        <IconPicker
+          title="Icône du bouton"
+          hint={lights ? "Touche un emplacement, puis une icône. Toucher l'icône choisie la retire." : "Toucher l'icône choisie la retire."}
+          icon={fields.icon}
+          onIcon={icon => set("icon", icon)}
+          iconOn={fields.iconOn}
+          onIconOn={lights ? iconOn => set("iconOn", iconOn) : undefined}
+          preview={<Preview draft={draft} />}
+          image={<ImageField fields={fields} set={set} />}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </div>
   );
 }
@@ -703,20 +737,12 @@ function PlaceFields({ fields, set, around, holds }: FieldsProps & { around: Sur
   );
 }
 
-function LookFields({ fields, set, groups, holds }: FieldsProps & { groups: string[]; holds: boolean }) {
+function LookFields({ fields, set, groups, holds, draft }: FieldsProps & { groups: string[]; holds: boolean; draft: MacroDraft }) {
   // Une case en direct ou un curseur n'a ni icône, ni état allumé, ni appui à confirmer.
   const live = fields.action === "value" || fields.action === "fader";
   return (
     <>
-      {!live && (
-        <>
-          <Field label="Icône (facultative)">
-            <input id="macro-icon" type="text" maxLength={ICON_MAX} autoComplete="off" placeholder="Un émoji" value={fields.icon} onChange={event => set("icon", event.target.value)} />
-          </Field>
-          <IconChoices value={fields.icon.trim()} onPick={icon => set("icon", icon)} />
-          <ImageField fields={fields} set={set} />
-        </>
-      )}
+      {!live && <IconField fields={fields} set={set} draft={draft} />}
       <div className="field">
         <span>Couleur</span>
         <Swatches id="macro-swatches" label="Couleur du bouton" value={fields.color} onPick={color => set("color", color)} />
@@ -835,9 +861,7 @@ export function MacroEditor({ macro, hidden, onClose }: Props) {
   return (
     <form ref={form} id="macro-form" className="macro-editor" hidden={hidden} onSubmit={save}>
       <h3 id="macro-editor-title">{macro ? `Modifier « ${macro.label} »` : "Nouveau bouton"}</h3>
-      <div id="macro-preview" className="macro-list macro-preview" aria-hidden="true" inert>
-        <MacroFace macro={{ ...draft, label: draft.label || "Libellé" }} />
-      </div>
+      <Preview id="macro-preview" draft={draft} />
       <Field label="Libellé">
         <input id="macro-label" type="text" maxLength={LABEL_MAX} autoComplete="off" required value={fields.label} onChange={event => set("label", event.target.value)} />
       </Field>
@@ -855,7 +879,7 @@ export function MacroEditor({ macro, hidden, onClose }: Props) {
       <FaderFields fields={fields} set={set} view={around.view} />
       <GainFields fields={fields} set={set} />
       <PlaceFields fields={fields} set={set} around={around} holds={draft.mode === "hold"} />
-      <LookFields fields={fields} set={set} groups={around.groups} holds={draft.mode === "hold"} />
+      <LookFields fields={fields} set={set} groups={around.groups} holds={draft.mode === "hold"} draft={draft} />
       <div className="editor-actions">
         {macro && <button type="button" id="macro-delete" data-armed={removeArmed} onClick={remove}>{removeArmed ? "Supprimer ?" : "Supprimer"}</button>}
         {macro && <button type="button" id="macro-duplicate" onClick={duplicate}>Dupliquer</button>}

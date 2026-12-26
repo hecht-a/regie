@@ -3,6 +3,7 @@ import { post } from "../api";
 import { useSecondTap } from "../hooks/useSecondTap";
 import { colorProps, stripColor } from "../lib/color";
 import { GAIN_MAX, GAIN_MIN, clamp, displayName, formatGain, formatLevel } from "../lib/format";
+import { ChannelName } from "./Glyph";
 import { formatControl, insertActive, insertsMissing, insertsOf, sharedEffects, type Insert, type InsertControl, type InsertPad } from "../lib/inserts";
 import { setControl, setEffectLevel, setRouteGain, switchEffectOn, toggleEffect, toggleRoute, type EffectSide } from "../mixer";
 import { useStore } from "../store";
@@ -420,7 +421,7 @@ function Panel({ server, strips, buses, selection }: Props) {
       <header className="sheet-head link-head">
         <h2 id="link-title">
           {strip && selection.strip !== null && <span className="link-dot" {...colorProps(stripColor(strip.color, selection.strip))} />}
-          {strip && displayName(strip)}
+          {strip && <ChannelName channel={strip} />}
           {isLink && <span className="link-arrow" aria-label="vers">→</span>}
           {busName}
         </h2>

@@ -10,11 +10,12 @@ import { report } from "./ui";
 
 const MACRO_HOLD_RENEW_MS = 500;   // un bouton maintenu se redemande au PC, qui relâche seul au bout de 1,5 s de silence
 export const MACRO_MODES: Record<MacroMode, string> = { pulse: "impulsion", toggle: "deux positions", hold: "maintenu" };
+// Chaque touche a son icône de Régie, que le bouton porte faute d'en avoir choisi une.
 export const MEDIA_KEYS: Record<MediaKey, { caption: string; icon: string }> = {
-  playPause: { caption: "Lecture / pause", icon: "⏯️" },
-  next: { caption: "Piste suivante", icon: "⏭️" },
-  previous: { caption: "Piste précédente", icon: "⏮️" },
-  stop: { caption: "Arrêt", icon: "⏹️" },
+  playPause: { caption: "Lecture / pause", icon: "play-pause" },
+  next: { caption: "Piste suivante", icon: "skip-forward" },
+  previous: { caption: "Piste précédente", icon: "skip-back" },
+  stop: { caption: "Arrêt", icon: "stop" },
 };
 
 const queues = new Map<number, Promise<void>>();   // envois en cours par bouton, pour qu'ils partent dans l'ordre

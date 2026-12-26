@@ -4,6 +4,8 @@ import { useFaderDrag } from "../hooks/useFaderDrag";
 import { useConsoleLayout } from "../hooks/useMediaQuery";
 import { colorProps } from "../lib/color";
 import { classes, displayName, formatGain, formatNumber, GAIN_MAX, GAIN_MIN, originalName, toFraction } from "../lib/format";
+import { iconName } from "../lib/icons";
+import { Glyph } from "./Glyph";
 import { meterRef } from "../meters";
 import { toggle } from "../mixer";
 import { useStore } from "../store";
@@ -40,6 +42,7 @@ export const ChannelStrip = memo(function ChannelStrip({ bank, index, position }
 
   const isStrip = bank === "strips";
   const name = displayName(channel);
+  const glyph = iconName(channel.icon);
   const gain = formatNumber(channel.gain);
   const { style, ...color } = colorProps(channel.color);
   return (
@@ -56,6 +59,7 @@ export const ChannelStrip = memo(function ChannelStrip({ bank, index, position }
     >
       {/* data-gain : le niveau, affiché en grand pendant un glissé. */}
       <button type="button" className="channel-head" aria-label={`Détails de ${name}`} data-gain={gain} onClick={() => openSheet(bank, index)}>
+        {glyph && <span className="channel-icon"><Glyph name={glyph} /></span>}
         <span className="channel-title">{name}</span>
         <span className="channel-name">{originalName(channel)}</span>
         {isStrip && routes && <Routes channel={channel} routes={routes} />}

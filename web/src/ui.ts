@@ -1,6 +1,6 @@
 import { errorMessage } from "./api";
-import { STORAGE_KEYS, storeFlag } from "./lib/storage";
-import { getState, setState, type Screen, type SettingsTab, type ShownTab } from "./store";
+import { STORAGE_KEYS, store, storeFlag } from "./lib/storage";
+import { getState, setState, type IconStroke, type Screen, type SettingsTab, type ShownTab } from "./store";
 import type { Bank, LinkSelection } from "./types";
 
 // Actions sur l'interface elle-même : messages, vues, fenêtres, verrou.
@@ -63,6 +63,11 @@ export function closeMacroEditor() {
     const backToPad = current.macroEditor.from === "pad";
     return { macroEditor: null, ...(backToPad && { settings: { ...current.settings, open: false } }) };
   });
+}
+
+export function setIconStroke(iconStroke: IconStroke) {
+  store(STORAGE_KEYS.iconStroke, iconStroke);
+  setState({ iconStroke });
 }
 
 export const openApps = () => setState({ apps: true });

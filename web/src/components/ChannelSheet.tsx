@@ -6,12 +6,13 @@ import { useStore } from "../store";
 import { TARGETS, type Bank, type Channel, type Device } from "../types";
 import { closeSheet, notify, report, showToast } from "../ui";
 import { Dialog } from "./Dialog";
+import { ChannelName, IconMark } from "./Glyph";
+import { IconPicker } from "./IconPicker";
 import { Swatches } from "./Swatches";
 
 const GAIN_STEP = 0.5;
 const COLOR_SEND_DELAY_MS = 200;   // le sélecteur de couleur émet en continu pendant qu'on y glisse
 const NAME_MAX = 24;
-const ICON_MAX = 8;
 const DRIVER_NAMES: Record<string, string> = { wdm: "WDM", mme: "MME", ks: "KS", asio: "ASIO" };
 
 interface ChannelProps {
@@ -141,10 +142,12 @@ function DeviceField({ bank, index, channel }: ChannelProps) {
   );
 }
 
-// Nom et émoji d'une voie. Le nom est celui de Voicemeeter : il change aussi sur le PC.
+// Nom et icône d'une voie. Le nom est celui de Voicemeeter : il change aussi sur le PC ;
+// l'icône, elle, n'existe que dans Régie.
 function NameForm({ bank, index, channel }: ChannelProps) {
   const [label, setLabel] = useState(channel.label);
   const [icon, setIcon] = useState(channel.icon ?? "");
+  const [picking, setPicking] = useState(false);
   const changed = label.trim() !== channel.label || icon.trim() !== (channel.icon ?? "");
   const save = (event: FormEvent) => {
     event.preventDefault();
@@ -154,9 +157,20 @@ function NameForm({ bank, index, channel }: ChannelProps) {
   };
   return (
     <form id="sheet-name-form" className="sheet-name-form" onSubmit={save}>
-      <input id="sheet-icon" type="text" maxLength={ICON_MAX} autoComplete="off" placeholder="😀" aria-label="Émoji de la voie" value={icon} onChange={event => setIcon(event.target.value)} />
+      <button type="button" id="sheet-icon" className="sheet-icon" aria-label="Icône de la voie" data-empty={!icon.trim()} onClick={() => setPicking(true)}>
+        {icon.trim() ? <IconMark value={icon.trim()} /> : "+"}
+      </button>
       <input id="sheet-label" type="text" maxLength={NAME_MAX} autoComplete="off" enterKeyHint="done" placeholder={channel.name} aria-label="Nom de la voie" value={label} onChange={event => setLabel(event.target.value)} />
       <button type="submit" id="sheet-rename" className="sheet-action" disabled={!changed}>Renommer</button>
+      {picking && (
+        <IconPicker
+          title="Icône de la voie"
+          hint="Elle précède le nom de la voie. Toucher l'icône choisie la retire ; « Renommer » enregistre le choix."
+          icon={icon}
+          onIcon={setIcon}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </form>
   );
 }
@@ -191,7 +205,7 @@ export function ChannelSheet() {
     <Dialog id="sheet" className="sheet" labelledBy="sheet-title" open={Boolean(sheet && channel)} onClose={closeSheet}>
       <header className="sheet-head">
         <div>
-          <h2 id="sheet-title">{channel && displayName(channel)}</h2>
+          <h2 id="sheet-title">{channel && <ChannelName channel={channel} />}</h2>
           <p id="sheet-name">{channel && originalName(channel)}</p>
         </div>
         <button type="button" id="sheet-close" className="sheet-close" aria-label="Fermer" onClick={closeSheet}>Fermer</button>

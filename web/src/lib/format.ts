@@ -1,4 +1,5 @@
 import type { Channel } from "../types";
+import { iconName } from "./icons";
 
 export const GAIN_MIN = -60;
 export const GAIN_MAX = 12;
@@ -8,8 +9,9 @@ export const clamp = (value: number, low: number, high: number) => Math.min(high
 export const roundGain = (gain: number) => Math.round(clamp(gain, GAIN_MIN, GAIN_MAX) * 10) / 10;
 // Position d'un niveau sur la course d'un fader, de 0 (en bas) à 1 (en haut).
 export const toFraction = (decibels: number) => (clamp(decibels, GAIN_MIN, GAIN_MAX) - GAIN_MIN) / GAIN_RANGE;
-// Le nom d'une voie tel qu'on l'affiche partout : son émoji, s'il y en a un, puis son nom.
-export const displayName = (channel: Channel) => `${channel.icon ? `${channel.icon} ` : ""}${channel.label || channel.name}`;
+// Le nom d'une voie en toutes lettres : son émoji, s'il y en a un, puis son nom. Une icône
+// de Régie ne s'écrit pas : c'est ChannelName qui la dessine, là où il y a la place.
+export const displayName = (channel: Channel) => `${channel.icon && !iconName(channel.icon) ? `${channel.icon} ` : ""}${channel.label || channel.name}`;
 // Nom d'origine de la voie, affiché en petit quand elle porte un libellé.
 export const originalName = (channel: Channel) => (channel.label ? channel.name : "");
 

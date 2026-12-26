@@ -12,7 +12,7 @@ export interface Channel {
   solo: boolean;
   hidden: boolean;
   color: string;
-  icon?: string;        // émoji choisi dans la télécommande, affiché devant le nom
+  icon?: string;        // icône de Régie (« icon:mic ») ou émoji, affichée devant le nom
   device?: string;      // périphérique d'une voie matérielle ; absent : aucun
   routes?: boolean[];   // envois vers les sorties, pour une entrée
   routeGains?: number[];   // niveau de chaque lien d'une entrée, en dB (Potato seulement)
@@ -73,7 +73,8 @@ export interface MacroShape {
   media?: MediaKey;      // touche multimédia à presser
   invert?: boolean;      // coupure maintenue à l'envers : voies rétablies tant qu'on appuie
   color?: string;
-  icon?: string;
+  icon?: string;         // icône de Régie (« icon:mic ») ou émoji
+  iconOn?: string;       // icône du bouton allumé ; absente : la même, pleine
   wide?: boolean;
   group?: string;
   confirm?: boolean;

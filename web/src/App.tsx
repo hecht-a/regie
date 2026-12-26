@@ -28,10 +28,12 @@ function Scale() {
   );
 }
 
-// La feuille de style lit la vue et le mode en cours sur <body>.
-function useBodyFlags(screen: string, reordering: boolean) {
+// La feuille de style lit la vue et le mode en cours sur <body>, et l'épaisseur du trait
+// des icônes sur la page entière : elle vaut aussi pour les fenêtres.
+function useBodyFlags(screen: string, reordering: boolean, iconStroke: string) {
   useEffect(() => { document.body.dataset.view = screen; }, [screen]);
   useEffect(() => { document.body.dataset.reorder = String(reordering); }, [reordering]);
+  useEffect(() => { document.documentElement.dataset.iconStroke = iconStroke; }, [iconStroke]);
 }
 
 // Un bouton maintenu ne survit ni au blocage des réglages, ni à la mise en veille, ni à
@@ -56,7 +58,8 @@ export function App() {
   const windowOpen = useStore(state => state.sheet !== null || state.linkSheet !== null || state.settings.open || state.apps);
   const macroCount = useStore(state => state.server?.macros.length);
   const main = useRef<HTMLElement>(null);
-  useBodyFlags(screen, reordering);
+  const iconStroke = useStore(state => state.iconStroke);
+  useBodyFlags(screen, reordering, iconStroke);
   useMacroSafety(blocked);
 
   // Plus aucune macro alors que leur onglet ou leur pavé est ouvert : retour à la console.

@@ -118,7 +118,6 @@ h1 { grid-area: title; margin: 0; overflow: hidden; font-size: 18px; font-weight
 .top-actions { grid-area: actions; display: flex; gap: 12px; }
 #pad-toggle { display: none; }   /* sur téléphone, l'onglet Macros joue déjà ce rôle */
 #patch-toggle[aria-pressed="true"], #pad-toggle[aria-pressed="true"] { background: var(--accent); color: #fff; }
-#patch-toggle[aria-pressed="true"] svg, #pad-toggle[aria-pressed="true"] svg { fill: var(--accent); }
 
 .icon-button {
   position: relative;
@@ -132,12 +131,11 @@ h1 { grid-area: title; margin: 0; overflow: hidden; font-size: 18px; font-weight
   border-radius: 10px;
   background: var(--panel);
 }
-.icon-button svg { width: 22px; height: 22px; fill: var(--panel); stroke: currentColor; stroke-linecap: round; stroke-width: 1.8; }
+.icon-button .glyph { width: 22px; height: 22px; }
 .icon-button:disabled { opacity: 0.4; }
 
 /* Verrou : un appui verrouille, un appui maintenu déverrouille (la barre montre l'attente). */
 .lock[aria-pressed="true"] { background: var(--accent); color: #fff; }
-.lock[aria-pressed="true"] svg { fill: var(--accent); }
 .lock::after {
   content: "";
   position: absolute;
@@ -552,7 +550,18 @@ main {
   user-select: text;
   -webkit-user-select: text;
 }
-.sheet-name-form #sheet-icon { padding: 0; text-align: center; }
+.sheet-icon {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--groove);
+  font-size: 22px;
+  line-height: 1;
+}
+.sheet-icon[data-empty="true"] { color: var(--muted); }
 .sheet-name-form button:disabled { opacity: 0.45; }
 
 .sheet-toggles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
@@ -668,6 +677,7 @@ main {
   text-transform: none;
 }
 .macro-icon { font-size: 20px; line-height: 1.1; }
+.macro-icon .glyph { display: block; margin: 0 auto; }
 .macro-icon:empty { display: none; }
 /* Double largeur, seulement si la grille a au moins deux colonnes à offrir. */
 @container macros (min-width: 200px) {
@@ -1038,8 +1048,134 @@ main {
 .icon-sets { display: grid; gap: 8px; }
 .icon-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .icon-set-caption { flex: 0 0 100%; color: var(--muted); font-size: 11.5px; font-weight: 600; }
-.icon-choices button { width: 40px; height: 40px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: var(--control); font-size: 20px; line-height: 1; }
-.icon-choices button[aria-pressed="true"] { border-color: var(--accent); background: var(--bg); }
+.icon-choices button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: var(--control); font-size: 22px; line-height: 1; }
+.icon-choices button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+
+/* ───────────── Icônes de Régie ───────────── */
+
+/* Le trait s'épaissit ou s'affine d'un réglage, appareil par appareil. */
+:root { --icon-stroke: 2; }
+:root[data-icon-stroke="thin"] { --icon-stroke: 1.5; }
+:root[data-icon-stroke="bold"] { --icon-stroke: 2.5; }
+.glyph {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: var(--icon-stroke);
+  vertical-align: -0.14em;
+}
+.channel-icon { margin-right: 0.3em; }
+/* Sur une tranche, l'icône précède le nom à la couleur de la voie. */
+.channel-head > .channel-icon { flex: none; margin-right: -2px; color: var(--channel, currentColor); font-size: 17px; line-height: 1; }
+.channel[data-muted="true"] .channel-head > .channel-icon { opacity: 0.5; }
+
+/* Ligne « Icône » de l'éditeur de bouton : le choix en cours, et le sélecteur derrière. */
+.icon-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--groove);
+  color: var(--text);
+  font-weight: 500;
+  text-align: left;
+}
+.icon-row-marks { display: flex; flex: none; gap: 6px; }
+.icon-row-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-row-action { flex: none; color: var(--accent); font-size: 13px; font-weight: 650; }
+.macro-chip .macro-image { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; }
+
+.icon-picker[open] { grid-template-rows: auto auto minmax(0, 1fr); }
+.icon-picker-top { display: grid; gap: 10px; min-width: 0; }
+/* Même réserve que les réglages : la marge intérieure laisse leur place aux contours. */
+.icon-picker-body {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  margin: -6px;
+  padding: 6px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.icon-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.icon-slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--control);
+  color: var(--text);
+  text-align: left;
+}
+.icon-slot[aria-checked="true"] { border-color: var(--accent); }
+.icon-slot-mark { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: var(--groove); font-size: 26px; line-height: 1; }
+.icon-slot-text { display: grid; gap: 1px; min-width: 0; }
+.icon-slot-text strong { font-size: 14px; }
+.icon-slot-text small { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.icon-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--groove);
+  color: var(--muted);
+  font-size: 18px;
+}
+.icon-search:focus-within { border-color: var(--accent); }
+.icon-search input, #icon-emoji {
+  min-width: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;   /* en dessous, iOS zoome sur le champ */
+  user-select: text;
+  -webkit-user-select: text;
+}
+.icon-search input { flex: 1; border: 0; outline: 0; background: transparent; }
+#icon-emoji { min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--groove); }
+.text-link { justify-self: start; min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 13.5px; text-decoration: underline; }
+
+/* Réglages, rubrique Interface. */
+.stroke-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.stroke-choices button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 12px 0 10px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--control);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.stroke-choices button[aria-checked="true"] { border-color: var(--accent); }
+.stroke-choices .glyph { width: 32px; height: 32px; }
+.stroke-choices [data-stroke="thin"] { --icon-stroke: 1.5; }
+.stroke-choices [data-stroke="normal"] { --icon-stroke: 2; }
+.stroke-choices [data-stroke="bold"] { --icon-stroke: 2.5; }
+.stroke-preview { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.interface-panel { display: grid; gap: 14px; }
+.interface-panel .settings-hint { margin: 0; }
+@media (max-width: 719px) {
+  /* Six rubriques sur un téléphone : leurs noms se serrent. */
+  .settings-tabs button { font-size: 12.5px; letter-spacing: -0.01em; }
+}
 .check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 600; }
 .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
 .check:has(input:disabled) { color: var(--muted); }
@@ -1249,6 +1385,9 @@ main {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }
+  /* L'icône prend la place d'une des deux lignes du nom. */
+  .channel-head > .channel-icon { margin: 0; font-size: 16px; }
+  .channel-icon + .channel-title { -webkit-line-clamp: 1; }
   .channel-name { font-size: 10.5px; }
   .channel-routes { flex-wrap: wrap; justify-content: center; gap: 1px 4px; font-size: 11.5px; }
   /* Tranche assez large : chaque envoi devient une pastille teintée, plus facile à lire de loin. */

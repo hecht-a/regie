@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { readFlag, STORAGE_KEYS } from "./lib/storage";
+import { readFlag, readStored, STORAGE_KEYS } from "./lib/storage";
 import type { Bank, Channel, LinkSelection, MixerState, SystemUsage, Track } from "./types";
 
 // État de l'interface, partagé par tous les composants. Il se modifie par setState,
@@ -8,7 +8,11 @@ import type { Bank, Channel, LinkSelection, MixerState, SystemUsage, Track } fro
 
 export type Screen = "console" | "patch" | "pad";
 export type ShownTab = Bank | "macros";
-export type SettingsTab = "channels" | "scenes" | "macros" | "help" | "app";
+export type SettingsTab = "channels" | "scenes" | "macros" | "interface" | "help" | "app";
+// Épaisseur du trait des icônes de Régie.
+export type IconStroke = "thin" | "normal" | "bold";
+const ICON_STROKES: readonly IconStroke[] = ["thin", "normal", "bold"];
+const storedIconStroke = () => ICON_STROKES.find(stroke => stroke === readStored(STORAGE_KEYS.iconStroke)) ?? "normal";
 
 export interface AppState {
   server: MixerState | null;          // dernier état reçu de Voicemeeter
@@ -30,6 +34,7 @@ export interface AppState {
   apps: boolean;                      // fenêtre du volume des applications du PC
   macroEditor: MacroEditorRequest | null;   // bouton en cours de création ou de modification
   padPage: string;                    // page du pavé affichée ; vide : la première
+  iconStroke: IconStroke;             // retenue sur cet appareil
 }
 
 // Demande d'ouverture de l'éditeur de bouton. `id` nul : un nouveau bouton. `from` dit où
@@ -61,6 +66,7 @@ let state: AppState = {
   apps: false,
   macroEditor: null,
   padPage: "",
+  iconStroke: storedIconStroke(),
 };
 
 const listeners = new Set<() => void>();

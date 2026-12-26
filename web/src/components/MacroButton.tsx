@@ -2,10 +2,12 @@ import { memo, useEffect, useRef, useState, type ButtonHTMLAttributes } from "re
 import { useInk } from "../hooks/useInk";
 import { useSecondTap } from "../hooks/useSecondTap";
 import { colorProps } from "../lib/color";
+import { isDrawable } from "../lib/icons";
 import { macroImageUrl } from "../lib/image";
 import { appIconUrl, holdMacro, MEDIA_KEYS, pulseMacro, releaseMacro, switchMacro, triggerLongPress } from "../macros";
 import type { Macro, MacroShape } from "../types";
 import { showToast } from "../ui";
+import { Glyph, IconMark } from "./Glyph";
 import { FaderCell, ValueCell } from "./LiveCells";
 
 const MACRO_FLASH_MS = 250;   // retour visuel d'un bouton à impulsion
@@ -19,14 +21,17 @@ export function AppIcon({ id }: { id: string }) {
   return <img className="app-icon" alt="" loading="lazy" draggable={false} src={appIconUrl(id)} onError={() => setMissing(true)} />;
 }
 
-// Un bouton qui ouvre une application porte l'icône de celle-ci, et une touche multimédia
-// son symbole, sauf émoji choisi.
-export function MacroIcon({ macro }: { macro: MacroShape }) {
+// L'icône d'un bouton : celle qu'on lui a choisie, sinon celle de son action (l'application
+// à ouvrir, la touche multimédia). Un bouton qui s'allume la montre en trait au repos et
+// pleine une fois allumé, ou en change si une icône lui a été choisie pour cet état.
+export function MacroIcon({ macro, active }: { macro: MacroShape; active?: boolean }) {
   // Une image envoyée par l'utilisateur passe avant tout le reste.
   if (macro.image) return <img key={macro.image} className="macro-image" alt="" draggable={false} src={macroImageUrl(macro.image)} />;
-  if (macro.icon) return macro.icon;
+  const lights = macro.mode !== "pulse";
+  const icon = active && isDrawable(macro.iconOn) ? macro.iconOn : macro.icon;
+  if (isDrawable(icon)) return <IconMark value={icon} outline={lights && !active} />;
   if (macro.kind === "app" && macro.app) return <AppIcon key={macro.app} id={macro.app} />;
-  if (macro.kind === "media" && macro.media) return MEDIA_KEYS[macro.media].icon;
+  if (macro.kind === "media" && macro.media) return <Glyph name={MEDIA_KEYS[macro.media].icon} />;
   return "";
 }
 
@@ -38,7 +43,7 @@ interface FaceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 // Un bouton sans icône ne peut pas n'afficher que son icône : il garde son libellé.
 function hasIcon(macro: MacroShape) {
-  return Boolean(macro.image) || Boolean(macro.icon) || (macro.kind === "app" && Boolean(macro.app)) || (macro.kind === "media" && Boolean(macro.media));
+  return Boolean(macro.image) || isDrawable(macro.icon) || (macro.kind === "app" && Boolean(macro.app)) || (macro.kind === "media" && Boolean(macro.media));
 }
 
 // L'apparence d'un bouton macro : icône, libellé, couleur et encre assortie.
@@ -72,7 +77,7 @@ export function MacroFace({ macro, label, active, ...attributes }: FaceProps) {
       {...colorProps(color)}
       {...attributes}
     >
-      <span className="macro-icon"><MacroIcon macro={macro} /></span>
+      <span className="macro-icon"><MacroIcon macro={macro} active={active} /></span>
       <span className="macro-label">{label ?? macro.label}</span>
     </button>
   );

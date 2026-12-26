@@ -6,6 +6,7 @@ export const STORAGE_KEYS = {
   macrosWidth: "regie-macros-width",
   welcomeDismissed: "regie-welcome-dismissed",
   padView: "regie-pad-view",
+  iconStroke: "regie-icon-stroke",
 } as const;
 
 type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

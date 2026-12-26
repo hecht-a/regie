@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from
 import { post } from "../api";
 import { useSecondTap } from "../hooks/useSecondTap";
 import { displayName } from "../lib/format";
+import { Glyph } from "./Glyph";
 import { toggle } from "../mixer";
 import { useStore, type ShownTab } from "../store";
 import { BANK_CAPTIONS } from "../types";
@@ -173,10 +174,7 @@ function LockButton() {
       onPointerLeave={stopHolding}
       onClick={press}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-        <rect x="5" y="11" width="14" height="9" rx="2" />
-      </svg>
+      <Glyph name="lock" outline={!locked} />
     </button>
   );
 }
@@ -197,10 +195,7 @@ function Actions() {
         hidden={!hasMacros}
         onClick={() => setScreen(screen === "pad" ? "console" : "pad")}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
-          <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
-        </svg>
+        <Glyph name="grid" outline={screen !== "pad"} />
       </button>
       <button
         type="button"
@@ -210,23 +205,14 @@ function Actions() {
         aria-label="Routage des entrées vers les effets et les sorties"
         onClick={() => setScreen(screen === "patch" ? "console" : "patch")}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M7 7c6 0 4 10 10 10" />
-          <circle cx="5" cy="7" r="2.5" /><circle cx="19" cy="17" r="2.5" />
-        </svg>
+        <Glyph name="link" />
       </button>
       <button type="button" id="apps-open" className="icon-button" aria-label="Volume des applications du PC" disabled={blocked} onClick={openApps}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" />
-          <path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10" />
-        </svg>
+        <Glyph name="volume" outline />
       </button>
       <LockButton />
       <button type="button" id="settings-open" className="icon-button" aria-label="Réglages" disabled={blocked} onClick={() => openSettings()}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 7h9m6 0h3M3 12h3m6 0h9M3 17h11m6 0h1" />
-          <circle cx="15" cy="7" r="2.5" /><circle cx="9" cy="12" r="2.5" /><circle cx="17" cy="17" r="2.5" />
-        </svg>
+        <Glyph name="sliders" outline />
       </button>
     </div>
   );

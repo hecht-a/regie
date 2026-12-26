@@ -7,6 +7,7 @@ import { useElementSize, type Size } from "../hooks/useElementSize";
 import { useTap } from "../hooks/useTap";
 import { colorProps, stripColor } from "../lib/color";
 import { clamp, displayName, formatGain, formatLevel, originalName } from "../lib/format";
+import { ChannelName } from "./Glyph";
 import { effectShort, insertActive, insertBrick, insertsOf, sharedEffects } from "../lib/inserts";
 import { meterRef } from "../meters";
 import { hasRoute, toggleRoute, visibleOrder } from "../mixer";
@@ -195,7 +196,7 @@ function Pad({ id, data }: NodeProps<BoardNode>) {
         {...colorProps(isStrip ? stripColor(channel.color, index) : channel.color)}
       >
         <span className="patch-pad-head">
-          <span className="patch-pad-title">{displayName(channel)}</span>
+          <span className="patch-pad-title"><ChannelName channel={channel} /></span>
           <small>{detail}</small>
         </span>
         {bricks.length > 0 && (

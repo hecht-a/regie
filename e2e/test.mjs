@@ -43,10 +43,18 @@ const mixerLayout = () => evaluate(`(() => {
     macroColumns: getComputedStyle(document.getElementById("macro-list")).gridTemplateColumns.split(" ").length,
   };
 })()`);
+// Choisit le premier émoji proposé (🎤) : il passe par le sélecteur d'icône, en second plan.
+const pickFirstEmoji = async () => {
+  await tap("#macro-icon-open");
+  await tap("#icon-emoji-toggle");
+  await tap("#icon-emojis .icon-choices button");
+  await tap("#icon-picker-close");
+};
 // Dans la fenêtre ouverte, ce qui pourrait encore glisser de côté sous le doigt (iOS tire
 // puis ramène en place toute zone qui défile dans les deux sens).
 const slidesSideways = () => evaluate(`(() => {
-  const dialog = document.querySelector("dialog[open]");
+  // La dernière ouverte est celle du dessus (le sélecteur d'icône s'ouvre par-dessus les réglages).
+  const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
   if (!dialog) return ["aucune fenêtre ouverte"];
   return [dialog, ...dialog.querySelectorAll("*")].filter(element => {
     const style = getComputedStyle(element);
@@ -424,8 +432,8 @@ check("l'ordre de Voicemeeter revient à la demande", (await texts("#strips .cha
 
 section("Réglages : voies affichées et scènes");
 await tap("#settings-open");
-check("les réglages s'ouvrent sur les voies, en cinq rubriques",
-  await settingsTab() === "channels" && (await texts("#settings [role='tab']")).join(" ") === "Voies Scènes Macros Aide Régie");
+check("les réglages s'ouvrent sur les voies, en six rubriques",
+  await settingsTab() === "channels" && (await texts("#settings [role='tab']")).join(" ") === "Voies Scènes Macros Interface Aide Régie");
 for (const index of [2, 3, 10, 11, 12]) await tap("#settings-channels .visibility", index);
 const settingsHeight = async () => Math.round((await box("#settings")).height);
 const heightOnChannels = await settingsHeight();
@@ -498,7 +506,7 @@ check("« Ajouter un bouton » ouvre l'éditeur à la place de la liste", await 
 await page.type("#macro-index", "3");
 await page.type("#macro-label", "Micro coupé");
 await page.fill("#macro-kind", "toggle");
-await tap("#macro-icons button");                 // 🎤
+await pickFirstEmoji();
 await tap("#macro-swatches .swatch", 1);          // rouge
 await tap("#macro-wide");
 const preview = await evaluate(`(() => {
@@ -993,7 +1001,8 @@ await page.type("#macro-label", "Suivant");
 await chooseAction("media");
 check("une touche multimédia n'a qu'un réglage : la touche", await shownFields() === "media", await shownFields());
 await page.fill("#macro-media", "next");
-check("l'aperçu porte le symbole de la touche", (await texts("#macro-preview .macro-icon"))[0] === "⏭️", await texts("#macro-preview .macro-icon"));
+const mediaGlyph = await evaluate(`document.querySelector("#macro-preview .macro-icon .glyph")?.dataset.icon`);
+check("l'aperçu porte l'icône de la touche", mediaGlyph === "skip-forward", mediaGlyph);
 await tap("#macro-submit");
 await sleep(400);
 check("le bouton est décrit par sa touche", await lastDescription() === "Touche « Piste suivante »", await lastDescription());
@@ -1059,7 +1068,10 @@ const sheetOpen = () => evaluate(`document.getElementById("sheet").open`);
 await tap(renamedHead);
 const formerTitle = (await texts("#sheet-title"))[0];
 check("rien à enregistrer tant que le nom n'a pas changé", await evaluate(`document.getElementById("sheet-rename").disabled`));
-await page.fill("#sheet-icon", "🎮");
+await tap("#sheet-icon");
+await tap("#icon-emoji-toggle");
+await page.fill("#icon-emoji", "🎮");
+await tap("#icon-picker-close");
 await page.fill("#sheet-label", "Console");
 await tap("#sheet-rename");
 await sleep(700);
@@ -1086,7 +1098,10 @@ await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: 
 await sleep(300);
 check("Échap annule la saisie sans fermer le panneau", await sheetOpen() && await count("#sheet-gain-input") === 0 && (await texts("#sheet-gain"))[0] === "−7,5 dB", await texts("#sheet-gain"));
 
-await page.fill("#sheet-icon", "");
+await tap("#sheet-icon");
+check("une voie qui porte un émoji rouvre le sélecteur sur les émojis", await evaluate(`document.getElementById("icon-emoji")?.value`) === "🎮");
+await page.fill("#icon-emoji", "");
+await tap("#icon-picker-close");
 await page.fill("#sheet-label", "");
 await tap("#sheet-rename");
 await sleep(700);
@@ -1367,7 +1382,7 @@ check("« Ajouter un bouton » ouvre l'éditeur depuis le pavé", await settings
 await page.type("#macro-label", "Micro pavé");
 await chooseAction("mute");
 await tap("#macro-channels .visibility", 0);
-await tap("#macro-icons button", 0);
+await pickFirstEmoji();
 await tap("#macro-swatches .swatch", 1);
 await tap("#macro-swatches-on .swatch", 4);
 await page.fill("#macro-display", "icon");
@@ -1377,7 +1392,6 @@ const previewLook = await evaluate(`(() => {
   return face.dataset.display + "|" + face.dataset.size + "|" + getComputedStyle(face.querySelector(".macro-label")).display + "|" + face.querySelector(".macro-icon").textContent;
 })()`);
 check("l'aperçu montre l'icône seule, à la taille choisie", previewLook === "icon|fit|none|🎤", previewLook);
-check("la bibliothèque d'icônes est rangée par thème", (await texts("#macro-icons .icon-set-caption")).join("|") === "Son|Musique|Jeu et discussion|PC et écran|Divers" && await count("#macro-icons button") > 60, await count("#macro-icons button"));
 await tap("#macro-submit");
 await sleep(800);
 check("le bouton enregistré, on revient au pavé, toujours en rangement", !(await settingsOpened()) && await padCells() === cellsBefore + 1 && await visible("#pad-arrange-done"), await padCells());
@@ -1576,13 +1590,17 @@ check("un bouton porte l'image qu'on lui donne, à la place de l'icône", firstL
 await tap("#pad-arrange");
 await tap(await evaluate(`(() => { const cell = [...document.querySelectorAll("#macro-list .macro-cell")].find(candidate => candidate.textContent.includes("Logo")); return '#macro-list .macro-cell[data-id="' + cell.dataset.id + '"]'; })()`));
 await sleep(600);
-check("l'éditeur montre l'image du bouton", await count("#macro-form .image-preview") === 1 && await count("#macro-image-remove") === 1);
+check("la ligne « Icône » de l'éditeur montre l'image du bouton", await count("#macro-icon-open img.macro-image") === 1 && (await texts("#macro-icon-summary"))[0] === "Une image", await texts("#macro-icon-summary"));
+await tap("#macro-icon-open");
+await tap("[data-icon-tab='image']");
+check("l'onglet Image du sélecteur la montre aussi", await count("#icon-picker .image-preview") === 1 && await count("#macro-image-remove") === 1);
 const { root } = await page.send("DOM.getDocument", {});
 const { nodeId: fileInput } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#macro-image" });
 await page.send("DOM.setFileInputFiles", { nodeId: fileInput, files: [bigPicture] });
 await sleep(1800);
-const previewSrc = await evaluate(`document.querySelector("#macro-form .image-preview")?.getAttribute("src") ?? ""`);
+const previewSrc = await evaluate(`document.querySelector("#icon-picker .image-preview")?.getAttribute("src") ?? ""`);
 check("choisir un fichier l'envoie et change l'aperçu", previewSrc !== "" && !previewSrc.endsWith(imageId), previewSrc);
+await tap("#icon-picker-close");
 await tap("#macro-submit");
 await sleep(900);
 const secondLogo = await logoImage();
@@ -1590,6 +1608,87 @@ check("l'image envoyée est réduite à 256 px avant d'arriver sur le PC", secon
 await tap("#pad-arrange-done");
 await tap("#pad-toggle");
 await sleep(500);
+
+section("Icônes de Régie : boutons, voies, épaisseur du trait");
+const glyphOf = selector => evaluate(`(() => { const glyph = document.querySelector(${JSON.stringify(selector)}); return glyph ? glyph.dataset.icon + (glyph.dataset.outline ? ":trait" : ":plein") : "aucune"; })()`);
+check("la barre du haut porte les icônes de Régie", await glyphOf("#settings-open .glyph") === "sliders:trait" && await glyphOf("#patch-toggle .glyph") === "link:plein", await glyphOf("#settings-open .glyph"));
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='macros']");
+await tap("#macro-add");
+await page.type("#macro-label", "Parole");
+await tap("#macro-icon-open");
+check("le sélecteur range les icônes par thème", (await texts("#icon-picker .icon-set-caption")).join("|") === "Régie|Son|Musique|Jeu et discussion|PC et écran|Divers" && await count("[data-icon-choice]") > 65, await count("[data-icon-choice]"));
+check("un bouton à impulsion n'a qu'une icône : pas d'emplacement « Allumé »", await count("#icon-slot-on") === 0 && await count("#icon-emojis") === 0);
+await page.fill("#icon-search", "Casque");
+const found = await evaluate(`[...document.querySelectorAll("[data-icon-choice]")].map(choice => choice.dataset.iconChoice).join("|")`);
+check("la recherche retient les icônes par leur nom, sans tenir compte des majuscules", found === "headphones|headset", found);
+await page.fill("#icon-search", "zzz");
+check("une recherche sans résultat le dit", await count("[data-icon-choice]") === 0 && await visible("#icon-search-empty"));
+await page.fill("#icon-search", "");
+await tap("#icon-picker-close");
+check("le sélecteur fermé, l'éditeur est toujours là", await count("#icon-picker") === 0 && await visible("#macro-form"));
+
+await chooseAction("mute");
+await tap("#macro-channels .visibility", 0);
+await tap("#macro-icon-open");
+await tap("[data-icon-choice='mic']");
+await tap("#icon-slot-on");
+await tap("[data-icon-choice='mic-off']");
+const pickerFaces = [await glyphOf("#icon-picker .macro-preview .macro:nth-child(1) .glyph"), await glyphOf("#icon-picker .macro-preview .macro:nth-child(2) .glyph")].join("|");
+check("un bouton qui s'allume a deux icônes : en trait au repos, puis celle de l'état allumé", pickerFaces === "mic:trait|mic-off:plein", pickerFaces);
+check("le sélecteur ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
+await tap("#icon-picker-close");
+check("la ligne « Icône » résume le choix", (await texts("#macro-icon-summary"))[0] === "Micro · allumé : Micro coupé", await texts("#macro-icon-summary"));
+await tap("#macro-submit");
+await sleep(700);
+await tap("#settings-close");
+const paroleGlyph = () => evaluate(`(() => {
+  const face = [...document.querySelectorAll("#macro-list .macro")].find(candidate => candidate.textContent.includes("Parole"));
+  const glyph = face?.querySelector(".macro-icon .glyph");
+  return glyph ? glyph.dataset.icon + (glyph.dataset.outline ? ":trait" : ":plein") : "aucune";
+})()`);
+check("éteint, le bouton montre son icône en trait", await paroleGlyph() === "mic:trait", await paroleGlyph());
+await tapMacro("Parole");
+await sleep(600);
+check("allumé, il montre l'icône choisie pour cet état", await macroPressed("Parole") === "true" && await paroleGlyph() === "mic-off:plein", await paroleGlyph());
+await tapMacro("Parole");
+await sleep(600);
+check("éteint de nouveau, il revient à la première", await macroPressed("Parole") === "false" && await paroleGlyph() === "mic:trait", await paroleGlyph());
+
+const iconHead = `#strips .channel[data-index="3"] .channel-head`;
+await tap(iconHead);
+await tap("#sheet-icon");
+check("une voie n'a qu'une icône, et pas d'image", await count("#icon-slot-rest") === 0 && await count("[data-icon-tab]") === 0);
+await tap("[data-icon-choice='guitar']");
+await tap("#icon-picker-close");
+await tap("#sheet-rename");
+await sleep(700);
+const stripTitle = (await texts(`${iconHead} .channel-title`))[0];
+check("l'icône choisie précède le nom de la voie, sur sa tranche et dans son panneau", await glyphOf(`${iconHead} > .channel-icon .glyph`) === "guitar:plein"
+  && await glyphOf("#sheet-title .glyph") === "guitar:plein" && !stripTitle.includes("icon:"), [await glyphOf(`${iconHead} > .channel-icon .glyph`), stripTitle]);
+await tap("#sheet-icon");
+await tap("[data-icon-choice='guitar']");
+await tap("#icon-picker-close");
+await tap("#sheet-rename");
+await sleep(700);
+check("toucher l'icône choisie la retire", await count(`${iconHead} > .channel-icon`) === 0 && await count("#sheet-title .glyph") === 0);
+await tap("#sheet-close");
+
+const strokeWidth = () => evaluate(`getComputedStyle(document.querySelector("#lock .glyph")).strokeWidth`);
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='interface']");
+check("le trait des icônes est normal au départ", await strokeWidth() === "2px" && await evaluate(`document.querySelector("#icon-strokes [aria-checked='true']").dataset.stroke`) === "normal", await strokeWidth());
+await tap("#icon-strokes [data-stroke='bold']");
+check("« Appuyé » épaissit toutes les icônes", await strokeWidth() === "2.5px", await strokeWidth());
+check("la rubrique Interface ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
+await page.reload();
+check("l'épaisseur choisie est retenue sur cet appareil", await strokeWidth() === "2.5px", await strokeWidth());
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='interface']");
+await tap("#icon-strokes [data-stroke='thin']");
+check("« Fin » les affine", await strokeWidth() === "1.5px", await strokeWidth());
+await tap("#icon-strokes [data-stroke='normal']");
+await tap("#settings-close");
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

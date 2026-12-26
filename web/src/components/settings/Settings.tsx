@@ -5,6 +5,7 @@ import { Dialog } from "../Dialog";
 import { AboutPanel } from "./AboutPanel";
 import { ChannelsPanel } from "./ChannelsPanel";
 import { HelpPanel } from "./HelpPanel";
+import { InterfacePanel } from "./InterfacePanel";
 import { MacrosPanel } from "./MacrosPanel";
 import { ScenesPanel } from "./ScenesPanel";
 
@@ -12,11 +13,12 @@ const TABS: { id: SettingsTab; caption: string; panel: ReactNode }[] = [
   { id: "channels", caption: "Voies", panel: <ChannelsPanel /> },
   { id: "scenes", caption: "Scènes", panel: <ScenesPanel /> },
   { id: "macros", caption: "Macros", panel: <MacrosPanel /> },
+  { id: "interface", caption: "Interface", panel: <InterfacePanel /> },
   { id: "help", caption: "Aide", panel: <HelpPanel /> },
   { id: "app", caption: "Régie", panel: <AboutPanel /> },
 ];
 
-// Fenêtre des réglages : cinq rubriques, dont une seule est affichée à la fois.
+// Fenêtre des réglages : six rubriques, dont une seule est affichée à la fois.
 export function Settings() {
   const open = useStore(state => state.settings.open);
   const shown = useStore(state => state.settings.tab);

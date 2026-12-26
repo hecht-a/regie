@@ -1,4 +1,5 @@
 import { displayName, originalName } from "../../lib/format";
+import { ChannelName } from "../Glyph";
 import { setHidden } from "../../mixer";
 import { useStore } from "../../store";
 import type { Bank, Channel } from "../../types";
@@ -54,7 +55,7 @@ export function ChannelsPanel() {
                   aria-label={`Afficher ${displayName(channel)}`}
                   onClick={() => setHidden(bank, index, !channel.hidden)}
                 >
-                  <span>{displayName(channel)}</span>
+                  <span><ChannelName channel={channel} /></span>
                   <small>{originalName(channel)}</small>
                 </button>
               );
