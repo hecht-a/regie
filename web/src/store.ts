@@ -8,6 +8,9 @@ import type { Bank, Channel, LinkSelection, MixerState, SystemUsage, Track } fro
 // ne se redessine que si la partie qu'il lit a changé.
 
 export type Screen = "console" | "patch" | "pad";
+// Ce qui est à l'écran : une des trois vues, ou une page posée par-dessus (Applications,
+// Scènes, Réglages). Sur téléphone, ces trois-là sont des fenêtres.
+export type Page = Screen | "apps" | "scenes" | "settings";
 export type ShownTab = Bank | "macros";
 export type SettingsTab = "channels" | "scenes" | "macros" | "interface" | "help" | "app";
 // Épaisseur du trait des icônes de Régie.
@@ -71,7 +74,8 @@ export interface AppState {
   sheet: { bank: Bank; index: number } | null;   // voie dont le panneau est ouvert
   linkSheet: LinkSelection | null;               // lien ou voie dont le panneau est ouvert (vue des liens)
   settings: { open: boolean; tab: SettingsTab };
-  apps: boolean;                      // fenêtre du volume des applications du PC
+  apps: boolean;                      // volume des applications du PC : fenêtre, ou page sur tablette
+  scenes: boolean;                    // page des scènes, sur tablette
   macroEditor: MacroEditorRequest | null;   // bouton en cours de création ou de modification
   padPage: string;                    // page du pavé affichée ; vide : la première
   iconStroke: IconStroke;             // retenue sur cet appareil
@@ -116,6 +120,7 @@ let state: AppState = {
   linkSheet: null,
   settings: { open: false, tab: "channels" },
   apps: false,
+  scenes: false,
   macroEditor: null,
   padPage: "",
   iconStroke: storedIconStroke(),
@@ -131,6 +136,14 @@ let state: AppState = {
   shortcuts: storedShortcuts(),
   consoleMacros: readFlag(STORAGE_KEYS.consoleMacros),
 };
+
+// La page affichée : celle qui est posée sur la vue, sinon la vue elle-même.
+export function currentPage(current: AppState): Page {
+  if (current.settings.open) return "settings";
+  if (current.scenes) return "scenes";
+  if (current.apps) return "apps";
+  return current.screen;
+}
 
 const listeners = new Set<() => void>();
 

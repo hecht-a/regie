@@ -9,8 +9,8 @@ import { setControl, setEffectLevel, setRouteGain, switchEffectOn, toggleEffect,
 import { useStore } from "../store";
 import { EFFECT_LEVEL_MAX, TARGETS, effectName, type Bank, type Channel, type LinkSelection, type MixerState, type PresetInfo } from "../types";
 import { closeLinkSheet, notify, report, showToast } from "../ui";
-import { Dialog } from "./Dialog";
 import { EqEditor } from "./EqEditor";
+import { Surface } from "./Surface";
 
 // Panneau de la vue des liens, ouvert en bas de l'écran pour laisser voir le lien choisi.
 // Pour un lien, trois colonnes dans l'ordre du signal : l'entrée, le lien, la sortie. Chacune
@@ -497,6 +497,7 @@ export function LinkSheet() {
   const server = useStore(state => state.server);
   const strips = useStore(state => state.view.strips);
   const buses = useStore(state => state.view.buses);
+  const blocked = useStore(state => state.stale || state.locked);
 
   // Le panneau n'a plus d'objet si sa voie a disparu (Voicemeeter relancé dans une autre
   // édition) ou si son lien a été retiré depuis un autre appareil.
@@ -510,8 +511,8 @@ export function LinkSheet() {
   }, [selection, open]);
 
   return (
-    <Dialog id="link-sheet" className="sheet link-sheet" labelledBy="link-title" open={open} onClose={closeLinkSheet}>
+    <Surface id="link-sheet" className="sheet link-sheet" labelledBy="link-title" open={open} onClose={closeLinkSheet} wide="dock" inert={blocked}>
       {open && server && selection && <Panel key={`${selection.strip}:${selection.bus}`} server={server} strips={strips} buses={buses} selection={selection} />}
-    </Dialog>
+    </Surface>
   );
 }

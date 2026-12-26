@@ -2,7 +2,7 @@ import { errorMessage } from "./api";
 import { folderItems } from "./lib/folders";
 import type { PadShape, PadStyle } from "./lib/look";
 import { STORAGE_KEYS, store, storeFlag } from "./lib/storage";
-import { getState, setState, SHORTCUT_COUNT, type IconStroke, type PinnedChannel, type Screen, type SettingsTab, type ShownTab, type Theme, type UiFont } from "./store";
+import { getState, setState, SHORTCUT_COUNT, type AppState, type IconStroke, type PinnedChannel, type Screen, type SettingsTab, type ShownTab, type Theme, type UiFont } from "./store";
 import type { Bank, LinkSelection } from "./types";
 
 // Actions sur l'interface elle-même : messages, vues, fenêtres, verrou.
@@ -46,9 +46,33 @@ export const closeSheet = () => setState({ sheet: null });
 export const openLinkSheet = (selection: LinkSelection) => setState({ linkSheet: selection });
 export const closeLinkSheet = () => setState({ linkSheet: null });
 
-// Affiche une rubrique des réglages, et ouvre la fenêtre si elle ne l'est pas déjà.
+// Applications, Scènes et Réglages : des fenêtres sur téléphone, des pages sur tablette.
+// Une seule est affichée à la fois, et le panneau d'un lien se referme sous elle.
+function shownPage(current: AppState, page: "apps" | "scenes" | "settings" | null, tab?: SettingsTab): Partial<AppState> {
+  return {
+    apps: page === "apps",
+    scenes: page === "scenes",
+    settings: { open: page === "settings", tab: tab ?? current.settings.tab },
+    linkSheet: null,
+  };
+}
+
+// Affiche une rubrique des réglages, et ouvre les réglages s'ils ne le sont pas déjà.
 export function openSettings(tab?: SettingsTab) {
-  setState(current => ({ settings: { open: true, tab: tab ?? current.settings.tab } }));
+  setState(current => shownPage(current, "settings", tab));
+}
+export const openApps = () => setState(current => ({ ...shownPage(current, "apps"), macroEditor: null }));
+export const closeApps = () => setState({ apps: false });
+export const openScenes = () => setState(current => ({ ...shownPage(current, "scenes"), macroEditor: null }));
+export const closeScenes = () => setState({ scenes: false });
+
+// Quitte la page affichée : la vue du dessous reparaît.
+export const leavePages = () => setState(current => ({ ...shownPage(current, null), macroEditor: null }));
+
+// Navigation du rail : une vue, sans page par-dessus.
+export function showScreen(screen: Screen) {
+  leavePages();
+  setScreen(screen);
 }
 
 // Ouvre l'éditeur de bouton, dans les réglages. Depuis le pavé, les réglages se referment
@@ -57,7 +81,7 @@ let macroEditorOpenings = 0;   // chaque ouverture a son numéro, même après u
 
 export function editMacro(id: number | null, from: "settings" | "pad") {
   macroEditorOpenings += 1;
-  setState({ settings: { open: true, tab: "macros" }, macroEditor: { id, from, opening: macroEditorOpenings } });
+  setState(current => ({ ...shownPage(current, "settings", "macros"), macroEditor: { id, from, opening: macroEditorOpenings } }));
 }
 
 // Referme l'éditeur de bouton, et les réglages avec lui s'il venait du pavé.
@@ -83,9 +107,6 @@ export function setPadShape(padShape: PadShape) {
   store(STORAGE_KEYS.padShape, padShape);
   setState({ padShape });
 }
-
-export const openApps = () => setState({ apps: true });
-export const closeApps = () => setState({ apps: false });
 
 // Un dossier se déplie sur place et se replie d'un second appui ; un seul est ouvert à la fois.
 export function toggleFolder(id: number) {
@@ -160,7 +181,7 @@ export function setLocked(locked: boolean) {
   storeFlag(STORAGE_KEYS.locked, locked);
   // Un écran verrouillé ne garde aucune fenêtre ouverte.
   setState(current => (locked
-    ? { locked, arranging: false, sheet: null, linkSheet: null, folder: null, settings: { ...current.settings, open: false } }
+    ? { locked, arranging: false, sheet: null, linkSheet: null, folder: null, apps: false, scenes: false, macroEditor: null, settings: { ...current.settings, open: false } }
     : { locked }));
 }
 

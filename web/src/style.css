@@ -2529,3 +2529,117 @@ body[data-view="patch"] .tabs { display: none; }
 .font-sample { font-size: 22px; font-weight: 400; line-height: 1.2; }
 .font-choices [data-font-choice="regie"] { font-family: "Regie", var(--system-font); }
 .font-choices [data-font-choice="system"] { font-family: var(--system-font); }
+
+/* ───────────── Pages de la tablette ───────────── */
+
+/* Applications, Scènes et Réglages : sur téléphone ce sont des fenêtres ; sur tablette, des
+   pages posées entre la barre du haut et le bandeau, à la place de la vue. Le panneau d'un
+   lien s'ancre, lui, sous la baie. Elles gardent la classe « sheet » pour leur contenu. */
+.page-caption { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.page-caption .group-caption { margin-bottom: 0; }
+.page-caption p { margin: 0; color: var(--muted); font-size: 13px; }
+
+@media (min-width: 720px) {
+  .sheet.page {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    width: auto;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 6px calc(env(safe-area-inset-right) + 16px) 16px 20px;
+    overflow-y: auto;
+    border-radius: 0;
+    background: transparent;
+    scrollbar-width: none;
+  }
+  .page > .group-caption { margin: 4px 0 0 2px; }
+  .page-caption { margin-top: 8px; padding: 0 2px; }
+
+  /* Clavier ouvert : la page se cale au-dessus de lui, et le bandeau lui laisse la place. */
+  body[data-keyboard="true"] .stage:has(> .page:not([hidden])) { padding-bottom: var(--keyboard-inset, 0px); }
+  body[data-keyboard="true"] .stage:has(> .page:not([hidden])) > .player-strip { display: none; }
+
+  /* Réglages : la liste des rubriques à gauche, la rubrique choisie à droite. */
+  #settings.page { display: grid; grid-template-columns: 252px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; width: auto; padding-top: 0; padding-bottom: 0; overflow: hidden; }
+  .page .settings-tabs { display: flex; flex-direction: column; grid-auto-flow: row; gap: 4px; align-self: start; padding: 8px 14px 8px 0; background: transparent; }
+  .page .settings-tabs button { display: flex; align-items: center; gap: 14px; min-height: 62px; padding: 8px 12px; border-radius: 12px; text-align: left; }
+  .page .settings-tabs button .glyph { flex: none; width: 22px; height: 22px; }
+  .page .settings-tabs button span { display: grid; gap: 1px; min-width: 0; }
+  .page .settings-tabs button strong { color: var(--text); font-size: 15.5px; font-weight: 650; }
+  .page .settings-tabs button small { overflow: hidden; color: var(--muted); font-size: 12.5px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+  .page .settings-tabs button[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-ink); }
+  .page .settings-body { margin: 0; padding: 8px 6px 16px 24px; border-left: 1px solid var(--hair); }
+  .page .settings-body > section { max-width: 780px; }
+  .page-heading { margin: 0 0 14px; font-size: 21px; font-weight: 700; letter-spacing: -0.01em; }
+  /* La barre « Annuler / Enregistrer » de l'éditeur de bouton colle au bas de la page. */
+  .page .macro-editor { margin-bottom: -16px; }
+  .page .editor-actions { bottom: -16px; }
+
+  /* Applications : une ligne par application, et la sortie d'écoute en tête. */
+  .page .apps-list { gap: 8px; }
+  .page .apps-line {
+    grid-template-columns: 48px minmax(120px, 22%) minmax(0, 1fr) 84px auto;
+    grid-template-areas: "icon name slider value mute";
+    gap: 16px;
+    min-height: 76px;
+    padding: 10px 16px;
+    border-radius: 16px;
+    background: var(--group);
+  }
+  .page .apps-icon { width: 44px; height: 44px; border-radius: 10px; }
+  .page .apps-name strong { font-size: 16px; }
+  .page .apps-name small { font-size: 12.5px; }
+  .page .apps-line input { height: 40px; }
+  .page .apps-line output { font-size: 18px; }
+  .page .apps-line .toggle { min-height: 48px; padding: 0 18px; font-size: 12.5px; }
+  .apps-monitor { border: 1px solid var(--hair); }
+  .apps-monitor .apps-icon { display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-ink); }
+  .apps-monitor .apps-icon .glyph { width: 24px; height: 24px; }
+  .apps-monitor .apps-level::after { transform: translateX(calc(var(--level, 0) * 100%)); }
+
+  /* Scènes : une carte par scène. */
+  .scene-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .scene-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 232px; padding: 16px; border: 1px solid transparent; border-radius: 16px; background: var(--group); }
+  .scene-card[data-active="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--group)); }
+  .scene-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .scene-card-icon { display: grid; flex: none; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--control); color: var(--muted); }
+  .scene-card-icon .glyph { width: 24px; height: 24px; }
+  .scene-card[data-active="true"] .scene-card-icon { background: var(--accent); color: #fff; }
+  .scene-card-badge { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 12px; border-radius: 14px; background: var(--accent); color: #fff; font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+  .scene-card-badge .glyph { width: 14px; height: 14px; }
+  .sheet .scene-card h3 { margin: 0; overflow: hidden; color: var(--text); font-size: 20px; font-weight: 700; letter-spacing: -0.01em; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
+  .scene-card p { margin: 0; color: var(--muted); font-size: 13px; }
+  .scene-card button { min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-weight: 600; }
+  .scene-card button.primary { border-color: transparent; background: var(--accent); color: #fff; }
+  .scene-card button[data-armed="true"] { border-color: transparent; background: var(--mute); color: #fff; }
+  .scene-card .scene-recall { min-height: 50px; margin-top: auto; border: 0; border-radius: 12px; background: var(--control); font-size: 15px; font-weight: 650; }
+  .scene-card[data-active="true"] .scene-recall { background: color-mix(in srgb, var(--accent) 34%, var(--control)); }
+  .scene-card-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(48px, auto); gap: 8px; }
+  .scene-card-actions [data-action="delete"] { display: grid; place-items: center; }
+  .scene-card-actions .glyph { width: 18px; height: 18px; color: var(--muted); }
+  .scene-rename { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; }
+  .scene-rename input, .scene-card-new input { min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--groove); color: var(--text); font: inherit; font-size: 16px; user-select: text; -webkit-user-select: text; }
+  .scene-card-new { align-items: center; justify-content: center; border: 1px dashed var(--line); background: transparent; text-align: center; }
+  .scene-card-new .scene-card-icon { color: var(--text); }
+  .scene-card-new .scene-form { width: 100%; margin-top: 6px; }
+
+  /* Panneau d'un lien : ancré sous la baie, qui reste visible et se touche toujours. */
+  #link-sheet.dock {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 12px;
+    width: auto;
+    max-width: none;
+    max-height: min(46dvh, 400px);
+    margin: 0;
+    padding: 14px calc(env(safe-area-inset-right) + 16px) 14px 20px;
+    border-top: 1px solid var(--hair);
+    border-radius: 0;
+    background: var(--bar);
+  }
+  #link-sheet.dock[inert] { opacity: 0.5; }
+}

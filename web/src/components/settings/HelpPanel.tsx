@@ -15,7 +15,7 @@ export function HelpPanel() {
       <dt>Changer de casque ou de carte son</dt>
       <dd>Dans le panneau d'une entrée ou d'une sortie matérielle, « Changer » liste les périphériques du PC. Choisis-en un, puis « Brancher ».</dd>
       <dt>Baisser une seule application</dt>
-      <dd>« Applications », dans le rail de gauche (le bouton au haut-parleur, en haut, sur téléphone), liste les applications qui jouent du son sur le PC. Chacune a son curseur et son Mute ; rien à saisir, une application apparaît dès qu'elle joue.</dd>
+      <dd>« Applications », dans le rail de gauche (le bouton au haut-parleur, en haut, sur téléphone), liste les applications qui jouent du son sur le PC. Chacune a son curseur et son Mute ; rien à saisir, une application apparaît dès qu'elle joue. Sur tablette, la page commence par la sortie d'écoute, avec son niveau et son Mute.</dd>
       <dt>Taper un niveau exact</dt>
       <dd>Dans le panneau d'une voie, touche le niveau affiché et tape la valeur. Le bouton ± pose le signe moins.</dd>
       <dt>Routage</dt>
@@ -29,13 +29,13 @@ export function HelpPanel() {
       <dt>Égaliseur bande par bande</dt>
       <dd>Dans le panneau d'une entrée matérielle ou d'une sortie, ajoute l'égaliseur puis « Régler les six bandes ». Glisse le point d'une bande sur la courbe : de gauche à droite sa fréquence, de bas en haut son gain. Le filtre et la largeur se choisissent dessous.</dd>
       <dt>Scènes</dt>
-      <dd>Sur tablette, la pastille « Scène », en haut, dit celle en cours : touche-la, puis la scène à rappeler. Sur téléphone, un premier appui arme la scène, un second dans les trois secondes la rappelle.</dd>
+      <dd>Sur tablette, la pastille « Scène », en haut, dit celle en cours : touche-la, puis la scène à rappeler. La page « Scènes » du rail les montre en cartes : rappeler, « Enregistrer ici » pour remplacer la scène par l'état actuel, renommer, supprimer, et en enregistrer une nouvelle. Sur téléphone, elles sont dans les réglages : un premier appui arme la scène, un second dans les trois secondes la rappelle.</dd>
       <dt>Verrouiller l'écran</dt>
       <dd>Un appui sur le cadenas bloque les réglages. Maintiens-le une seconde pour déverrouiller.</dd>
       <dt>Boutons macro</dt>
       <dd>Un bouton maintenu reste actif tant que le doigt est posé. Sur tablette, « Boutons », dans le rail de gauche, les affiche en plein écran ; sur téléphone, ils ont leur onglet.</dd>
       <dt>Tousser, s'entendre, piloter la musique</dt>
-      <dd>Rubrique Macros, « Ajouter un bouton » : « Couper ou rétablir des voies » avec « Tousser » coupe le micro tant que le doigt reste posé ; « Ouvrir ou fermer un lien » met ou retire ton micro du casque d'un appui ; « Presser une touche multimédia » fait lecture, pause, piste suivante ou précédente sur le PC.</dd>
+      <dd>Dans Réglages, rubrique « Boutons » (« Macros » sur téléphone), « Ajouter un bouton » : « Couper ou rétablir des voies » avec « Tousser » coupe le micro tant que le doigt reste posé ; « Ouvrir ou fermer un lien » met ou retire ton micro du casque d'un appui ; « Presser une touche multimédia » fait lecture, pause, piste suivante ou précédente sur le PC.</dd>
       <dt>Ranger le pavé de boutons</dt>
       <dd>En plein écran, « Organiser » : glisse un bouton où tu veux, tire son coin pour l'agrandir. Le rangement est le même sur tous les appareils.</dd>
       <dt>Ajouter ou modifier un bouton depuis le pavé</dt>
@@ -69,7 +69,7 @@ export function HelpPanel() {
       <dt>Verrouiller la disposition</dt>
       <dd>Dans Réglages › Interface, « Verrouiller la disposition » retire « Organiser » du pavé et « Réorganiser les voies » des réglages, sur cet appareil seulement : rien ne se déplace par erreur, et tout le reste continue de marcher.</dd>
       <dt>Se déplacer sur tablette</dt>
-      <dd>Le rail de gauche mène à la console, aux boutons et aux liens ; « Applications », « Scènes » et « Réglages » ouvrent leur fenêtre. Un second appui sur la page affichée ramène à la console. La lune, en haut à droite, affiche l'écran de repos.</dd>
+      <dd>Le rail de gauche mène aux six pages : la console, les boutons, les liens, les applications, les scènes et les réglages. Un second appui sur la page affichée ramène à la console, ou à la vue quittée pour les trois dernières. Dans les liens, le panneau d'une carte s'ouvre sous la baie : touche une autre carte pour passer à elle, ou à côté des cartes pour le refermer. La lune, en haut à droite, affiche l'écran de repos.</dd>
       <dt>Bandeau du bas</dt>
       <dd>Sur tablette, le bas de l'écran montre le morceau en cours, avec précédent, lecture ou pause et suivant, et le choix du lecteur s'il y en a plusieurs. À droite, trois boutons du pavé restent sous la main sur toutes les pages : ils se choisissent dans Réglages › Interface, sur cet appareil.</dd>
       <dt>Colonne de boutons dans la console</dt>

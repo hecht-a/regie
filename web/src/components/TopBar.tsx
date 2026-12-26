@@ -5,7 +5,7 @@ import { useSecondTap } from "../hooks/useSecondTap";
 import { displayName } from "../lib/format";
 import { Glyph } from "./Glyph";
 import { toggle } from "../mixer";
-import { useStore, type Screen, type ShownTab } from "../store";
+import { currentPage, useStore, type Page, type ShownTab } from "../store";
 import { BANK_CAPTIONS } from "../types";
 import { notify, openApps, openSettings, report, selectTab, setLocked, setResting, setScreen, showToast } from "../ui";
 
@@ -277,15 +277,15 @@ function Actions() {
   );
 }
 
-const PAGE_TITLES: Record<Screen, string> = { console: "Console", pad: "Boutons", patch: "Liens" };
+const PAGE_TITLES: Record<Page, string> = { console: "Console", pad: "Boutons", patch: "Liens", apps: "Applications", scenes: "Scènes", settings: "Réglages" };
 
 // Barre du haut de la tablette : la page affichée, la scène en cours, l'état du PC. La
 // navigation est dans le rail, à gauche.
 function WideBar() {
-  const screen = useStore(state => state.screen);
+  const page = useStore(currentPage);
   return (
     <header className="top top-wide">
-      <h1 id="page-title">{PAGE_TITLES[screen]}</h1>
+      <h1 id="page-title">{PAGE_TITLES[page]}</h1>
       <SceneMenu />
       <SoloAlert />
       <Status />

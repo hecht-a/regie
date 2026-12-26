@@ -79,7 +79,8 @@ const pickFirstEmoji = async () => {
 // puis ramène en place toute zone qui défile dans les deux sens).
 const slidesSideways = () => evaluate(`(() => {
   // La dernière ouverte est celle du dessus (le sélecteur d'icône s'ouvre par-dessus les réglages).
-  const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
+  // Sur tablette, réglages et applications sont des pages, le panneau d'un lien est ancré.
+  const dialog = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document.querySelector(".page:not([hidden]), .dock:not([hidden])");
   if (!dialog) return ["aucune fenêtre ouverte"];
   return [dialog, ...dialog.querySelectorAll("*")].filter(element => {
     const style = getComputedStyle(element);
@@ -111,14 +112,20 @@ check("le QR code dessiné a tous ses modules", pairing.drawn === pairing.expect
 await hidePairing();
 
 section("Accueil");
+const sceneNames = () => texts("#scene-cards .scene-card[data-scene] h3");
 const settingsTab = () => evaluate(`document.querySelector('#settings [role="tab"][aria-selected="true"]').dataset.settingsTab`);
-const settingsOpen = () => evaluate(`document.getElementById("settings").open`);
+// Réglages, applications et panneau d'un lien : des fenêtres sur téléphone ; sur tablette,
+// des pages et un panneau ancré, qui ne sont plus des <dialog>.
+const isOpen = id => `(element => element.open ?? !element.hidden)(document.getElementById("${id}"))`;
+// Sur téléphone on ferme la fenêtre ; sur tablette on quitte la page d'un second appui sur le rail.
+const leave = async name => tap(await count(`#${name}-close`) ? `#${name}-close` : `#${name}-open`);
+const settingsOpen = () => evaluate(isOpen("settings"));
 check("une installation vierge affiche le message d'accueil", await visible("#welcome"));
 await tap("#welcome-help");
 await sleep(300);
 check("« Voir les gestes » ouvre l'aide des réglages", await settingsOpen() && await settingsTab() === "help" && await visible(".gestures"));
 check("une seule rubrique est affichée à la fois", await count("#settings [data-settings-panel]:not([hidden])") === 1);
-await tap("#settings-close");
+await leave("settings");
 check("le message d'accueil se referme", !(await visible("#welcome")));
 await page.reload();
 await hidePairing();
@@ -254,7 +261,7 @@ const tapLink = async (strip, bus, share) => {
   await page.touch("touchEnd");
   await sleep(400);
 };
-const linkSheetOpen = () => evaluate(`document.getElementById("link-sheet").open`);
+const linkSheetOpen = () => evaluate(`${isOpen("link-sheet")}`);
 const linkTitle = async () => (await texts("#link-title"))[0];
 const linkScopes = () => evaluate(`[...document.querySelectorAll("#link-sheet .link-column")].map(column => column.dataset.scope).join()`);
 const stripPad = index => `#patch-board .patch-pad[data-bank="strips"][data-index="${index}"]`;
@@ -290,9 +297,13 @@ check("le lien choisi ressort, les autres s'estompent",
   await count('#patch-board .patch-link[data-dim="false"]') === 1 && await count('#patch-board .patch-link[data-dim="true"]') === sends
   && await evaluate(`document.querySelector(".patch-frame").dataset.selecting`) === "true");
 check("ses deux voies sont entourées", await count('#patch-board .patch-pad[data-selected="true"]') === 2);
-const linkSheetBox = await evaluate(`(() => { const r = document.getElementById("link-sheet").getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width) }; })()`);
-check("le panneau s'ouvre en bas, sur toute la largeur, et laisse voir la baie",
-  linkSheetBox.bottom === 810 && linkSheetBox.width === 1080 && linkSheetBox.top > 300, linkSheetBox);
+const linkSheetBox = await evaluate(`(() => {
+  const round = element => { const r = element.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width) }; };
+  return { sheet: round(document.getElementById("link-sheet")), board: round(document.querySelector("main")), strip: round(document.getElementById("player-strip")), modal: document.querySelector("dialog#link-sheet") !== null };
+})()`);
+check("le panneau s'ancre sous la baie, sur toute sa largeur, au-dessus du bandeau",
+  !linkSheetBox.modal && linkSheetBox.sheet.bottom === linkSheetBox.strip.top && linkSheetBox.sheet.width === linkSheetBox.board.width && linkSheetBox.sheet.top === linkSheetBox.board.bottom, linkSheetBox);
+check("la baie reste visible au-dessus de lui", linkSheetBox.board.bottom - linkSheetBox.board.top >= 250, linkSheetBox);
 check("trois colonnes dans l'ordre du signal", await linkScopes() === "strip,link,bus", await linkScopes());
 await tap("#link-remove");
 await sleep(500);
@@ -435,17 +446,18 @@ await tap("#link-close");
 await tap(stripPad(7));
 check("le panneau reste ouvert quand l'appui tombe là où il s'ouvre", await linkSheetOpen() && await linkTitle() === "Jeu", await linkTitle());
 check("une entrée virtuelle n'a pas d'envoi : le panneau le dit", await count(`${inShared} .link-effect`) === 0 && (await brickText(`${inShared} .link-scope`)).includes("seules les entrées matérielles"));
-await page.touch("touchStart", 540, 30);
-await page.touch("touchEnd");
+await tap(stripPad(0));
+check("panneau ouvert, une autre carte se choisit sans le refermer", await linkSheetOpen() && await linkTitle() === "Micro", await linkTitle());
+await evaluate(`document.querySelector("#patch-board .react-flow__pane").click()`);
 await sleep(400);
-check("un appui en dehors du panneau le ferme", !(await linkSheetOpen()));
+check("un appui à côté des cartes le ferme", !(await linkSheetOpen()));
 await tap("#patch-toggle");
 check("on revient à la console", await visible("#mixer") && !(await visible("#patch")));
 
 section("Réorganisation des voies");
 await tap("#settings-open");
 await tap("#reorder-start");
-check("le mode réorganisation s'ouvre", await visible("#reorder-bar") && !(await evaluate(`document.getElementById("settings").open`)));
+check("le mode réorganisation s'ouvre", await visible("#reorder-bar") && !(await evaluate(`${isOpen("settings")}`)));
 const moved = await box("#strips .channel", 0);
 await page.drag(moved.x, moved.y, moved.x + moved.width * 2.4, moved.y, 24);
 const reordered = (await texts("#strips .channel-title")).slice(0, 3);
@@ -460,27 +472,30 @@ check("l'ordre de Voicemeeter revient à la demande", (await texts("#strips .cha
 
 section("Réglages : voies affichées et scènes");
 await tap("#settings-open");
-check("les réglages s'ouvrent sur les voies, en six rubriques",
-  await settingsTab() === "channels" && (await texts("#settings [role='tab']")).join(" ") === "Voies Scènes Macros Interface Aide Régie");
+check("les réglages s'ouvrent sur les voies, en cinq rubriques",
+  await settingsTab() === "channels" && (await texts("#settings [role='tab'] strong")).join(" ") === "Voies Boutons Interface Aide Régie");
 for (const index of [2, 3, 10, 11, 12]) await tap("#settings-channels .visibility", index);
 const settingsHeight = async () => Math.round((await box("#settings")).height);
 const heightOnChannels = await settingsHeight();
-await tap("#settings [data-settings-tab='scenes']");
-check("la fenêtre garde sa taille d'une rubrique à l'autre", await settingsHeight() === heightOnChannels, { before: heightOnChannels, after: await settingsHeight() });
-check("sans scène, la rubrique le dit", await visible("#settings-scenes-empty"));
+await tap("#settings [data-settings-tab='interface']");
+check("la page garde sa taille d'une rubrique à l'autre", await settingsHeight() === heightOnChannels, { before: heightOnChannels, after: await settingsHeight() });
+await tap("#scenes-open");
+await sleep(300);
+check("les scènes ont leur page", await visible("#scenes-page") && !(await settingsOpen()) && (await texts("#page-title"))[0] === "Scènes", await texts("#page-title"));
+check("sans scène, la page le dit", await visible("#scenes-empty"));
 await page.type("#scene-name", "Jeu");
 await tap("#scene-form button");
 await sleep(400);
-check("la scène est enregistrée", (await texts("#settings-scenes li span")).includes("Jeu") && !(await visible("#settings-scenes-empty")));
-check("la confirmation s'affiche par-dessus la fenêtre",
-  (await texts("#toast"))[0] === "Scène « Jeu » enregistrée" && await visible("#toast") && await evaluate(`document.getElementById("toast").parentElement.id`) === "settings",
-  await texts("#toast"));
+check("la scène est enregistrée", (await sceneNames()).includes("Jeu") && !(await visible("#scenes-empty")), await sceneNames());
+check("la confirmation s'affiche", (await texts("#toast"))[0] === "Scène « Jeu » enregistrée" && await visible("#toast"), await texts("#toast"));
+await tap("#settings-open");
 await tap("#settings [data-settings-tab='app']");
 check("la version est affichée", /^Version /.test((await texts("#update-status"))[0] ?? ""), await texts("#update-status"));
-await tap("#settings-close");
-check("le message ne reste pas dans la fenêtre fermée", await evaluate(`document.getElementById("toast").closest("dialog") === null`));
+await leave("settings");
+check("un second appui sur Réglages rend la console", !(await settingsOpen()) && await visible("#mixer") && (await texts("#page-title"))[0] === "Console");
 await tap("#settings-open");
 check("les réglages rouvrent sur la dernière rubrique", await settingsTab() === "app");
+await tap("#scenes-open");
 
 section("Clavier virtuel");
 // Chrome sans fenêtre n'a pas de clavier : on rejoue ce qu'il fait à la zone visible.
@@ -488,27 +503,28 @@ const keyboard = height => evaluate(`(() => {
   if (${height}) Object.defineProperty(visualViewport, "height", { value: ${height}, configurable: true });
   else delete visualViewport.height;
   visualViewport.dispatchEvent(new Event("resize"));
-  const sheet = document.getElementById("settings").getBoundingClientRect();
-  return { open: document.body.dataset.keyboard, bottom: Math.round(sheet.bottom), top: Math.round(sheet.top), scrollY: window.scrollY };
+  const sheet = document.getElementById("scenes-page").getBoundingClientRect();
+  return { open: document.body.dataset.keyboard, bottom: Math.round(sheet.bottom), top: Math.round(sheet.top), scrollY: window.scrollY, strip: document.getElementById("player-strip").getBoundingClientRect().height };
 })()`);
-await tap("#settings [data-settings-tab='scenes']");
 await tap("#scene-name");   // un champ en cours de saisie : c'est lui qui tient le clavier ouvert
 const raised = await keyboard(430);
-check("clavier ouvert, la fenêtre tient dans la zone restée visible", raised.open === "true" && raised.top >= 0 && raised.bottom <= 430, raised);
+check("clavier ouvert, la page tient dans la zone restée visible, sans le bandeau", raised.open === "true" && raised.top >= 0 && raised.bottom <= 430 && raised.strip === 0, raised);
+const typed = await evaluate(`(() => { const field = document.getElementById("scene-name").getBoundingClientRect(); return { top: Math.round(field.top), bottom: Math.round(field.bottom) }; })()`);
+check("le champ en cours de saisie reste au-dessus du clavier", typed.top >= 0 && typed.bottom <= 430, typed);
 // Safari oublie parfois de dire que le clavier s'est refermé : la zone visible qu'il annonce
 // reste celle du clavier ouvert. Dès que plus aucun champ n'est en cours de saisie, la
 // fenêtre doit reprendre sa taille quand même.
 await evaluate(`document.activeElement.blur()`);
 await sleep(700);
 const forgotten = await evaluate(`(() => {
-  const sheet = document.getElementById("settings").getBoundingClientRect();
+  const sheet = document.getElementById("scenes-page").getBoundingClientRect();
   return { open: document.body.dataset.keyboard, bottom: Math.round(sheet.bottom), announced: visualViewport.height };
 })()`);
-check("clavier refermé sans que le navigateur le dise : la fenêtre reprend sa taille", forgotten.open === "false" && forgotten.bottom > 430 && forgotten.announced === 430, forgotten);
+check("clavier refermé sans que le navigateur le dise : la page reprend sa taille", forgotten.open === "false" && forgotten.bottom > 430 && forgotten.announced === 430, forgotten);
 const lowered = await keyboard(0);
 check("clavier fermé, elle reprend sa place", lowered.open === "false" && lowered.bottom > 430, lowered);
 check("la page elle-même ne peut pas défiler", await evaluate(`(window.scrollTo(0, 300), document.scrollingElement.scrollTop = 300, window.scrollY)`) === 0);
-await tap("#settings-close");
+await tap("#nav-console");
 check("les voies masquées disparaissent", await count("#strips .channel") === 6 && await count("#buses .channel") === 5);
 await tap("#strips .channel-head");
 const routes = await evaluate(`[...document.querySelectorAll("#sheet-routes .route")].filter(b => !b.hidden).map(b => b.querySelector("strong").textContent)`);
@@ -574,7 +590,7 @@ for (const macro of [
   { index: 9, label: "Rires", mode: "pulse", group: "Sons" },
 ]) await api("/api/macros/save", macro);
 await sleep(400);
-await tap("#settings-close");
+await leave("settings");
 check("les boutons macro apparaissent avec leur poignée", await count("#macro-list .macro") === 4 && await visible("#splitter"));
 check("un groupe a son intertitre, après les boutons sans groupe",
   (await texts("#macro-list > *")).join("|") === "🎤Micro coupé|Jingle|Sons|Applaudissements|Rires", await texts("#macro-list > *"));
@@ -653,7 +669,7 @@ check("glisser une ligne par sa poignée change l'ordre des boutons",
 await tap("#settings-macros [data-action='delete']", 4);   // Toux, dernier déclaré
 await sleep(400);
 check("supprimer retire le bouton", (await texts("#macro-list .macro-label")).join("|") === "Générique|Micro coupé|Applaudissements|Rires", await texts("#macro-list .macro-label"));
-await tap("#settings-close");
+await leave("settings");
 
 section("Actions de Régie et détection du numéro");
 const tapMacro = async label => tap("#macro-list .macro", (await texts("#macro-list .macro-label")).indexOf(label));
@@ -690,7 +706,7 @@ await tap("#settings-macros [data-action='edit']", 6);   // Fond, dernier décla
 check("l'éditeur rouvre une action avec ses réglages",
   await shownFields() === "mute gain|gain" && await evaluate(`document.getElementById("macro-gain").value + "|" + document.querySelectorAll('#macro-channels .visibility[aria-pressed="true"]').length`) === "-30|1");
 await tap("#macro-cancel");
-await tap("#settings-close");
+await leave("settings");
 
 const mutes = async () => [await pressed("#strips .mute", 0), await pressed("#strips .mute", 1), await pressed("#strips .mute", 2)].join("|");
 await tapMacro("Silence");
@@ -720,7 +736,7 @@ await sleep(700);
 check("et remplit le numéro du bouton actionné",
   await evaluate(`document.getElementById("macro-index").value + "|" + document.getElementById("macro-learn").disabled`) === "12|false" && (await texts("#toast"))[0] === "Bouton n° 12 détecté", await texts("#toast"));
 await tap("#macro-cancel");
-await tap("#settings-close");
+await leave("settings");
 
 section("Pavé de boutons");
 const padLayout = () => evaluate(`(() => {
@@ -756,10 +772,10 @@ check("« Organiser » ouvre le rangement, avec son quadrillage", await arrangin
 await tap("#macro-list .macro", 1);
 await sleep(500);
 check("pendant le rangement, un bouton n'agit pas : le toucher ouvre son éditeur",
-  await pressed("#macro-list .macro", 1) !== "true" && await evaluate(`document.getElementById("settings").open`) && await visible("#macro-form"));
+  await pressed("#macro-list .macro", 1) !== "true" && await evaluate(`${isOpen("settings")}`) && await visible("#macro-form"));
 await tap("#macro-cancel");
 await sleep(400);
-check("« Annuler » ramène au pavé, toujours en rangement", !(await evaluate(`document.getElementById("settings").open`)) && await arranging() === "true");
+check("« Annuler » ramène au pavé, toujours en rangement", !(await evaluate(`${isOpen("settings")}`)) && await arranging() === "true");
 // Le deuxième bouton descend dans une zone libre du pavé.
 await page.drag(padBefore.x, padBefore.y, padBefore.x + 320, padBefore.y + 380, 20);
 const padMoved = await padCell(1);
@@ -820,7 +836,7 @@ check("le redémarrage demande confirmation", (await texts("#engine-restart"))[0
 await tap("#engine-restart");
 await sleep(400);
 check("puis il est envoyé", (await texts("#toast"))[0] === "Redémarrage du moteur audio demandé");
-await tap("#settings-close");
+await leave("settings");
 
 // ───────────── Téléphone à la verticale ─────────────
 await page.device(390, 844);
@@ -843,7 +859,7 @@ const phoneSettings = await evaluate(`(() => {
 })()`);
 check("les réglages tiennent sur le téléphone, rubriques lisibles",
   phoneSettings.top >= 0 && phoneSettings.bottom === 844 && phoneSettings.width === 390 && phoneSettings.clipped === 0, phoneSettings);
-await tap("#settings-close");
+await leave("settings");
 await tap("#patch-toggle");
 await sleep(400);
 const phonePatch = await evaluate(`(() => {
@@ -865,7 +881,7 @@ check("sur téléphone, les briques d'un lien deviennent des points", phonePatch
 await tap('#patch-board .patch-pad[data-bank="strips"][data-index="0"]');
 await sleep(300);
 const phoneLevels = await texts("#link-sheet .link-row output");
-check("ouvrir le panneau d'une voie ne change aucun niveau", await evaluate(`document.getElementById("link-sheet").open`) && phoneLevels.join(" ") === "3,0 4,5 2,0 4,0 0,0 0,0 0,0", phoneLevels);
+check("ouvrir le panneau d'une voie ne change aucun niveau", await evaluate(`${isOpen("link-sheet")}`) && phoneLevels.join(" ") === "3,0 4,5 2,0 4,0 0,0 0,0 0,0", phoneLevels);
 const phoneSheet = await evaluate(`(() => {
   const sheet = document.getElementById("link-sheet").getBoundingClientRect();
   const values = [...document.querySelectorAll("#link-sheet .link-row output, #link-sheet .link-effect-remove")].map(element => element.getBoundingClientRect().right);
@@ -987,7 +1003,7 @@ const leftStep = await evaluate(`(async () => {
 check("étape quittée clavier ouvert : la fenêtre ne reste pas petite", leftStep.masked && leftStep.open === "false" && leftStep.bottom > 430 && leftStep.announced === 430, leftStep);
 await keyboard(0);
 await tap("#macro-cancel");
-await tap("#settings-close");
+await leave("settings");
 await api("/api/macros/save", { index: 40, label: "Halo", mode: "toggle", color: "red" });
 await sleep(400);
 await tapMacro("Halo");
@@ -1044,7 +1060,7 @@ await submitMacro();
 await sleep(400);
 check("le bouton est décrit dans la liste des réglages", (await texts("#settings-macros li small")).at(-1) === "Ouvre Echecs", await texts("#settings-macros li small"));
 check("avec l'icône de l'application", await evaluate(`Boolean(document.querySelector("#settings-macros li:last-child .macro-chip img.app-icon"))`));
-await tap("#settings-close");
+await leave("settings");
 await sleep(400);
 const appButton = `[...document.querySelectorAll("#macro-list .macro")].find(button => button.textContent.includes("Parties"))`;
 check("le bouton porte l'icône de l'application", await evaluate(`(() => { const image = ${appButton}.querySelector("img.app-icon"); return Boolean(image) && image.complete && image.naturalWidth === 96; })()`));
@@ -1106,7 +1122,7 @@ await tap("#settings-macros [data-action='edit']", await count("#settings-macros
 check("l'éditeur rouvre un bouton « tousser » tel quel",
   await evaluate(`document.getElementById("macro-mute-style").dataset.value + "|" + document.querySelectorAll('#macro-channels .visibility[aria-pressed="true"]').length`) === "cough|1");
 await tap("#macro-cancel");
-await tap("#settings-close");
+await leave("settings");
 await sleep(400);
 
 await evaluate(`document.getElementById("toast").hidden = true`);
@@ -1299,7 +1315,7 @@ const appLine = id => `#apps-list .apps-line[data-app="${id}"]`;
 const appsOnPC = () => evaluate(`fetch("/api/appvolumes").then(response => response.json()).then(body => body.apps)`);
 await tap("#apps-open");
 await sleep(900);
-check("le bouton de la barre ouvre la liste des applications du PC", await evaluate(`document.getElementById("apps").open`));
+check("Applications ouvre la liste des applications du PC", await evaluate(isOpen("apps")));
 check("les applications sont détectées toutes seules, sans rien saisir", (await texts("#apps-list .apps-name strong")).join("|") === "Discord|Jeu de course|Navigateur|Spotify"
   && await count("#apps input[type='text']") === 0, await texts("#apps-list .apps-name strong"));
 check("chacune montre son vrai volume", (await texts("#apps-list output")).join("|") === "100 %|80 %|100 %|60 %", await texts("#apps-list output"));
@@ -1319,9 +1335,9 @@ await sleep(700);
 const game = (await appsOnPC()).find(app => app.id === "jeu.exe");
 check("une application se coupe sans toucher aux autres", game.mute === true && game.volume === 0.8 && await pressed(`${appLine("jeu.exe")} .mute`) === "true"
   && await pressed(`${appLine("discord.exe")} .mute`) === "false", game);
-check("la fenêtre des applications ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
-await tap("#apps-close");
-check("« Fermer » referme la fenêtre", !(await evaluate(`document.getElementById("apps").open`)));
+check("la page des applications ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
+await leave("apps");
+check("un second appui sur Applications rend la console", !(await evaluate(isOpen("apps"))) && await visible("#mixer"));
 
 section("Égaliseur bande par bande");
 const eqCells = (target, index) => evaluate(`fetch("/api/eq?target=${target}&index=${index}").then(response => response.json()).then(body => body.cells)`);
@@ -1438,12 +1454,12 @@ check("le journal du PC se lit dans l'application, sans code d'accès", /à l'é
 check("la rubrique ne glisse pas de côté avec le diagnostic et le journal", (await slidesSideways()).length === 0, await slidesSideways());
 await tap("#log-show");
 check("« Masquer le journal » le referme", await count("#log-text") === 0);
-await tap("#settings-close");
+await leave("settings");
 
 section("Page des macros : ajouter, modifier, apparence");
 const padCells = () => count("#macro-list .macro-cell");
 const padButton = label => `#macro-list .macro-cell .macro[aria-label="${label}"]`;
-const settingsOpened = () => evaluate(`document.getElementById("settings").open`);
+const settingsOpened = () => evaluate(`${isOpen("settings")}`);
 const editorTitle = async () => (await texts("#macro-editor-title"))[0];
 await tap("#pad-toggle");
 await sleep(700);
@@ -1489,7 +1505,7 @@ check("« Dupliquer » ajoute une copie du bouton", await padCells() === cellsBe
 await tap(padButton("Micro pavé (copie)"));
 await sleep(600);
 await tap("#macro-delete");
-check("« Supprimer » demande un second appui", (await texts("#macro-delete"))[0] === "Supprimer ?" && await padCells() === cellsBefore + 2, await texts("#macro-delete"));
+check("« Supprimer » demande un second appui", (await texts("#macro-delete"))[0] === "Supprimer ?" && await settingsOpened() && await visible("#macro-form"), await texts("#macro-delete"));
 await tap("#macro-delete");
 await sleep(800);
 check("le second retire le bouton et revient au pavé", await padCells() === cellsBefore + 1 && !(await settingsOpened()), await padCells());
@@ -1762,7 +1778,7 @@ check("la ligne « Icône » résume le choix", (await texts("#macro-icon-summar
 check("l'éditeur en trois étapes ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
 await submitMacro();
 await sleep(700);
-await tap("#settings-close");
+await leave("settings");
 const paroleGlyph = () => evaluate(`(() => {
   const face = [...document.querySelectorAll("#macro-list .macro")].find(candidate => candidate.textContent.includes("Parole"));
   const glyph = face?.querySelector(".macro-icon .glyph");
@@ -1809,7 +1825,7 @@ await tap("#settings [data-settings-tab='interface']");
 await tap("#icon-strokes [data-stroke='thin']");
 check("« Fin » les affine", await strokeWidth() === "1.5px", await strokeWidth());
 await tap("#icon-strokes [data-stroke='normal']");
-await tap("#settings-close");
+await leave("settings");
 
 section("Style, forme et palette des boutons");
 const faceNamed = label => `[...document.querySelectorAll("#macro-list .macro")].find(candidate => candidate.textContent.includes(${JSON.stringify(label)}) || candidate.getAttribute("aria-label") === ${JSON.stringify(label)})`;
@@ -1858,7 +1874,7 @@ await tap("#macro-cancel");
 await tap("#settings [data-settings-tab='interface']");
 await tap("#pad-styles [data-option='solid']");
 await tap("#pad-shapes [data-option='rounded']");
-await tap("#settings-close");
+await leave("settings");
 check("le pavé revenu au plein, le bouton garde son exception", /^subtle\|square\|rgb\(.*\|4px$/.test(await lookOf("Parole"))
   && await evaluate(`document.querySelectorAll("#macro-list .macro[data-style], #macro-list .macro[data-shape]").length`) === 1, await lookOf("Parole"));
 await tapMacro("Parole");
@@ -1961,7 +1977,7 @@ await tap("#macro-add");
 await chooseAction("folder");
 check("un bouton déjà rangé n'est pas proposé à un autre dossier", !(await folderChoices()).includes("Rangé un") && !(await folderChoices()).includes("Rangement"), await folderChoices());
 await tap("#macro-cancel");
-await tap("#settings-close");
+await leave("settings");
 await sleep(400);
 check("les boutons rangés quittent le pavé, le dossier y prend place", (await padLabels()).includes("Rangement") && !(await padLabels()).includes("Rangé un") && !(await padLabels()).includes("Rangé deux"), await padLabels());
 // De quoi remplir la rangée du dossier : au moins un bouton se trouve plus bas que lui.
@@ -2038,7 +2054,7 @@ await page.fill("#macro-show-scene", "Jeu e2e");
 await submitMacro();
 await sleep(800);
 check("la liste des réglages signale un bouton sous condition", /sous condition/.test(await rowDetail("En jeu seulement")), await rowDetail("En jeu seulement"));
-await tap("#settings-close");
+await leave("settings");
 await sleep(300);
 check("sa scène n'est pas active : le bouton n'est pas sur le pavé", !(await padLabels()).includes("En jeu seulement"), await padLabels());
 await api("/api/scenes/apply", { name: "Jeu e2e" });
@@ -2082,7 +2098,7 @@ await tap("#layout-lock");
 check("verrouillée, la rubrique Interface ne glisse pas de côté", await evaluate(`document.getElementById("layout-lock").checked`) === true && (await slidesSideways()).length === 0);
 await tap("#settings [data-settings-tab='channels']");
 check("verrouillée : « Réorganiser les voies » laisse place à une explication", await count("#reorder-start") === 0 && await count("#reorder-locked") === 1);
-await tap("#settings-close");
+await leave("settings");
 check("verrouillée : « Organiser » n'est plus proposé sur le pavé", !(await page.visible("#pad-arrange")));
 await tapMacro("Rangement");
 await sleep(500);
@@ -2096,7 +2112,7 @@ await tap("#settings [data-settings-tab='interface']");
 await tap("#layout-lock");
 await tap("#settings [data-settings-tab='channels']");
 check("déverrouillée, « Réorganiser les voies » revient", await count("#reorder-start") === 1 && await count("#reorder-locked") === 0);
-await tap("#settings-close");
+await leave("settings");
 check("déverrouillée, « Organiser » revient", await page.visible("#pad-arrange"));
 
 section("Voie épinglée et écran de repos");
@@ -2169,7 +2185,7 @@ await sleep(400);
 check("un appui ailleurs le referme, et l'on retrouve les réglages", !(await restOpen()) && await page.visible("#rest-delays"));
 await tap('#rest-delays [data-minutes="5"]');
 check("le délai choisi est retenu sur cet appareil", await restDelay() === "5" && await evaluate(`localStorage.getItem("regie-rest-delay")`) === "5", await restDelay());
-await tap("#settings-close");
+await leave("settings");
 // Sans appui : un délai de trois secondes, posé à la main pour ne pas attendre une minute.
 await evaluate(`localStorage.setItem("regie-rest-delay", "0.05")`);
 await page.reload();
@@ -2233,10 +2249,114 @@ await tap("#nav-console");
 await sleep(400);
 shellNow = await shell();
 check("Console y ramène", shellNow.title === "Console" && shellNow.current === "nav-console" && !shellNow.column, shellNow);
+
+// Pages pleines : Applications, Scènes et Réglages prennent la place de la vue.
+const pageBoxes = () => evaluate(`(() => {
+  const box = selector => { const element = document.querySelector(selector); if (!element || element.hidden) return null; const r = element.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) }; };
+  return {
+    title: document.getElementById("page-title")?.textContent,
+    current: [...document.querySelectorAll(".rail-item[aria-current='page']")].map(item => item.id).join(),
+    main: box("main"), apps: box("#apps"), scenes: box("#scenes-page"), settings: box("#settings"),
+    top: box(".top"), strip: box("#player-strip"), rail: box(".rail"),
+    dialogs: document.querySelectorAll("dialog[open]").length,
+    sideways: document.documentElement.scrollWidth - innerWidth,
+  };
+})()`);
+const fillsStage = (boxes, name) => Boolean(boxes[name]) && boxes[name].left === boxes.rail.right && boxes[name].top === boxes.top.bottom && boxes[name].bottom === boxes.strip.top && boxes[name].right === innerSize.width;
+const innerSize = await evaluate(`({ width: innerWidth, height: innerHeight })`);
+// D'autres scènes existent déjà à ce stade : on ne regarde que celles de ce passage.
+const pageScenes = async (selector = "#scene-cards .scene-card[data-scene] h3") => (await texts(selector)).filter(name => /^(Page [ABC]|Soirée)$/.test(name)).join("|");
+for (const name of ["Page A", "Page B", "Page C"]) await api("/api/scenes/save", { name });
+await api("/api/scenes/apply", { name: "Page B" });
 await tap("#scenes-open");
+await sleep(500);
+let pages = await pageBoxes();
+check("Scènes est une page : elle prend la place de la console, sans fenêtre ni voile",
+  pages.title === "Scènes" && pages.current === "scenes-open" && fillsStage(pages, "scenes") && pages.main === null && pages.dialogs === 0 && pages.sideways === 0, pages);
+check("une carte par scène, la scène active mise en avant",
+  await pageScenes() === "Page A|Page B|Page C" && await evaluate(`document.querySelector("#scene-cards [data-active='true']")?.dataset.scene`) === "Page B"
+  && (await texts("#scene-cards [data-scene='Page B'] .scene-card-badge"))[0] === "Scène active", await sceneNames());
+const sceneCard = name => `#scene-cards [data-scene="${name}"]`;
+await tap(`${sceneCard("Page A")} [data-action="recall"]`);
+await sleep(500);
+check("« Rappeler » rappelle la scène de la carte", await evaluate(`document.querySelector("#scene-cards [data-active='true']")?.dataset.scene`) === "Page A" && (await texts("#toast"))[0] === "Scène « Page A » rappelée", await texts("#toast"));
+await tap(`${sceneCard("Page C")} [data-action="rename"]`);
+await page.fill(`${sceneCard("Page C")} .scene-rename input`, "Page A");
+await tap(`${sceneCard("Page C")} .scene-rename button[type="submit"]`);
 await sleep(400);
-check("Scènes ouvre les réglages sur les scènes", await evaluate(`document.querySelector("#settings [data-settings-tab][aria-selected='true']")?.dataset.settingsTab`) === "scenes");
-await tap("#settings-close");
+check("un nom déjà pris est refusé, le champ reste ouvert", await visible(`${sceneCard("Page C")} .scene-rename`) && /déjà/.test((await texts("#toast"))[0] ?? ""), await texts("#toast"));
+await page.fill(`${sceneCard("Page C")} .scene-rename input`, "Soirée");
+await tap(`${sceneCard("Page C")} .scene-rename button[type="submit"]`);
+await sleep(500);
+check("« Renommer » change le nom de la scène, à sa place", await pageScenes() === "Page A|Page B|Soirée" && (await texts("#toast"))[0] === "Scène « Page C » renommée « Soirée »", [await sceneNames(), await texts("#toast")]);
+await tap(`${sceneCard("Page B")} [data-action="save"]`);
+check("« Enregistrer ici » demande un second appui", (await texts(`${sceneCard("Page B")} [data-action="save"]`))[0] === "Remplacer ?" && await pageScenes() === "Page A|Page B|Soirée");
+await tap(`${sceneCard("Page B")} [data-action="save"]`);
+await sleep(500);
+check("le second appui remplace la scène par l'état actuel", (await texts("#toast"))[0] === "Scène « Page B » remplacée par l'état actuel" && await evaluate(`document.querySelector("#scene-cards [data-active='true']")?.dataset.scene`) === "Page B", await texts("#toast"));
+await tap(`${sceneCard("Soirée")} [data-action="delete"]`);
+check("supprimer demande aussi un second appui", (await texts(`${sceneCard("Soirée")} [data-action="delete"]`))[0] === "Supprimer ?" && await pageScenes() === "Page A|Page B|Soirée");
+await tap(`${sceneCard("Soirée")} [data-action="delete"]`);
+await sleep(500);
+check("le second appui supprime la scène", await pageScenes() === "Page A|Page B", await sceneNames());
+await tap("#scene-menu");
+check("le menu des scènes de la barre reste à portée depuis la page", await pageScenes("#scenes .scene") === "Page A|Page B", await texts("#scenes .scene"));
+await tap("#scene-menu");
+
+await tap("#apps-open");
+await sleep(900);
+pages = await pageBoxes();
+check("Applications remplace Scènes : une seule page à la fois",
+  pages.title === "Applications" && pages.current === "apps-open" && fillsStage(pages, "apps") && pages.scenes === null && pages.dialogs === 0, pages);
+const monitor = () => evaluate(`(() => {
+  const line = document.getElementById("apps-monitor");
+  return line && { name: line.querySelector("strong").textContent, about: line.querySelector("small").textContent, value: line.querySelector("output").textContent, muted: line.querySelector(".mute").getAttribute("aria-pressed") };
+})()`);
+let listening = await monitor();
+check("la page commence par la sortie d'écoute", listening?.name === "Casque" && /^A1/.test(listening.about) && listening.value === "0,0 dB" && listening.muted === "false", listening);
+await page.fill("#apps-monitor input", "-12");
+await evaluate(`document.querySelector("#apps-monitor input").dispatchEvent(new PointerEvent("pointerup", { bubbles: true }))`);
+await sleep(1200);   // la voie écoute de nouveau le serveur : la valeur affichée est la sienne
+listening = await monitor();
+const busOnConsole = () => evaluate(`(channel => ({ gain: channel.querySelector(".fader").getAttribute("aria-valuenow"), muted: channel.querySelector(".mute").getAttribute("aria-pressed") }))(document.querySelector('#buses .channel[data-index="0"]'))`);
+check("son curseur règle le niveau de la sortie, sur la console aussi", listening.value === "−12,0 dB" && (await busOnConsole()).gain === "-12", [listening, await busOnConsole()]);
+await tap("#apps-monitor .mute");
+await sleep(1200);
+check("son Mute coupe la sortie", (await monitor()).muted === "true" && (await busOnConsole()).muted === "true", await busOnConsole());
+await tap("#apps-monitor .mute");
+await page.fill("#apps-monitor input", "0");
+await evaluate(`document.querySelector("#apps-monitor input").dispatchEvent(new PointerEvent("pointerup", { bubbles: true }))`);
+await sleep(600);
+check("la liste des applications suit, sous la ligne d'écoute",
+  await count("#apps-list .apps-line") === 4 && await evaluate(`document.getElementById("apps-list").getBoundingClientRect().top > document.getElementById("apps-monitor").getBoundingClientRect().bottom`));
+
+await tap("#settings-open");
+await sleep(400);
+pages = await pageBoxes();
+check("Réglages est une page à deux colonnes : les rubriques à gauche, la rubrique choisie à droite",
+  pages.title === "Réglages" && pages.current === "settings-open" && fillsStage(pages, "settings") && pages.apps === null
+  && await evaluate(`document.querySelector("#settings .settings-tabs").getBoundingClientRect().right <= document.querySelector("#settings .settings-body").getBoundingClientRect().left`), pages);
+check("chaque rubrique dit ce qu'elle contient", (await texts("#settings [role='tab'] small")).length === 5 && await count("#settings [data-settings-tab='scenes']") === 0);
+await tap("#settings [data-settings-tab='interface']");
+check("le titre de la colonne suit la rubrique", (await texts("#settings-title"))[0] === "Interface" && await count("#settings [data-settings-panel]:not([hidden])") === 1, await texts("#settings-title"));
+await tap("#lock");
+await sleep(400);
+pages = await pageBoxes();
+check("verrouiller quitte la page : la console revient", pages.settings === null && pages.main !== null && pages.title === "Console", pages);
+await page.hold("#lock", 1100);
+await sleep(300);
+await tap("#apps-open");
+await tap("#patch-toggle");
+await sleep(500);
+pages = await pageBoxes();
+check("depuis une page, Liens affiche la baie", pages.title === "Liens" && pages.current === "patch-toggle" && pages.apps === null && await visible("#patch"), pages);
+await tap("#settings-open");
+await tap("#settings-open");
+await sleep(400);
+pages = await pageBoxes();
+check("quitter une page rend la vue du dessous", pages.title === "Liens" && pages.settings === null && await visible("#patch"), pages);
+await tap("#nav-console");
+await sleep(300);
 
 // Bandeau : le morceau en cours, ses commandes, trois boutons du pavé.
 const stripState = () => evaluate(`(() => ({
@@ -2282,7 +2402,7 @@ check("et revient au sombre avec lui", shellNow.theme === "dark" && shellNow.bac
 // Colonne de boutons, sur demande.
 await evaluate(`document.getElementById("console-macros").scrollIntoView({ block: "center" })`);
 await tap("#console-macros");
-await tap("#settings-close");
+await leave("settings");
 await sleep(400);
 check("la colonne de boutons revient à droite de la console quand on la demande", await visible("#macro-list") && await visible("#splitter"));
 await evaluate(`localStorage.removeItem("regie-console-macros")`);
@@ -2350,6 +2470,14 @@ await hidePairing();
 await sleep(700);
 check("sur téléphone, ni rail ni bandeau : les onglets restent",
   await count(".rail") === 0 && await count("#player-strip") === 0 && await visible(".tabs") && await visible("#settings-open"));
+await tap("#settings-open");
+await sleep(400);
+check("sur téléphone, les réglages restent une fenêtre à six onglets, scènes comprises",
+  await evaluate(`document.querySelector("dialog#settings")?.open === true`) && (await texts("#settings [role='tab']")).join(" ") === "Voies Scènes Macros Interface Aide Régie"
+  && await count("#scenes-page") === 0, await texts("#settings [role='tab']"));
+await tap("#settings [data-settings-tab='scenes']");
+check("on y retrouve les scènes enregistrées", await pageScenes("#settings-scenes li span") === "Page A|Page B", await texts("#settings-scenes li span"));
+await leave("settings");
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

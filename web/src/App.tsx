@@ -9,6 +9,7 @@ import { Patch } from "./components/Patch";
 import { PlayerStrip } from "./components/PlayerStrip";
 import { Rail } from "./components/Rail";
 import { RestScreen } from "./components/RestScreen";
+import { ScenesPage } from "./components/ScenesPage";
 import { Settings } from "./components/settings/Settings";
 import { Splitter } from "./components/Splitter";
 import { Toast } from "./components/Toast";
@@ -16,7 +17,7 @@ import { TopBar } from "./components/TopBar";
 import { useConsoleLayout, useMediaQuery } from "./hooks/useMediaQuery";
 import { classes } from "./lib/format";
 import { releaseHeldMacros } from "./macros";
-import { getState, useStore } from "./store";
+import { currentPage, getState, useStore } from "./store";
 import { selectTab, setScreen } from "./ui";
 
 const SCALE_MARKS = [["+12", 1], ["0", 0.8333], ["−12", 0.6667], ["−24", 0.5], ["−36", 0.3333], ["−48", 0.1667], ["−60", 0]] as const;
@@ -71,7 +72,6 @@ export function App() {
   const screen = useStore(state => state.screen);
   const reordering = useStore(state => state.reordering);
   const blocked = useStore(state => state.stale || state.locked);
-  const windowOpen = useStore(state => state.sheet !== null || state.linkSheet !== null || state.settings.open || state.apps);
   const macroCount = useStore(state => state.server?.macros.length);
   const main = useRef<HTMLElement>(null);
   const iconStroke = useStore(state => state.iconStroke);
@@ -80,6 +80,11 @@ export function App() {
   const wide = useConsoleLayout();
   const macroColumn = useStore(state => state.consoleMacros);
   const besideConsole = !wide || macroColumn;
+  // Sur tablette, Applications, Scènes et Réglages sont des pages : elles prennent la place
+  // de la vue, entre la barre du haut et le bandeau. Le panneau d'un lien s'ancre sous la baie.
+  const page = useStore(currentPage);
+  const fullPage = wide && (page === "apps" || page === "scenes" || page === "settings");
+  const windowOpen = useStore(state => state.sheet !== null || (!wide && (state.linkSheet !== null || state.settings.open || state.apps)));
   useBodyFlags(screen, reordering, iconStroke);
   useTheme();
   useMacroSafety(blocked);
@@ -102,7 +107,7 @@ export function App() {
         {!windowOpen && <Toast />}
         <ReorderBar />
         {/* Réglages bloqués : la console entière ne répond plus, macros comprises. */}
-        <main ref={main} className={classes(screen === "patch" && "is-patch", screen === "pad" && "is-pad") || undefined} inert={blocked}>
+        <main ref={main} className={classes(screen === "patch" && "is-patch", screen === "pad" && "is-pad") || undefined} hidden={fullPage} inert={blocked}>
           <Patch />
           <div id="mixer" className="mixer">
             <Scale />
@@ -113,12 +118,13 @@ export function App() {
           {besideConsole && <Splitter container={main} />}
           {(besideConsole || screen === "pad") && <MacroPanel />}
         </main>
+        <LinkSheet />
+        <AppsSheet />
+        {wide && <ScenesPage />}
+        <Settings />
         {wide && <PlayerStrip />}
       </div>
       <ChannelSheet />
-      <LinkSheet />
-      <AppsSheet />
-      <Settings />
       <RestScreen />
     </>
   );

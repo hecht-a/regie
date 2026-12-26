@@ -2,7 +2,7 @@ import {
   ConnectionMode, EdgeLabelRenderer, Handle, Position, ReactFlow, useConnection,
   type Connection, type ConnectionLineComponentProps, type Edge, type EdgeProps, type InternalNode, type Node, type NodeProps,
 } from "@xyflow/react";
-import { createContext, useContext, useMemo, useRef } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { useElementSize, type Size } from "../hooks/useElementSize";
 import { useTap } from "../hooks/useTap";
 import { colorProps, stripColor } from "../lib/color";
@@ -13,7 +13,7 @@ import { meterRef } from "../meters";
 import { hasRoute, toggleRoute, visibleOrder } from "../mixer";
 import { getState, useStore } from "../store";
 import { BANK_CAPTIONS, TARGETS, type Bank, type Channel, type Effect, type LinkSelection } from "../types";
-import { openLinkSheet, showToast } from "../ui";
+import { closeLinkSheet, openLinkSheet, showToast } from "../ui";
 
 // Routage par liens, en « baie de brassage » sur toute la largeur : entrées à gauche,
 // sorties à droite, et entre les deux un ruban par lien, qui arrive sur sa propre voie.
@@ -41,6 +41,7 @@ const CHIP_CHAR = 6.4;          // largeur moyenne d'un caractère de brique
 const CHIP_PADDING = 15;
 const CHIP_GAP = 4;
 const PORT_GAP = 18;            // écart minimal entre deux départs ou deux arrivées de lien
+const SHOW_SELECTED_MS = 150;   // le temps que la baie prenne sa nouvelle hauteur
 const PORT_OFFSET = 5;          // le point d'accroche est posé juste à côté de la carte
 const TAIL_MAX = 150;           // bout droit d'un lien avant sa sortie, où tiennent ses briques
 const TAIL_SHARE = 0.3;
@@ -415,6 +416,14 @@ function Board() {
     [slots, shown, links, strips, buses, effects, selection, compact],
   );
 
+  // Sur tablette, le panneau s'ancre sous la baie et la raccourcit : la carte choisie doit
+  // rester en vue, une fois la baie redessinée à sa nouvelle hauteur.
+  useEffect(() => {
+    if (selection === null) return;
+    const timer = setTimeout(() => frame.current?.querySelector('.patch-pad[data-selected="true"]')?.scrollIntoView({ block: "nearest" }), SHOW_SELECTED_MS);
+    return () => clearTimeout(timer);
+  }, [selection]);
+
   return (
     <CompactContext value={compact}>
       <p className="patch-hint">
@@ -442,6 +451,8 @@ function Board() {
               connectionRadius={0}
               isValidConnection={isValidConnection}
               onConnect={connect}
+              // Un appui à côté des cartes et des liens referme le panneau ouvert.
+              onPaneClick={closeLinkSheet}
               // Une baie fixe : ni déplacement des cartes, ni zoom, ni défilement propre.
               nodesDraggable={false}
               nodesFocusable={false}

@@ -1,20 +1,27 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { errorMessage, getJSON, post } from "../api";
+import { useConsoleLayout } from "../hooks/useMediaQuery";
+import { displayName, formatGain, GAIN_MAX, GAIN_MIN } from "../lib/format";
 import { createLatestSender } from "../lib/latest";
+import { meterRef } from "../meters";
+import { flushGain, holdChannel, releaseChannel, setGain, toggle, visibleOrder } from "../mixer";
 import { useStore } from "../store";
 import type { AppSound } from "../types";
 import { closeApps, report } from "../ui";
-import { Dialog } from "./Dialog";
+import { Glyph } from "./Glyph";
+import { Surface } from "./Surface";
 
 // Volume des applications du PC : la liste du mélangeur de volume de Windows, détectée
 // toute seule. Elle est relue plusieurs fois par seconde tant que la fenêtre est ouverte :
 // une application y entre quand elle commence à jouer du son, son volume peut changer sur
-// le PC, et chaque ligne montre le niveau de ce qu'elle joue.
+// le PC, et chaque ligne montre le niveau de ce qu'elle joue. Sur tablette c'est une page,
+// qui commence par la sortie d'écoute : le volume d'ensemble, à côté de celui de chacune.
 
 const REFRESH_MS = 300;
 const LEVEL_FLOOR_DB = -60;   // en dessous, la barre de niveau est vide
 const VOLUME_STEP = 5;      // pas du curseur, en pour cent
 const ECHO_MS = 1500;       // après un réglage, la valeur du doigt l'emporte sur celle relue
+const MONITOR_STEP_DB = 0.5;
 
 interface VolumeRequest {
   id: string;
@@ -68,7 +75,53 @@ function AppLine({ app, onChange }: { app: AppSound; onChange: (next: AppSound) 
   );
 }
 
+// La sortie d'écoute : la première sortie affichée de la console (A1, d'ordinaire). Son
+// fader et son mute sont ceux de la console, à portée sans quitter la page.
+function MonitorLine() {
+  const index = useStore(state => (state.server ? visibleOrder(state.server, "buses")[0] ?? -1 : -1));
+  const bus = useStore(state => (index >= 0 ? state.view.buses[index] : undefined));
+  const route = useStore(state => (index >= 0 ? state.server?.routes[index] : undefined));
+  const meter = useMemo(() => meterRef("buses", index), [index]);
+  if (!bus) return null;
+  const settle = () => {
+    flushGain("buses", index);
+    releaseChannel("buses", index);
+  };
+  return (
+    <div id="apps-monitor" className="apps-line apps-monitor" data-muted={bus.mute}>
+      <span className="apps-icon"><Glyph name="headphones" /></span>
+      <span className="apps-name">
+        <strong>{displayName(bus)}</strong>
+        <small>{route} · sortie d'écoute</small>
+      </span>
+      <span className="apps-slider">
+        <input
+          type="range"
+          min={GAIN_MIN}
+          max={GAIN_MAX}
+          step={MONITOR_STEP_DB}
+          aria-label={`Niveau de ${displayName(bus)}`}
+          value={bus.gain}
+          onChange={event => {
+            // Pendant le glissé, la voie n'écoute plus le serveur : sa valeur est celle du doigt.
+            holdChannel("buses", index);
+            setGain("buses", index, Number(event.target.value));
+          }}
+          onPointerUp={settle}
+          onPointerCancel={settle}
+          onKeyUp={settle}
+          onBlur={settle}
+        />
+        <span ref={meter} className="apps-level" aria-hidden="true" />
+      </span>
+      <output>{formatGain(bus.gain)}</output>
+      <button type="button" className="toggle mute" aria-pressed={bus.mute} aria-label={`Couper ${displayName(bus)}`} onClick={() => toggle("buses", index, "mute")}>Mute</button>
+    </div>
+  );
+}
+
 export function AppsSheet() {
+  const wide = useConsoleLayout();
   const open = useStore(state => state.apps);
   const [apps, setApps] = useState<AppSound[] | null>(null);   // null : pas encore lues
   const [failure, setFailure] = useState("");
@@ -107,14 +160,25 @@ export function AppsSheet() {
   };
 
   return (
-    <Dialog id="apps" className="sheet apps-sheet" labelledBy="apps-title" open={open} onClose={closeApps}>
-      <header className="sheet-head">
-        <div>
-          <h2 id="apps-title">Applications du PC</h2>
-          <p>Le volume de chacune, sans toucher aux autres.</p>
-        </div>
-        <button type="button" id="apps-close" className="sheet-close" aria-label="Fermer" onClick={closeApps}>Fermer</button>
-      </header>
+    <Surface id="apps" className="sheet apps-sheet" labelledBy="apps-title" open={open} onClose={closeApps} wide="page">
+      {wide ? (
+        <>
+          <h2 className="group-caption">Écoute</h2>
+          <MonitorLine />
+          <header className="page-caption">
+            <h2 id="apps-title" className="group-caption">Applications du PC</h2>
+            <p>Le volume de chacune, sans toucher aux autres.</p>
+          </header>
+        </>
+      ) : (
+        <header className="sheet-head">
+          <div>
+            <h2 id="apps-title">Applications du PC</h2>
+            <p>Le volume de chacune, sans toucher aux autres.</p>
+          </div>
+          <button type="button" id="apps-close" className="sheet-close" aria-label="Fermer" onClick={closeApps}>Fermer</button>
+        </header>
+      )}
       {failure && <p id="apps-failure" className="sheet-hint" role="alert">Liste indisponible : {failure}</p>}
       {!failure && apps === null && <p className="sheet-hint" role="status">Lecture du mélangeur de Windows…</p>}
       {!failure && apps?.length === 0 && (
@@ -126,6 +190,6 @@ export function AppsSheet() {
         </ul>
       )}
       <p className="sheet-hint">C'est le mélangeur de volume de Windows : une application y apparaît quand elle commence à jouer du son. Son volume est réglé avant d'arriver dans Voicemeeter. La barre sous chaque curseur montre ce que l'application joue.</p>
-    </Dialog>
+    </Surface>
   );
 }

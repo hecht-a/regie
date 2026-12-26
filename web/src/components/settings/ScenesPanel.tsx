@@ -1,9 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { post } from "../../api";
+import { deleteScene, replaceScene, saveNewScene, SCENE_NAME_MAX } from "../../lib/scenes";
 import { useStore } from "../../store";
-import { notify, report, showToast } from "../../ui";
-
-const SCENE_NAME_MAX = 24;
 
 // Rubrique « Scènes » : remplacer ou supprimer une scène, enregistrer l'état actuel.
 export function ScenesPanel() {
@@ -14,10 +11,7 @@ export function ScenesPanel() {
     event.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    post("/api/scenes/save", { name: trimmed }).then(() => {
-      setName("");
-      showToast(`Scène « ${trimmed} » enregistrée`);
-    }).catch(report);
+    void saveNewScene(trimmed).then(done => { if (done) setName(""); });
   };
 
   return (
@@ -30,14 +24,14 @@ export function ScenesPanel() {
             <button
               type="button"
               data-action="save"
-              onClick={() => { post("/api/scenes/save", { name: scene }).then(notify(`Scène « ${scene} » remplacée par l'état actuel`)).catch(report); }}
+              onClick={() => { void replaceScene(scene); }}
             >
               Remplacer
             </button>
             <button
               type="button"
               data-action="delete"
-              onClick={() => { post("/api/scenes/delete", { name: scene }).then(notify(`Scène « ${scene} » supprimée`)).catch(report); }}
+              onClick={() => { void deleteScene(scene); }}
             >
               Supprimer
             </button>
