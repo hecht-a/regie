@@ -60,26 +60,38 @@ type Hub struct {
 	lastAttempt time.Time
 	lastPing    time.Time
 
-	macroOn       map[int]bool      // état lu dans MacroButtons, par numéro de bouton
-	macroReleases map[int]time.Time // boutons tenus enfoncés par le serveur, avec l'échéance de relâchement
-	macroFailed   bool              // l'erreur de lecture a déjà été journalisée
-	learning      *macroLearning    // détection en cours d'un bouton actionné dans MacroButtons
-	launcher      Launcher          // ouvre les applications du PC ; fixé avant Run
-	media         MediaKeys         // presse les touches multimédia du PC ; fixé avant Run
-	monitor       SystemMonitor     // mesure la charge du PC ; fixé avant Run
-	lastSystem    time.Time         // dernière mesure envoyée aux interfaces
-	appMixer      AppMixer          // règle le volume des applications du PC ; fixé avant Run
-	dropped       []string          // réglages que ce Voicemeeter n'a pas voulu lire, à la connexion
-	player        NowPlaying        // lit le morceau en cours sur le PC ; fixé avant Run
-	track         Track             // dernier morceau diffusé
-	picture       []byte            // sa vignette
-	trackAt       time.Time         // quand il a été lu : sa position date de là
-	wantedPlayer  string            // lecteur choisi sur la tablette ; vide : celui que Windows met en avant
-	images        *ImageStore       // images des boutons
-	muteHolds     map[int]muteHold  // coupures tenues par un bouton « tousser », par identifiant de bouton
-	appsOpen      map[string]bool   // applications guettées pour les boutons conditionnels : ouvertes ou non
-	trackPoke     chan struct{}     // une touche multimédia vient de partir : relire le lecteur de près
+	macroOn       map[int]bool              // état lu dans MacroButtons, par numéro de bouton
+	macroReleases map[int]time.Time         // boutons tenus enfoncés par le serveur, avec l'échéance de relâchement
+	macroFailed   bool                      // l'erreur de lecture a déjà été journalisée
+	learning      *macroLearning            // détection en cours d'un bouton actionné dans MacroButtons
+	launcher      Launcher                  // ouvre les applications du PC ; fixé avant Run
+	media         MediaKeys                 // presse les touches multimédia du PC ; fixé avant Run
+	monitor       SystemMonitor             // mesure la charge du PC ; fixé avant Run
+	lastSystem    time.Time                 // dernière mesure envoyée aux interfaces
+	appMixer      AppMixer                  // règle le volume des applications du PC ; fixé avant Run
+	dropped       []string                  // réglages que ce Voicemeeter n'a pas voulu lire, à la connexion
+	player        NowPlaying                // lit le morceau en cours sur le PC ; fixé avant Run
+	track         Track                     // dernier morceau diffusé
+	picture       []byte                    // sa vignette
+	trackAt       time.Time                 // quand il a été lu : sa position date de là
+	wantedPlayer  string                    // lecteur choisi sur la tablette ; vide : celui que Windows met en avant
+	images        *ImageStore               // images des boutons
+	muteHolds     map[int]muteHold          // coupures tenues par un bouton « tousser », par identifiant de bouton
+	appsOpen      map[string]bool           // applications guettées pour les boutons conditionnels : ouvertes ou non
+	trackPoke     chan struct{}             // une touche multimédia vient de partir : relire le lecteur de près
+	stepTargets   map[ChannelRef]stepTarget // niveau visé par le dernier cran de chaque voie
+	appVolumesNew bool                      // des volumes d'application retenus attendent d'être écrits sur le disque
 }
+
+// stepTarget est le niveau qu'un bouton « un cran » vient de donner à une voie.
+type stepTarget struct {
+	gain float64
+	at   time.Time
+}
+
+// Voicemeeter met un instant à redire un niveau qu'on vient de lui donner : pendant ce
+// temps, un nouveau cran part du niveau visé par le précédent, pas d'une relecture en retard.
+const stepMemory = 500 * time.Millisecond
 
 // muteHold est une coupure qui dure le temps d'un appui : quand la lever, et comment
 // remettre les voies telles qu'elles étaient.
@@ -252,6 +264,8 @@ func (h *Hub) SetColor(ctx context.Context, target string, index int, color stri
 // SaveMacro crée un bouton macro (identifiant nul) ou modifie celui qui porte cet
 // identifiant. Le serveur attribue les identifiants.
 func (h *Hub) SaveMacro(ctx context.Context, macro Macro) error {
+	// Un nouveau bouton glissé du tiroir sur la grille arrive avec la place qu'on lui a choisie.
+	wanted := macro.Cell
 	return h.do(ctx, func() error {
 		macro, err := normalizeMacro(macro)
 		if err == nil {
@@ -282,6 +296,13 @@ func (h *Hub) SaveMacro(ctx context.Context, macro Macro) error {
 				macro.ID = max(macro.ID, existing.ID)
 			}
 			macro.ID++
+			if wanted != (MacroCell{}) && !wanted.fits() {
+				return invalid(errors.New("case hors de la grille"))
+			}
+			// Une place prise entre-temps : le bouton retourne au placement automatique.
+			if updated.cellFree(updated.macroPage(macro), wanted) {
+				macro.Cell = wanted
+			}
 			updated.Macros = append(updated.Macros, macro)
 		case position < 0:
 			return invalid(fmt.Errorf("bouton macro inconnu : %d", macro.ID))
@@ -422,6 +443,8 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 			return h.runOnChannels(macro.Channels, "mute", float64(bit(on)))
 		case macroKindGain:
 			return h.runOnChannels(macro.Channels, "gain", macro.Gain)
+		case macroKindStep:
+			return h.stepChannels(macro)
 		case macroKindRoute:
 			if len(macro.Channels) != 1 {
 				return invalid(errors.New("ce bouton ne désigne pas un lien"))
@@ -585,6 +608,38 @@ func (h *Hub) runOnChannels(channels []ChannelRef, param string, value float64) 
 		if instruction, err := command.script(h.layout); err == nil {
 			script.WriteString(instruction)
 		}
+	}
+	if script.Len() == 0 {
+		return invalid(errors.New("aucune de ces voies n'existe dans cette édition de Voicemeeter"))
+	}
+	return h.run(script.String())
+}
+
+// stepChannels monte ou baisse d'un cran chacune des voies d'un bouton « un cran », dans
+// les limites du fader.
+func (h *Hub) stepChannels(macro Macro) error {
+	var script strings.Builder
+	now := time.Now()
+	if h.stepTargets == nil {
+		h.stepTargets = map[ChannelRef]stepTarget{}
+	}
+	for _, channel := range macro.Channels {
+		prefix, exists := h.layout.channelPrefix(channel)
+		if !exists {
+			continue
+		}
+		last, stepped := h.stepTargets[channel]
+		gain := last.gain
+		if !stepped || now.Sub(last.at) > stepMemory {
+			current, err := h.remote.Float(prefix + ".Gain")
+			if err != nil {
+				return h.failed(err)
+			}
+			gain = float64(current)
+		}
+		gain = roundTenth(min(GainMax, max(GainMin, gain+macro.Step)))
+		h.stepTargets[channel] = stepTarget{gain: gain, at: now}
+		fmt.Fprintf(&script, "%s.Gain=%.1f;", prefix, gain)
 	}
 	if script.Len() == 0 {
 		return invalid(errors.New("aucune de ces voies n'existe dans cette édition de Voicemeeter"))
@@ -1009,7 +1064,7 @@ func (h *Hub) decorate(state *State) {
 			}
 		case macroKindRoute:
 			state.Macros[i].On = len(macro.Channels) == 1 && routed(*state, macro.Channels[0].Index, macro.Route)
-		case macroKindScene, macroKindGain, macroKindApp, macroKindMedia, macroKindLabel, macroKindValue, macroKindFader, macroKindStrip, macroKindFolder, macroKindRest:
+		case macroKindScene, macroKindGain, macroKindStep, macroKindApp, macroKindMedia, macroKindLabel, macroKindValue, macroKindFader, macroKindStrip, macroKindFolder, macroKindRest:
 			state.Macros[i].On = false
 		}
 	}

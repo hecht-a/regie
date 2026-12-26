@@ -294,3 +294,45 @@ func TestButtonLookIsSavedFromClosedListsAndAButtonIsDuplicated(t *testing.T) {
 		}
 	}
 }
+
+func TestAStepButtonMovesItsChannelsOneNotchPerPress(t *testing.T) {
+	server, stream := startHubServer(t, ConfigStore{}, nil)
+	channels := `"channels":[{"target":"strip","index":0},{"target":"bus","index":1}]`
+	post(t, server, "/api/set", `{"target":"strip","index":0,"param":"gain","value":-10}`)
+	post(t, server, "/api/set", `{"target":"bus","index":1,"param":"gain","value":10.5}`)
+	if status := post(t, server, "/api/macros/save", `{"label":"Plus fort","kind":"step","step":3.2,"mode":"toggle",`+channels+`}`); status != http.StatusNoContent {
+		t.Fatalf("déclaration : statut %d", status)
+	}
+	post(t, server, "/api/macros/save", `{"label":"Moins fort","kind":"step","step":-6,`+channels+`}`)
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 2 })
+	// Le cran se compte en demi-décibels ; le bouton est une impulsion, jamais allumé.
+	if up := state.Macros[0]; up.Step != 3 || up.Mode != macroPulse || up.On || len(up.Channels) != 2 {
+		t.Errorf("bouton « un cran » : %+v", up)
+	}
+
+	// Deux appuis rapprochés font deux crans, même si Voicemeeter n'a pas encore redit le premier.
+	for range 2 {
+		if status := post(t, server, "/api/macros/trigger", `{"id":1,"on":true}`); status != http.StatusNoContent {
+			t.Fatalf("appui : statut %d", status)
+		}
+	}
+	// La sortie s'arrête au haut du fader.
+	state = waitForState(t, stream, func(state State) bool { return state.Strips[0].Gain == -4 })
+	if state.Buses[1].Gain != GainMax {
+		t.Errorf("sortie après deux crans : %v dB ; attendu %v", state.Buses[1].Gain, GainMax)
+	}
+	post(t, server, "/api/macros/trigger", `{"id":2,"on":true}`)
+	waitForState(t, stream, func(state State) bool { return state.Strips[0].Gain == -10 && state.Buses[1].Gain == 6 })
+
+	for _, body := range []string{
+		`{"label":"x","kind":"step","step":0,` + channels + `}`,
+		`{"label":"x","kind":"step","step":0.2,` + channels + `}`,
+		`{"label":"x","kind":"step","step":12.5,` + channels + `}`,
+		`{"label":"x","kind":"step","step":-13,` + channels + `}`,
+		`{"label":"x","kind":"step","step":3}`,
+	} {
+		if status := post(t, server, "/api/macros/save", body); status != http.StatusBadRequest {
+			t.Errorf("%s : statut %d ; attendu 400", body, status)
+		}
+	}
+}

@@ -234,3 +234,39 @@ func TestAButtonHasAStyleAndAShapeFromClosedLists(t *testing.T) {
 		}
 	}
 }
+
+func TestANewButtonCanBeBornAtAChosenPlace(t *testing.T) {
+	server, stream := startHubServer(t, ConfigStore{}, nil)
+	save := func(body string) int { return post(t, server, "/api/macros/save", body) }
+	if status := save(`{"label":"Charge","kind":"value","value":"system","cell":{"x":4,"y":2,"w":4,"h":2}}`); status != http.StatusNoContent {
+		t.Fatalf("case posée à sa place : statut %d", status)
+	}
+	// Une place déjà prise : le bouton est créé, et rangé automatiquement.
+	save(`{"label":"Repos","kind":"rest","cell":{"x":6,"y":3,"w":2,"h":2}}`)
+	save(`{"label":"Libre","kind":"rest","cell":{"x":0,"y":0,"w":2,"h":2}}`)
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 3 })
+	if cell := state.Macros[0].Cell; cell != (MacroCell{X: 4, Y: 2, W: 4, H: 2}) {
+		t.Errorf("case du premier : %+v", cell)
+	}
+	if cell := state.Macros[1].Cell; cell != (MacroCell{}) {
+		t.Errorf("place prise : case %+v ; attendu aucune", cell)
+	}
+	if cell := state.Macros[2].Cell; cell != (MacroCell{W: 2, H: 2}) {
+		t.Errorf("case du troisième : %+v", cell)
+	}
+	// Hors de la grille : refusé. Modifier un bouton ne le déplace toujours pas.
+	for _, body := range []string{
+		`{"label":"x","kind":"rest","cell":{"x":11,"y":0,"w":2,"h":2}}`,
+		`{"label":"x","kind":"rest","cell":{"x":0,"y":0,"w":0,"h":2}}`,
+		`{"label":"x","kind":"rest","cell":{"x":-1,"y":0,"w":2,"h":2}}`,
+	} {
+		if status := save(body); status != http.StatusBadRequest {
+			t.Errorf("%s : statut %d ; attendu 400", body, status)
+		}
+	}
+	save(`{"id":1,"label":"Charge du PC","kind":"value","value":"system","cell":{"x":0,"y":8,"w":4,"h":2}}`)
+	state = waitForState(t, stream, func(state State) bool { return state.Macros[0].Label == "Charge du PC" })
+	if cell := state.Macros[0].Cell; cell != (MacroCell{X: 4, Y: 2, W: 4, H: 2}) {
+		t.Errorf("case après modification : %+v", cell)
+	}
+}

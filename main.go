@@ -136,6 +136,7 @@ func run() error {
 	go hub.Run(ctx)
 	go hub.FollowPlayer(ctx, hub.player, trackInterval)
 	go hub.FollowApps(ctx, appWatchInterval)
+	go hub.FollowAppSounds(ctx, hub.appMixer, appSoundWatchInterval)
 	go runTray(localURL, stop)
 
 	updater := NewUpdater(executable, newRestart(executable, stop))

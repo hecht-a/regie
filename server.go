@@ -79,6 +79,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/nowplaying/picture", s.protect(s.trackPicture))
 	mux.HandleFunc("POST /api/media", s.protect(s.mediaKey))
 	mux.HandleFunc("POST /api/media/player", s.protect(s.choosePlayer))
+	mux.HandleFunc("POST /api/media/seek", s.protect(s.seekPlayer))
 	mux.HandleFunc("POST /api/macros/test", s.protect(s.testMacro))
 	mux.HandleFunc("POST /api/macros/learn", s.protect(s.learnMacro))
 	mux.HandleFunc("GET /api/apps", s.protect(s.apps))
@@ -392,6 +393,10 @@ func (s *Server) appVolume(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = s.hub.appMixer.Set(request.ID, volume, request.Mute)
 	}
+	if err == nil {
+		// Le volume choisi ici est retenu : l'application le retrouvera en revenant.
+		err = s.hub.RememberAppVolume(r.Context(), request.ID, volume)
+	}
 	// Une application qui a quitté le mélangeur n'est pas une panne : la demande arrive trop tard.
 	if errors.Is(err, ErrAppSilent) {
 		err = invalid(err)
@@ -500,6 +505,17 @@ func (s *Server) mediaKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, s.hub.CommandPlayer(r.Context(), request.Key))
+}
+
+// seekPlayer place le lecteur montré à un endroit du morceau, en millisecondes.
+func (s *Server) seekPlayer(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Position int64 `json:"position"`
+	}
+	if !decode(w, r, &request) {
+		return
+	}
+	reply(w, s.hub.SeekPlayer(r.Context(), request.Position))
 }
 
 // choosePlayer fait montrer un autre lecteur par la case « morceau en cours », parmi ceux

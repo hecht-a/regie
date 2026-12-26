@@ -1,7 +1,10 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"log"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -44,6 +47,111 @@ func appVolumeLevel(volume float64) (float64, error) {
 		return 0, errors.New("volume invalide")
 	}
 	return math.Round(min(1, max(0, volume))*100) / 100, nil
+}
+
+// ───────────── Volume retenu ─────────────
+//
+// Certaines applications repartent à plein volume à chaque lancement. Le volume qu'on
+// choisit dans Régie est retenu, par programme, et remis quand l'application revient dans
+// le mélangeur de Windows. Un volume réglé ailleurs (dans Windows) n'est pas retenu.
+
+const (
+	appSoundWatchInterval = 3 * time.Second // entre deux regards sur le mélangeur de Windows
+	maxRememberedApps     = 64
+	appVolumeSlack        = 0.005 // en deçà, deux volumes arrondis au centième sont les mêmes
+)
+
+// keptAppVolumes ne garde d'une liste enregistrée que des volumes valides, dans la limite prévue.
+func keptAppVolumes(volumes map[string]float64) map[string]float64 {
+	kept := map[string]float64{}
+	for _, id := range slices.Sorted(maps.Keys(volumes)) {
+		volume, err := appVolumeLevel(volumes[id])
+		if err == nil && id != "" && len(id) <= maxAppIDLen && len(kept) < maxRememberedApps {
+			kept[id] = volume
+		}
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	return kept
+}
+
+// RememberAppVolume retient le volume qu'on vient de donner à une application de la liste.
+// L'écriture sur le disque attend le prochain regard sur le mélangeur : un curseur qu'on
+// glisse règle vingt fois par seconde.
+func (h *Hub) RememberAppVolume(ctx context.Context, id string, volume float64) error {
+	return h.do(ctx, func() error {
+		known, remembered := h.config.AppVolumes[id]
+		if (remembered && known == volume) || (!remembered && len(h.config.AppVolumes) >= maxRememberedApps) {
+			return nil
+		}
+		// Une nouvelle table à chaque fois : celle d'avant peut être en cours de lecture ailleurs.
+		volumes := maps.Clone(h.config.AppVolumes)
+		if volumes == nil {
+			volumes = map[string]float64{}
+		}
+		volumes[id] = volume
+		h.config.AppVolumes, h.appVolumesNew = volumes, true
+		return nil
+	})
+}
+
+// appsToRestore rend les applications qui viennent d'arriver dans le mélangeur avec un
+// autre volume que celui retenu pour elles.
+func appsToRestore(present map[string]bool, apps []AppSound, remembered map[string]float64) []AppSound {
+	var back []AppSound
+	for _, app := range apps {
+		volume, known := remembered[app.ID]
+		if known && !present[app.ID] && math.Abs(app.Volume-volume) > appVolumeSlack {
+			app.Volume = volume
+			back = append(back, app)
+		}
+	}
+	return back
+}
+
+// FollowAppSounds regarde le mélangeur de Windows à intervalle régulier et remet son
+// volume retenu à une application qui y revient. Il travaille même sans interface
+// ouverte : c'est au lancement d'une application qu'on l'attend. Sans volume retenu, il
+// ne regarde rien.
+func (h *Hub) FollowAppSounds(ctx context.Context, mixer AppMixer, every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	present := map[string]bool{}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		var remembered map[string]float64
+		err := h.do(ctx, func() error {
+			if h.appVolumesNew {
+				h.appVolumesNew = false
+				if err := h.store.Save(h.config); err != nil {
+					log.Printf("volumes d'application non enregistrés : %v", err)
+				}
+			}
+			remembered = h.config.AppVolumes
+			return nil
+		})
+		if err != nil || len(remembered) == 0 {
+			continue
+		}
+		apps, err := mixer.Apps()
+		if err != nil {
+			continue
+		}
+		for _, app := range appsToRestore(present, apps, remembered) {
+			if err := mixer.Set(app.ID, app.Volume, app.Mute); err != nil {
+				log.Printf("volume retenu non remis à %s : %v", app.ID, err)
+			}
+		}
+		present = make(map[string]bool, len(apps))
+		for _, app := range apps {
+			present[app.ID] = true
+		}
+	}
 }
 
 func sortAppSounds(apps []AppSound) {
@@ -103,6 +211,27 @@ func (d *demoAppMixer) Set(id string, volume float64, mute bool) error {
 	}
 	d.apps[position].Volume, d.apps[position].Mute = volume, mute
 	return nil
+}
+
+// leave retire une application du faux mélangeur, comme si on la fermait, et la rend.
+func (d *demoAppMixer) leave(id string) AppSound {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	position := slices.IndexFunc(d.apps, func(app AppSound) bool { return app.ID == id })
+	if position < 0 {
+		return AppSound{}
+	}
+	app := d.apps[position]
+	d.apps = slices.Delete(d.apps, position, position+1)
+	return app
+}
+
+// join remet une application dans le faux mélangeur, comme si on la relançait.
+func (d *demoAppMixer) join(app AppSound) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.apps = append(d.apps, app)
+	sortAppSounds(d.apps)
 }
 
 // Icon dessine la même pastille de couleur que le faux menu Démarrer.

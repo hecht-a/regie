@@ -561,9 +561,10 @@ func TestMacroButtonsAreArrangedOnTheGrid(t *testing.T) {
 	_, server, stream, stop := startMacroServer(t, store)
 	defer stop()
 
-	// Une case glissée dans la déclaration d'un bouton est ignorée : seul le rangement la pose.
+	// Un bouton déclaré sans place choisie n'est pas rangé : il suit le placement automatique.
+	// (La place choisie en glissant depuis le tiroir : TestANewButtonCanBeBornAtAChosenPlace.)
 	for _, body := range []string{
-		`{"index":3,"label":"Micro","mode":"toggle","cell":{"x":5,"y":5,"w":3,"h":3}}`,
+		`{"index":3,"label":"Micro","mode":"toggle"}`,
 		`{"index":7,"label":"Jingle","mode":"pulse"}`,
 		`{"index":9,"label":"Pause","mode":"pulse"}`,
 	} {

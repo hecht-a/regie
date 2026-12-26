@@ -54,11 +54,14 @@ const (
 	sessionTrySkipNext         = 16
 	sessionTrySkipPrevious     = 17
 	sessionTryTogglePlayPause  = 20
-	timelineGetStart           = 6 // IGlobalSystemMediaTransportControlsSessionTimelineProperties
+	sessionTryChangePosition   = 24 // reçoit la position voulue, en centaines de nanosecondes
+	timelineGetStart           = 6  // IGlobalSystemMediaTransportControlsSessionTimelineProperties
 	timelineGetEnd             = 7
 	timelineGetPosition        = 10
 	timelineGetLastUpdated     = 11
-	playbackInfoGetStatus      = 7  // IGlobalSystemMediaTransportControlsSessionPlaybackInfo
+	playbackInfoGetControls    = 6  // IGlobalSystemMediaTransportControlsSessionPlaybackInfo
+	playbackInfoGetStatus      = 7  //
+	controlsPositionEnabled    = 20 // IGlobalSystemMediaTransportControlsSessionPlaybackControls
 	mediaPropsTitle            = 6  // IGlobalSystemMediaTransportControlsSessionMediaProperties
 	mediaPropsArtist           = 9  //
 	mediaPropsThumbnail        = 15 //
@@ -223,6 +226,7 @@ const (
 type playingInfo struct {
 	found     bool // une application déclare une lecture à Windows
 	state     playbackState
+	seekable  bool // le lecteur accepte d'être placé ailleurs dans le morceau
 	title     string
 	artist    string
 	source    string // identifiant de l'application (« AppUserModelId »)
@@ -357,6 +361,7 @@ func readNowPlaying(manager *comObject, wanted string) (playingInfo, error) {
 		return true
 	})
 	current.state, current.source = sessionState(session), session.text(sessionSourceAppID)
+	current.seekable = sessionSeeks(session)
 	current.readTimeline(session)
 
 	var reading *comObject
@@ -418,6 +423,28 @@ func commandSession(player, action string) error {
 	if !known {
 		return fmt.Errorf("commande de lecture inconnue : %q", action)
 	}
+	return askSession(player, func(session *comObject, operation **comObject) int32 {
+		return session.call(method, uintptr(unsafe.Pointer(operation)))
+	})
+}
+
+// seekSession place le lecteur désigné à un endroit du morceau, compté depuis son début.
+func seekSession(player string, position time.Duration) error {
+	return askSession(player, func(session *comObject, operation **comObject) int32 {
+		// Le lecteur compte depuis le début de sa propre chronologie, qui n'est pas toujours zéro.
+		var timeline *comObject
+		var start int64
+		if session.call(sessionGetTimeline, uintptr(unsafe.Pointer(&timeline))) >= 0 && timeline != nil {
+			timeline.call(timelineGetStart, uintptr(unsafe.Pointer(&start)))
+			timeline.release()
+		}
+		ticks := start + int64(position/(time.Second/ticksPerSecond))
+		return session.call(sessionTryChangePosition, uintptr(ticks), uintptr(unsafe.Pointer(operation)))
+	})
+}
+
+// askSession adresse au lecteur désigné, et à lui seul, une demande qu'il accepte ou refuse.
+func askSession(player string, ask func(session *comObject, operation **comObject) int32) error {
 	// Un lecteur absent ou qui refuse n'est pas une panne de Windows : le gestionnaire reste.
 	refusal := errPlayerGone
 	err := onMediaThread(func(manager *comObject) error {
@@ -427,7 +454,7 @@ func commandSession(player, action string) error {
 				return true
 			}
 			var operation *comObject
-			if code := session.call(method, uintptr(unsafe.Pointer(&operation))); code < 0 || operation == nil {
+			if code := ask(session, &operation); code < 0 || operation == nil {
 				failure = windowsError("commande au lecteur", code)
 				return false
 			}
@@ -462,6 +489,22 @@ func sessionState(session *comObject) playbackState {
 		return playbackUnknown
 	}
 	return state
+}
+
+// sessionSeeks dit si le lecteur accepte d'être placé ailleurs dans le morceau.
+func sessionSeeks(session *comObject) bool {
+	var playback *comObject
+	if session.call(sessionGetPlaybackInfo, uintptr(unsafe.Pointer(&playback))) < 0 || playback == nil {
+		return false
+	}
+	defer playback.release()
+	var controls *comObject
+	if playback.call(playbackInfoGetControls, uintptr(unsafe.Pointer(&controls))) < 0 || controls == nil {
+		return false
+	}
+	defer controls.release()
+	var enabled uint8
+	return controls.call(controlsPositionEnabled, uintptr(unsafe.Pointer(&enabled))) >= 0 && enabled != 0
 }
 
 const (
@@ -522,6 +565,7 @@ func (p *systemPlayer) Current(wanted string) (Track, []byte, error) {
 	playing := current.state == playbackPlaying
 	track := Track{Found: true, Playing: playing, Title: current.title, Artist: current.artist, Player: playerID(current.source)}
 	track.Position, track.Duration = playbackPosition(current.start, current.end, current.position, current.updated, time.Now(), playing)
+	track.Seekable = current.seekable && track.Duration > 0
 	for _, seen := range current.players {
 		track.Players = append(track.Players, Player{ID: playerID(seen.source), Name: p.name(seen.source), Playing: seen.playing})
 	}
@@ -530,6 +574,9 @@ func (p *systemPlayer) Current(wanted string) (Track, []byte, error) {
 }
 
 func (p *systemPlayer) Command(player, action string) error { return commandSession(player, action) }
+func (p *systemPlayer) Seek(player string, position time.Duration) error {
+	return seekSession(player, position)
+}
 
 // name rend le nom sous lequel Windows montre une application, cherché une seule fois.
 func (p *systemPlayer) name(source string) string {

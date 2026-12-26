@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -42,6 +43,13 @@ func (f *fakePlayer) Command(player, action string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.commands = append(f.commands, player+":"+action)
+	return nil
+}
+
+func (f *fakePlayer) Seek(player string, position time.Duration) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.commands = append(f.commands, fmt.Sprintf("%s:seek:%d", player, position.Milliseconds()))
 	return nil
 }
 
@@ -507,5 +515,49 @@ func TestAnInterfaceThatArrivesGetsThePositionOfNow(t *testing.T) {
 	time.Sleep(wait)
 	if late := nextTrack(t, server, func(track Track) bool { return track.Found }); late.Position < 1_000+wait.Milliseconds()-100 || late.Position > 5_000 {
 		t.Errorf("position donnée à l'interface qui arrive : %d ms ; attendu autour de %d", late.Position, 1_000+wait.Milliseconds())
+	}
+}
+
+func TestTheShownPlayerIsMovedWithinItsTrackOnly(t *testing.T) {
+	player := &fakePlayer{}
+	server, _ := startPlayerServer(t, ConfigStore{}, player, nil)
+	player.play(Track{Found: true, Playing: true, Title: "Nuit blanche", Duration: 200_000, Player: "musique"}, nil)
+	nextTrack(t, server, func(track Track) bool { return track.Found })
+	// Un lecteur qui ne l'annonce pas ne se laisse pas placer ailleurs.
+	if status := post(t, server, "/api/media/seek", `{"position":60000}`); status != http.StatusBadRequest {
+		t.Errorf("lecteur qui ne se place pas : statut %d ; attendu 400", status)
+	}
+	player.play(Track{Found: true, Playing: true, Title: "Nuit blanche", Duration: 200_000, Seekable: true, Player: "musique"}, nil)
+	if track := nextTrack(t, server, func(track Track) bool { return track.Seekable }); track.Duration != 200_000 {
+		t.Errorf("morceau diffusé : %+v", track)
+	}
+	if status := post(t, server, "/api/media/seek", `{"position":60000}`); status != http.StatusNoContent {
+		t.Fatalf("avance : statut %d", status)
+	}
+	for _, body := range []string{`{"position":-1}`, `{"position":200001}`, `{"position":"60000"}`, `{"position":1000,"player":"autre"}`} {
+		if status := post(t, server, "/api/media/seek", body); status != http.StatusBadRequest {
+			t.Errorf("%s : statut %d ; attendu 400", body, status)
+		}
+	}
+	if received := player.received(); !slices.Equal(received, []string{"musique:seek:60000"}) {
+		t.Errorf("demandes reçues par le lecteur : %v", received)
+	}
+}
+
+func TestTheDemoPlayerMovesWhereAskedUnlessItIsFixed(t *testing.T) {
+	player := newDemoPlayer()
+	shown, _, _ := player.Current("")
+	if !shown.Seekable {
+		t.Fatalf("le lecteur de musique de la démo se laisse placer : %+v", shown)
+	}
+	if err := player.Seek(shown.Player, 90*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if moved, _, _ := player.Current(""); moved.Position < 90_000 || moved.Position > 91_000 {
+		t.Errorf("position après l'avance : %d ms", moved.Position)
+	}
+	browser, _, _ := player.Current(playerID("demo:navigateur"))
+	if browser.Seekable || player.Seek(browser.Player, time.Second) == nil {
+		t.Errorf("le navigateur de la démo ne se laisse pas placer : %+v", browser)
 	}
 }

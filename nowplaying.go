@@ -43,6 +43,8 @@ type Track struct {
 	// n'annonce pas la durée du morceau. Position est celle de l'instant de l'envoi.
 	Position int64 `json:"position"`
 	Duration int64 `json:"duration"`
+	// Seekable : le lecteur accepte qu'on le place ailleurs dans le morceau.
+	Seekable bool `json:"seekable,omitempty"`
 	// Player est le lecteur que ce morceau décrit, parmi Players : tous ceux qui
 	// s'annoncent à Windows, dans l'ordre de leur nom.
 	Player  string   `json:"player,omitempty"`
@@ -63,6 +65,8 @@ type NowPlaying interface {
 	Current(wanted string) (Track, []byte, error)
 	// Command adresse à un lecteur une commande de la liste des touches multimédia.
 	Command(player, action string) error
+	// Seek place un lecteur à un endroit du morceau, compté depuis son début.
+	Seek(player string, position time.Duration) error
 }
 
 var errPlayerGone = errors.New("ce lecteur n'est plus là")
@@ -72,6 +76,7 @@ type noPlayer struct{}
 
 func (noPlayer) Current(string) (Track, []byte, error) { return Track{}, nil, nil }
 func (noPlayer) Command(string, string) error          { return errPlayerGone }
+func (noPlayer) Seek(string, time.Duration) error      { return errPlayerGone }
 
 func pictureMark(picture []byte) string {
 	if len(picture) == 0 {
@@ -150,7 +155,7 @@ func sameTrack(shown, read Track, elapsed time.Duration) bool {
 	}
 	return drift <= trackDrift.Milliseconds() &&
 		shown.Found == read.Found && shown.Playing == read.Playing && shown.Title == read.Title && shown.Artist == read.Artist &&
-		shown.Picture == read.Picture && shown.Duration == read.Duration && shown.Player == read.Player && slices.Equal(shown.Players, read.Players)
+		shown.Picture == read.Picture && shown.Duration == read.Duration && shown.Seekable == read.Seekable && shown.Player == read.Player && slices.Equal(shown.Players, read.Players)
 }
 
 // ───────────── Lecteurs de la démonstration ─────────────
@@ -168,6 +173,7 @@ type demoDeck struct {
 	playing  bool
 	position time.Duration // où en était la lecture à l'instant since
 	since    time.Time
+	fixed    bool // comme certains lecteurs, il ne se laisse pas placer ailleurs dans le morceau
 }
 
 func (d *demoDeck) at(now time.Time) time.Duration {
@@ -204,7 +210,7 @@ func newDemoPlayer() *demoPlayer {
 			{"Nuit blanche", "Les Démonstrateurs", 3*time.Minute + 34*time.Second},
 			{"Le grand ruban", "Orchestre du simulateur", 4*time.Minute + 12*time.Second},
 		}},
-		{id: playerID("demo:navigateur"), name: "Navigateur", position: 2*time.Minute + 5*time.Second, songs: []demoSong{
+		{id: playerID("demo:navigateur"), name: "Navigateur", fixed: true, position: 2*time.Minute + 5*time.Second, songs: []demoSong{
 			{"Concert au studio", "Chaîne de démonstration", 12*time.Minute + 40*time.Second},
 		}},
 	}}
@@ -225,7 +231,7 @@ func (d *demoPlayer) Current(wanted string) (Track, []byte, error) {
 	song := deck.songs[deck.song]
 	track := Track{
 		Found: true, Playing: deck.playing, Title: song.title, Artist: song.artist,
-		Position: deck.at(time.Now()).Milliseconds(), Duration: song.length.Milliseconds(), Player: deck.id, Players: players,
+		Position: deck.at(time.Now()).Milliseconds(), Duration: song.length.Milliseconds(), Seekable: !deck.fixed, Player: deck.id, Players: players,
 	}
 	picture, err := demoIcon(demoIconColors[(2*shown+deck.song+3)%len(demoIconColors)])
 	return track, picture, err
@@ -244,6 +250,18 @@ func (d *demoPlayer) Command(player, action string) error {
 	for _, deck := range d.decks {
 		if deck.id == player {
 			deck.press(action, time.Now())
+			return nil
+		}
+	}
+	return errPlayerGone
+}
+
+func (d *demoPlayer) Seek(player string, position time.Duration) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, deck := range d.decks {
+		if deck.id == player && !deck.fixed {
+			deck.position, deck.since = min(position, deck.songs[deck.song].length), time.Now()
 			return nil
 		}
 	}
@@ -353,6 +371,27 @@ func (h *Hub) CommandPlayer(ctx context.Context, action string) error {
 	}
 	// Hors de la boucle du mixeur : Windows peut mettre un moment à joindre le lecteur.
 	if err := h.player.Command(shown, action); err != nil {
+		return invalid(err)
+	}
+	h.rereadTrack()
+	return nil
+}
+
+// SeekPlayer place le lecteur montré à un endroit du morceau, en millisecondes depuis son
+// début. La demande ne vaut que pour un lecteur qui l'accepte, et dans la durée annoncée.
+func (h *Hub) SeekPlayer(ctx context.Context, position int64) error {
+	var shown Track
+	if err := h.do(ctx, func() error { shown = h.track; return nil }); err != nil {
+		return err
+	}
+	switch {
+	case shown.Player == "" || !shown.Seekable || shown.Duration <= 0:
+		return invalid(errors.New("ce lecteur ne se laisse pas placer ailleurs dans le morceau"))
+	case position < 0 || position > shown.Duration:
+		return invalid(fmt.Errorf("position hors du morceau : %d ms", position))
+	}
+	// Hors de la boucle du mixeur : Windows peut mettre un moment à joindre le lecteur.
+	if err := h.player.Seek(shown.Player, time.Duration(position)*time.Millisecond); err != nil {
 		return invalid(err)
 	}
 	h.rereadTrack()

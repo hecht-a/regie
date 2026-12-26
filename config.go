@@ -37,6 +37,7 @@ const (
 	macroKindScene  = "scene"  // rappelle une scène
 	macroKindMute   = "mute"   // coupe ou rétablit plusieurs voies d'un coup
 	macroKindGain   = "gain"   // met plusieurs voies à un niveau donné
+	macroKindStep   = "step"   // monte ou baisse plusieurs voies d'un cran à chaque appui
 	macroKindApp    = "app"    // ouvre une application du PC
 	macroKindRoute  = "route"  // ouvre ou ferme le lien d'une entrée vers une sortie
 	macroKindMedia  = "media"  // presse une touche multimédia du PC
@@ -52,6 +53,9 @@ const (
 	valueSystem  = "system"  // la charge du processeur et la mémoire du PC
 
 	maxChannelLabelLen = 24 // nom donné à une voie depuis la télécommande
+
+	maxMacroStep = 12.0 // plus grand cran d'un bouton « un cran », en dB
+	stepGrain    = 0.5  // un cran se compte en demi-décibels
 
 	maxAppIDLen = 260 // longueur maximale d'un chemin sous Windows
 )
@@ -149,6 +153,7 @@ type Macro struct {
 	Scene    string       `json:"scene,omitempty"`
 	Channels []ChannelRef `json:"channels,omitempty"`
 	Gain     float64      `json:"gain,omitempty"`    // niveau visé, en dB
+	Step     float64      `json:"step,omitempty"`    // cran d'un bouton « un cran », en dB : positif pour monter
 	App      string       `json:"app,omitempty"`     // identifiant d'un raccourci du menu Démarrer
 	Route    string       `json:"route,omitempty"`   // sortie du lien qu'ouvre et ferme le bouton (A1, B2…)
 	Media    string       `json:"media,omitempty"`   // touche multimédia à presser
@@ -177,8 +182,9 @@ type Macro struct {
 	// LongPress est l'identifiant d'un autre bouton, déclenché par un appui long sur celui-ci.
 	LongPress int  `json:"longPress,omitempty"`
 	Hidden    bool `json:"hidden,omitempty"` // pas affiché : il ne sert qu'à l'appui long d'un autre
-	// Cell place le bouton sur la grille du pavé. Elle ne vient jamais de l'éditeur de
-	// bouton : seul le rangement du pavé la pose (voir Hub.ArrangeMacros).
+	// Cell place le bouton sur la grille du pavé. Un nouveau bouton peut naître à une place
+	// choisie (glissé du tiroir du pavé) ; ensuite, seul le rangement du pavé la change
+	// (voir Hub.ArrangeMacros) : modifier un bouton ne le déplace pas.
 	Cell MacroCell `json:"cell,omitzero"`
 	// Toggle est l'ancien format (deux positions ou impulsion), lu puis converti en Mode.
 	Toggle bool `json:"toggle,omitempty"`
@@ -198,6 +204,21 @@ type MacroCell struct {
 func (c MacroCell) fits() bool {
 	return c.X >= 0 && c.Y >= 0 && c.W >= 1 && c.H >= 1 &&
 		c.X+c.W <= macroGridColumns && c.Y+c.H <= macroGridRows
+}
+
+// overlaps dit si deux cases ont au moins un carreau en commun.
+func (c MacroCell) overlaps(other MacroCell) bool {
+	return c.X < other.X+other.W && other.X < c.X+c.W && c.Y < other.Y+other.H && other.Y < c.Y+c.H
+}
+
+// cellFree dit si aucun bouton rangé à la main sur cette page n'occupe la case.
+func (c Config) cellFree(page string, cell MacroCell) bool {
+	for _, macro := range c.Macros {
+		if macro.Cell != (MacroCell{}) && c.macroPage(macro) == page && macro.Cell.overlaps(cell) {
+			return false
+		}
+	}
+	return true
 }
 
 // MacroPlacement range un bouton, désigné par son identifiant, dans une case de la grille.
@@ -301,9 +322,17 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 			return macro, fmt.Errorf("scène : %w", err)
 		}
 		action.Mode = macroPulse
-	case macroKindMute, macroKindGain:
+	case macroKindMute, macroKindGain, macroKindStep:
 		if action.Channels, err = normalizeChannels(macro.Channels); err != nil {
 			return macro, err
+		}
+		if macro.Kind == macroKindStep {
+			step := math.Round(macro.Step/stepGrain) * stepGrain
+			if math.IsNaN(step) || step == 0 || math.Abs(step) > maxMacroStep {
+				return macro, fmt.Errorf("cran hors limites : %v dB", macro.Step)
+			}
+			action.Step, action.Mode = step, macroPulse
+			break
 		}
 		// Une coupure a deux positions, ou dure le temps de l'appui (bouton « tousser »).
 		action.Mode = macroToggle
@@ -395,6 +424,7 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 	}
 	macro.Kind, macro.Index, macro.Mode = action.Kind, action.Index, action.Mode
 	macro.Scene, macro.Channels, macro.Gain, macro.App = action.Scene, action.Channels, action.Gain, action.App
+	macro.Step = action.Step
 	macro.Route, macro.Media, macro.Invert = action.Route, action.Media, action.Invert
 	macro.Value, macro.Sound, macro.Items = action.Value, action.Sound, action.Items
 	return macro, nil
@@ -501,6 +531,9 @@ type Config struct {
 	// Palette de chaque page, par son nom ; la première page se note par une clé vide,
 	// comme pour les boutons. Une page absente garde les couleurs d'origine.
 	MacroPalettes map[string]string `json:"macroPalettes,omitempty"`
+	// Volume choisi dans Régie pour une application, par programme (spotify.exe) : il lui
+	// est remis quand elle revient dans le mélangeur de Windows.
+	AppVolumes map[string]float64 `json:"appVolumes,omitempty"`
 }
 
 // normalizeOrder valide un ordre d'affichage : des index de voies, sans doublon.
@@ -586,6 +619,7 @@ func (s ConfigStore) Load() (Config, error) {
 		return Config{}, fmt.Errorf("configuration illisible (%s) : %w", s.path, err)
 	}
 	config.Macros = migrateMacros(config.Macros)
+	config.AppVolumes = keptAppVolumes(config.AppVolumes)
 	return config, nil
 }
 
