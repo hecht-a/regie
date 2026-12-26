@@ -1501,7 +1501,8 @@ main {
   .toggle.macro { min-height: 52px; font-size: 12.5px; }
 
   .group { display: flex; flex: var(--count, 1) 1 0; flex-direction: column; min-width: 0; }
-  .group-caption { flex: none; height: var(--row-caption); margin: 0 0 0 2px; line-height: var(--row-caption); white-space: nowrap; }
+  /* Un titre plus large que son groupe se coupe : il ne passe pas sur celui du voisin. */
+  .group-caption { flex: none; height: var(--row-caption); margin: 0 0 0 2px; overflow: hidden; line-height: var(--row-caption); text-overflow: ellipsis; white-space: nowrap; }
 
   /* Moins il reste de voies, plus elles sont larges, jusqu'à 150 px. En dessous de 55 px
      les noms ne tiennent plus : la zone des voies défile plutôt que de les écraser. */
@@ -2469,8 +2470,10 @@ body[data-view="patch"] .tabs { display: none; }
     flex: none;
     align-items: center;
     gap: 14px;
-    min-height: 64px;
-    padding: 0 calc(env(safe-area-inset-right) + 14px) env(safe-area-inset-bottom) 16px;
+    /* La marge du bas grandit avec la zone du geste d'accueil de l'iPad : le contenu reste
+       centré dans ce qu'il reste, sans jamais toucher le filet du haut. */
+    min-height: calc(56px + max(8px, env(safe-area-inset-bottom)));
+    padding: 8px calc(env(safe-area-inset-right) + 14px) max(8px, env(safe-area-inset-bottom)) 16px;
     border-top: 1px solid var(--hair);
     background: var(--bar);
   }

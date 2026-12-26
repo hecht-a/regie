@@ -14,13 +14,15 @@ import { ChannelStrip } from "./ChannelStrip";
 interface Family {
   key: string;
   caption: string;
+  short?: string;   // titre d'un groupe trop étroit pour le sien
   holds: (channel: Channel) => boolean;
 }
 const HARDWARE_INPUT = "in";
 const INPUT_FAMILIES: readonly Family[] = [
-  { key: "hardware", caption: "Entrées matérielles", holds: channel => channel.group === HARDWARE_INPUT },
-  { key: "virtual", caption: "Entrées virtuelles", holds: channel => channel.group !== HARDWARE_INPUT },
+  { key: "hardware", caption: "Entrées matérielles", short: "Matériel", holds: channel => channel.group === HARDWARE_INPUT },
+  { key: "virtual", caption: "Entrées virtuelles", short: "Virtuel", holds: channel => channel.group !== HARDWARE_INPUT },
 ];
+const SHORT_CAPTION_UP_TO = 2;   // voies : jusque-là, le titre entier ne tient pas au-dessus du groupe
 const whole = (bank: BankName): readonly Family[] => [{ key: "all", caption: BANK_CAPTIONS[bank], holds: () => true }];
 
 // Une banque de voies (entrées ou sorties). En mode réorganisation, ses voies se
@@ -50,7 +52,7 @@ export function Bank({ bank }: { bank: BankName }) {
     >
       {order && groups.map(group => (
         <section key={group.key} className="group" data-family={group.key} style={{ "--count": group.members.length } as CSSProperties}>
-          <h2 className="group-caption">{group.caption}</h2>
+          <h2 className="group-caption">{group.members.length <= SHORT_CAPTION_UP_TO ? group.short ?? group.caption : group.caption}</h2>
           <DragDropProvider
             sensors={dragSensors}
             modifiers={[horizontal ? RestrictToHorizontalAxis : RestrictToVerticalAxis]}

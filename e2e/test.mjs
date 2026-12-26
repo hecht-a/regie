@@ -2287,6 +2287,51 @@ await sleep(400);
 check("la colonne de boutons revient à droite de la console quand on la demande", await visible("#macro-list") && await visible("#splitter"));
 await evaluate(`localStorage.removeItem("regie-console-macros")`);
 
+// Bandeau : rien n'y touche le filet du haut.
+const stripGaps = await evaluate(`(() => {
+  const strip = document.getElementById("player-strip").getBoundingClientRect();
+  return [...document.querySelectorAll("#player-strip > *")].map(item => Math.round(item.getBoundingClientRect().top - strip.top));
+})()`);
+check("dans le bandeau, rien ne touche le bord du haut", stripGaps.length > 0 && stripGaps.every(gap => gap >= 8), stripGaps);
+
+// Un groupe réduit à une voie : son titre raccourcit et ne passe pas sur celui du voisin.
+const groupCaptions = () => evaluate(`[...document.querySelectorAll("#mixer .group-caption")].map(caption => {
+  const box = caption.getBoundingClientRect();
+  return { text: caption.textContent, left: Math.round(box.left), right: Math.round(box.right), cut: caption.scrollWidth - caption.clientWidth };
+})`);
+await api("/api/visibility", { strips: [1, 2, 3, 4], buses: [] });
+await sleep(700);
+const narrow = await groupCaptions();
+check("le titre d'un groupe d'une seule voie raccourcit, sans chevaucher le suivant",
+  narrow[0]?.text === "Matériel" && narrow.every((caption, index) => caption.cut <= 0 && (index === 0 || caption.left >= narrow[index - 1].right)), narrow);
+await api("/api/visibility", { strips: [], buses: [] });
+await sleep(500);
+
+// Pavé rangé pour remplir l'écran : une rangée de trop se resserre, le pavé ne défile pas.
+await tap("#pad-toggle");
+await sleep(600);
+const padFrame = await evaluate(`(() => {
+  const frame = document.getElementById("macro-list");
+  return {
+    height: frame.clientHeight,
+    ids: [...frame.querySelectorAll(".macro-cell")].map(cell => Number(cell.dataset.id)),
+    page: document.querySelector(".pad-page-tabs [aria-selected='true']")?.textContent ?? "",
+  };
+})()`);
+const fittingRows = Math.floor((padFrame.height - 8 + 10) / 62);   // rangées de 52 px, espacées de 10
+const fillPad = async rows => {
+  const cells = padFrame.ids.map((id, index) => ({ id, x: (index % 6) * 2, y: index === 0 ? rows - 2 : Math.floor(index / 6) * 2, w: 2, h: 2 }));
+  await api("/api/macros/layout", { page: padFrame.page, cells });
+  await sleep(700);
+  return evaluate(`(() => { const frame = document.getElementById("macro-list"); return frame.scrollHeight - frame.clientHeight; })()`);
+};
+const padRoom = padFrame.ids.length > 0 && Math.ceil(padFrame.ids.length / 6) * 2 <= fittingRows - 2;
+check("un pavé plus haut que l'écran d'une rangée se resserre au lieu de défiler", padRoom && await fillPad(fittingRows + 1) === 0, padFrame);
+check("un pavé bien plus haut défile toujours", padRoom && await fillPad(fittingRows + 6) > 100);
+await api("/api/macros/layout", { page: padFrame.page, cells: [] });
+await tap("#nav-console");
+await sleep(400);
+
 // Écran de repos depuis la barre.
 await tap("#rest-open");
 await sleep(500);

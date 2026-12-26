@@ -33,6 +33,7 @@ const FREE_PLACEMENT: Compactor = {
 };
 
 const ROW_HEIGHT = 52;
+const ROW_HEIGHT_MIN = 42;   // en dessous, un pavé trop haut défile au lieu de se resserrer
 const GAP = 10;
 const PADDING = 4;          // place du halo d'un bouton allumé, au bord de la grille
 const SPARE_ROWS = 2;       // rangées vides gardées sous le dernier bouton, pour y déposer
@@ -41,22 +42,30 @@ const PAGE_NAME_MAX = 16;
 
 const MARGIN: [number, number] = [GAP, GAP];
 const CONTAINER_PADDING: [number, number] = [PADDING, PADDING];
-const GRID = { cols: MACRO_GRID_COLUMNS, rowHeight: ROW_HEIGHT, margin: MARGIN, containerPadding: CONTAINER_PADDING, maxRows: MACRO_GRID_ROWS };
 const NO_PAGES: string[] = [];
 const NO_ITEMS: Macro[] = [];
 const BAND_OUTSET = 4;      // le fond d'un dossier déplié déborde un peu de ses boutons
 
 // Le fond d'un dossier déplié : la bande de ses boutons, avec une encoche sous le dossier.
-function bandStyle(band: MacroCell, folder: MacroCell, width: number): CSSProperties {
+function bandStyle(band: MacroCell, folder: MacroCell, width: number, rowHeight: number): CSSProperties {
   const column = (width - 2 * PADDING - (MACRO_GRID_COLUMNS - 1) * GAP) / MACRO_GRID_COLUMNS;
   return {
-    top: PADDING + band.y * (ROW_HEIGHT + GAP) - BAND_OUTSET,
-    height: band.h * (ROW_HEIGHT + GAP) - GAP + 2 * BAND_OUTSET,
+    top: PADDING + band.y * (rowHeight + GAP) - BAND_OUTSET,
+    height: band.h * (rowHeight + GAP) - GAP + 2 * BAND_OUTSET,
     "--notch": `${PADDING + folder.x * (column + GAP) + (folder.w * column + (folder.w - 1) * GAP) / 2}px`,
   } as CSSProperties;
 }
 
-const gridHeight = (rows: number) => rows * (ROW_HEIGHT + GAP) - GAP + 2 * PADDING;
+const gridHeight = (rows: number, rowHeight: number) => rows * (rowHeight + GAP) - GAP + 2 * PADDING;
+
+// Hauteur d'une rangée. Un pavé rangé pour remplir l'écran ne défile pas pour quelques
+// pixels (une barre de plus à l'écran, une tablette un peu moins haute) : ses rangées se
+// resserrent tant qu'elles restent confortables. Au-delà, il défile.
+function fittedRowHeight(height: number, rows: number) {
+  if (height <= 0 || rows <= 0) return ROW_HEIGHT;
+  const fitting = Math.floor((height - 2 * PADDING + GAP) / rows - GAP);
+  return fitting >= ROW_HEIGHT || fitting < ROW_HEIGHT_MIN ? ROW_HEIGHT : fitting;
+}
 const editPages = (body: { action: "add" | "rename" | "delete" | "palette"; name: string; to?: string }) => post("/api/macros/pages", body);
 
 // ───────────── Barre du pavé ─────────────
@@ -309,13 +318,15 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
 
   // La grille ne dépend que des cases : elle garde son identité quand un bouton s'allume.
   const key = `${page}|${placementKey(shown)}|${unfoldedFolder ? `${unfoldedFolder.id}>${placementKey(items)}` : ""}`;
-  const { layout, band } = useMemo<{ layout: Layout; band: { cell: MacroCell; folder: MacroCell } | null }>(() => {
+  const { layout, band, pageRows } = useMemo<{ layout: Layout; band: { cell: MacroCell; folder: MacroCell } | null; pageRows: number }>(() => {
     const placed = placeMacros(shown);
     const unfolded = unfoldedFolder ? unfoldFolder(placed, unfoldedFolder.id, items) : null;
     const cells = unfolded?.cells ?? placed;
     return {
       layout: [...shown, ...(unfolded ? items : [])].map(macro => ({ i: String(macro.id), ...cells.get(macro.id)! })),
       band: unfolded && unfoldedFolder ? { cell: unfolded.band, folder: placed.get(unfoldedFolder.id)! } : null,
+      // Rangées de la page, dossier replié : un dossier qu'on déplie ne resserre pas les autres boutons.
+      pageRows: [...placed.values()].reduce((bottom, cell) => Math.max(bottom, cell.y + cell.h), 0),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` résume ce que `shown` et `items` apportent ici
   }, [key]);
@@ -327,7 +338,9 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
   }, [bandTop, folderId]);
   const usedRows = layout.reduce((bottom, item) => Math.max(bottom, item.y + item.h), 0);
   // Pendant le rangement, le quadrillage couvre l'écran et dépasse le dernier bouton.
-  const rows = Math.min(MACRO_GRID_ROWS, Math.max(usedRows + SPARE_ROWS, Math.floor((size.height - 2 * PADDING + GAP) / (ROW_HEIGHT + GAP))));
+  const rowHeight = fittedRowHeight(size.height, pageRows);
+  const grid = useMemo(() => ({ cols: MACRO_GRID_COLUMNS, rowHeight, margin: MARGIN, containerPadding: CONTAINER_PADDING, maxRows: MACRO_GRID_ROWS }), [rowHeight]);
+  const rows = Math.min(MACRO_GRID_ROWS, Math.max(usedRows + SPARE_ROWS, Math.floor((size.height - 2 * PADDING + GAP) / (rowHeight + GAP))));
 
   const saveLayout = (next: Layout) => arrangeMacros(page, members, next.map(({ i, x, y, w, h }) => ({ id: Number(i), x, y, w, h })));
   const toggle = (id: number) => setSelection(current => (current.includes(id) ? current.filter(other => other !== id) : [...current, id]));
@@ -370,23 +383,23 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
                 className="macro-grid-cells"
                 width={size.width}
                 cols={MACRO_GRID_COLUMNS}
-                rowHeight={ROW_HEIGHT}
+                rowHeight={rowHeight}
                 margin={MARGIN}
                 containerPadding={CONTAINER_PADDING}
                 rows={rows}
                 borderRadius={12}
               />
             )}
-            {band && <div id="folder-band" className="folder-band" style={bandStyle(band.cell, band.folder, size.width)} />}
+            {band && <div id="folder-band" className="folder-band" style={bandStyle(band.cell, band.folder, size.width, rowHeight)} />}
             <ReactGridLayout
               key={page}
               width={size.width}
               layout={layout}
-              gridConfig={GRID}
+              gridConfig={grid}
               compactor={FREE_PLACEMENT}
               dragConfig={{ enabled: editable, bounded: true, threshold: DRAG_THRESHOLD_PX }}
               resizeConfig={{ enabled: editable, handles: ["se"] }}
-              style={arranging ? { minHeight: gridHeight(rows) } : undefined}
+              style={arranging ? { minHeight: gridHeight(rows, rowHeight) } : undefined}
               onDragStop={saveLayout}
               onResizeStop={saveLayout}
             >
