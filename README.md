@@ -224,6 +224,16 @@ runtime à installer.
   boutons qui portent une couleur de la palette changent tout de suite, sur tous les
   appareils ; un bouton en couleur libre garde la sienne. L'éditeur d'un bouton propose les
   teintes de la palette de sa page.
+- **Dossier** : un bouton qui en déplie d'autres dans la grille. Les boutons qu'on y
+  range (16 au plus, ni dossier ni titre de zone) quittent le pavé ; un appui sur le
+  dossier les aligne juste en dessous, en poussant ce qui suit, un second les replie.
+- **Bouton conditionnel** : sous « Plus d'options », un bouton peut ne s'afficher que
+  lorsqu'une application du PC a une fenêtre ouverte, ou lorsqu'une scène est active (la
+  dernière rappelée ou enregistrée, entourée dans la barre des scènes). C'est le serveur
+  qui juge la condition, toutes les deux secondes pour les applications ; quand il ne
+  sait pas (application du Microsoft Store, raccourci internet), le bouton reste affiché.
+- **Verrou de disposition** : dans Réglages › Interface, retire « Organiser » du pavé et
+  « Réorganiser les voies » sur cet appareil, pour ne rien déplacer par erreur.
 - **Image d'un bouton** : une photo ou un logo de l'appareil à la place de l'icône, dans
   l'onglet « Image » du sélecteur. La
   tablette la réduit à 256 px et l'envoie en PNG, sans les informations que porte une
@@ -429,6 +439,7 @@ toujours du même état.
 | `hub.go` | Connexion à Voicemeeter et diffusion en direct (Server-Sent Events) |
 | `config.go` | Voies masquées, scènes et boutons macro, enregistrés dans `config.json` |
 | `macropages.go` | Pages du pavé de boutons, leur palette, et appui long |
+| `macrofolder.go`, `macroshow.go` | Dossiers de boutons ; boutons affichés sous condition (application ouverte, scène active) |
 | `macroimage.go` | Images des boutons : vérification, rangement, nettoyage |
 | `nowplaying.go`, `nowplaying_windows.go` | Morceau en lecture sur le PC, lu auprès de Windows |
 | `server.go` | Routes HTTP et contrôle d'accès |

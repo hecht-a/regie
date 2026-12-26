@@ -62,6 +62,12 @@ export function HelpPanel() {
       <dd>Dans Réglages, rubrique « Interface » : plein, contour ou discret, et coins doux, angles vifs ou gélule, pour tout le pavé sur cet appareil. Un bouton peut faire exception : à l'étape « Apparence » de son éditeur, sous « Plus d'options ».</dd>
       <dt>Palette d'une page</dt>
       <dd>Sur le pavé, « Organiser » puis « Palette » : six jeux de teintes pour la page ouverte. Les boutons colorés changent tout de suite ; un bouton en couleur libre garde la sienne.</dd>
+      <dt>Dossier de boutons</dt>
+      <dd>Dans l'éditeur, l'action « Dossier » range d'autres boutons derrière un seul : coche ceux qu'il contient, ils quittent le pavé. Touche le dossier : ses boutons se déplient juste en dessous et poussent les suivants ; il reste déplié pour enchaîner plusieurs appuis, et se replie quand tu le touches de nouveau. Un dossier contient jusqu'à 16 boutons, mais ni dossier ni titre de zone.</dd>
+      <dt>Bouton qui n'apparaît que sous condition</dt>
+      <dd>À l'étape « Apparence », sous « Plus d'options », « Afficher ce bouton » le réserve aux moments où il sert : quand une application du PC est ouverte (Discord, un jeu), ou quand une scène est active, c'est-à-dire la dernière rappelée ou enregistrée, entourée dans la barre du haut. Le reste du temps il s'efface du pavé ; pendant le rangement il reste à sa place, estompé. Le PC ne sait pas dire si une application du Microsoft Store est ouverte : le bouton reste alors affiché.</dd>
+      <dt>Verrouiller la disposition</dt>
+      <dd>Dans Réglages › Interface, « Verrouiller la disposition » retire « Organiser » du pavé et « Réorganiser les voies » des réglages, sur cet appareil seulement : rien ne se déplace par erreur, et tout le reste continue de marcher.</dd>
       <dt>Icône seule, taille, couleur allumé</dt>
       <dd>À l'étape « Apparence », sous « Plus d'options » : « Affichage » cache le libellé ou l'icône, « Taille » grossit l'icône et le texte ou les ajuste à la case, et une seconde couleur peut marquer le bouton quand il est allumé.</dd>
       <dt>Savoir ce qui marche chez toi</dt>
