@@ -44,7 +44,10 @@ runtime à installer.
   éditions et sans toucher au reste de l'entrée. Voicemeeter lui-même n'y figure
   pas : baisser sa session baisserait tout le mixage. Sous chaque curseur, une barre
   montre le niveau de ce que l'application joue ; la liste est relue trois fois par
-  seconde tant que la fenêtre est ouverte.
+  seconde tant que la fenêtre est ouverte. Le volume choisi dans Régie est **retenu** par
+  programme : une application qui se relance à plein volume retrouve le sien dans les
+  secondes qui suivent, même sans tablette ouverte. Un volume changé ailleurs (dans
+  Windows) n'est pas retenu, et Régie ne le défait pas tant que l'application reste ouverte.
 - **Diagnostic** (réglages, rubrique Régie) : essaie chaque fonction de Régie sur le
   Voicemeeter et le PC de l'utilisateur, et dit pour chacune si elle a répondu. Les
   essais d'écriture relisent un réglage de la première entrée et le réécrivent à
@@ -202,7 +205,9 @@ runtime à installer.
   place libre, sans bousculer les autres. Le rangement est enregistré sur le PC : il est
   le même sur tous les appareils. Pendant le rangement, « Ajouter » ouvre
   un tiroir sous la grille, rangé par famille (voies, cases en direct, boutons, scènes,
-  applications) : ce qui n'a rien à régler se pose d'un appui à la première place libre,
+  applications). Une tuile se **glisse sur la grille**, où un cadre montre la case où elle
+  tombera (rouge si la place est prise), ou se touche pour aller à la première place libre.
+  Ce qui n'a rien à régler est posé tel quel,
   le reste ouvre l'éditeur sur ses réglages, l'action déjà choisie ; « Autre bouton… »
   l'ouvre sur le choix de l'action. Toucher un bouton sans le glisser ouvre le
   sien, d'où on peut aussi le **dupliquer** ou le **supprimer**. « Rangement automatique » remet les boutons à la suite,
@@ -222,10 +227,15 @@ runtime à installer.
   l'artiste et la pochette de ce qui joue sur le PC, avec précédent, lecture ou pause, et
   suivant. Régie le lit auprès de Windows, pour tout lecteur qui s'y annonce (Spotify,
   Apple Music, un navigateur) ; il est relu chaque seconde tant qu'un appareil regarde.
-  Une barre montre où en est le morceau quand le lecteur annonce sa durée. Quand plusieurs
+  Une barre montre où en est le morceau quand le lecteur annonce sa durée ; quand il
+  accepte d'être placé ailleurs, elle porte un repère et se touche ou se glisse pour
+  **avancer dans le morceau** (dans la case comme dans le bandeau du bas). Sans couleur à
+  elle, la case prend un voile de la **teinte de la pochette**, et l'écran de repos une lueur. Quand plusieurs
   lecteurs sont ouverts, la case les liste : on choisit celui qu'elle montre, et ses
   commandes ne vont qu'à lui (les boutons « Touche multimédia » restent des touches du
   clavier, que Windows adresse au lecteur de son choix).
+- **Un cran** : l'action « Monter ou baisser d'un cran » fait un bouton qui déplace les
+  voies choisies de 1, 2, 3 ou 6 dB à chaque appui, dans les limites du fader.
 - **Tuile de voie** : la tranche d'une voie posée sur le pavé (« Fader » dans le tiroir
   « Ajouter », ou l'action « Tuile de voie ») : fader vertical avec vumètre et échelle,
   niveau, Mute. Mêmes gestes que sur la console ; toucher son nom ouvre le détail de la
