@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -173,5 +174,21 @@ func TestTheLauncherTellsWhetherAnApplicationIsOpen(t *testing.T) {
 	}
 	if !(&startMenuLauncher{roots: roots}).Running(known) {
 		t.Error("sans moyen de regarder, une application est tenue pour ouverte")
+	}
+}
+
+func TestARestScreenButtonIsKeptButNeverActsOnThePC(t *testing.T) {
+	server, stream := startHubServer(t, ConfigStore{}, nil)
+	if status := post(t, server, "/api/macros/save", `{"kind":"rest","label":"Repos","style":"outline","mode":"toggle","confirm":true,"hidden":true}`); status != http.StatusNoContent {
+		t.Fatalf("bouton d'écran de repos : statut %d", status)
+	}
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 1 })
+	rest := state.Macros[0]
+	// Il garde l'allure d'un bouton, mais rien de ce qui suppose une action sur le PC.
+	if rest.Kind != macroKindRest || rest.Style != "outline" || rest.Mode != macroPulse || rest.Confirm || rest.Hidden || rest.On {
+		t.Errorf("bouton d'écran de repos enregistré : %+v", rest)
+	}
+	if status := post(t, server, "/api/macros/trigger", fmt.Sprintf(`{"id":%d,"on":true}`, rest.ID)); status != http.StatusBadRequest {
+		t.Errorf("appui sur l'écran de repos côté PC : statut %d ; attendu 400 (il s'affiche sur la tablette)", status)
 	}
 }

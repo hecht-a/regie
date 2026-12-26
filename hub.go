@@ -397,7 +397,7 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 		}
 		macro := h.config.Macros[position]
 		switch macro.Kind {
-		case macroKindLabel, macroKindFader, macroKindFolder:
+		case macroKindLabel, macroKindFader, macroKindFolder, macroKindRest:
 			return invalid(errors.New("cette case n'agit pas par un appui"))
 		case macroKindValue:
 			// Toucher le morceau en cours fait lecture ou pause ; les autres cases ne font que montrer.
@@ -982,7 +982,7 @@ func (h *Hub) decorate(state *State) {
 			}
 		case macroKindRoute:
 			state.Macros[i].On = len(macro.Channels) == 1 && routed(*state, macro.Channels[0].Index, macro.Route)
-		case macroKindScene, macroKindGain, macroKindApp, macroKindMedia, macroKindLabel, macroKindValue, macroKindFader, macroKindFolder:
+		case macroKindScene, macroKindGain, macroKindApp, macroKindMedia, macroKindLabel, macroKindValue, macroKindFader, macroKindFolder, macroKindRest:
 			state.Macros[i].On = false
 		}
 	}

@@ -44,6 +44,7 @@ const (
 	macroKindValue  = "value"  // case en direct : montre le morceau en cours, un niveau, la charge du PC
 	macroKindFader  = "fader"  // curseur posé sur le pavé : le niveau d'une voie ou le volume d'une application
 	macroKindFolder = "folder" // n'agit pas sur le PC : déplie un groupe d'autres boutons dans le pavé
+	macroKindRest   = "rest"   // n'agit pas sur le PC : affiche l'écran de repos de la tablette
 
 	valuePlaying = "playing" // le morceau en lecture ; la toucher fait lecture ou pause
 	valueLevel   = "level"   // le niveau d'une voie
@@ -261,7 +262,7 @@ func normalizeMacro(macro Macro) (Macro, error) {
 		macro.Hidden = false
 	}
 	// Un titre ou une case en direct n'a pas l'allure d'un bouton : ni style ni forme.
-	if passive && macro.Kind != macroKindFolder {
+	if passive && macro.Kind != macroKindFolder && macro.Kind != macroKindRest {
 		macro.Style, macro.Shape = "", ""
 	}
 	if macro.Image != "" && !imageIDPattern.MatchString(macro.Image) {
@@ -273,9 +274,10 @@ func normalizeMacro(macro Macro) (Macro, error) {
 }
 
 // isPassiveKind reconnaît ce qui ne se presse pas comme un bouton : un titre, une case en
-// direct, un curseur, et le dossier, qui ne fait que déplier ses boutons sur la tablette.
+// direct, un curseur, et ce qui n'agit que sur la tablette : le dossier, qui déplie ses
+// boutons, et l'écran de repos.
 func isPassiveKind(kind string) bool {
-	return slices.Contains([]string{macroKindLabel, macroKindValue, macroKindFader, macroKindFolder}, kind)
+	return slices.Contains([]string{macroKindLabel, macroKindValue, macroKindFader, macroKindFolder, macroKindRest}, kind)
 }
 
 // normalizeMacroAction valide ce que fait le bouton et efface les champs que son action
@@ -374,6 +376,8 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 		if action.Items, err = normalizeFolderItems(macro.Items); err != nil {
 			return macro, err
 		}
+		action.Mode = macroPulse
+	case macroKindRest:
 		action.Mode = macroPulse
 	default:
 		return macro, fmt.Errorf("action inconnue : %q", macro.Kind)
