@@ -23,6 +23,7 @@ export interface AppState {
   status: { state: "pending" | "online" | "offline"; text: string };
   system: SystemUsage | null;         // charge du PC, quand il la mesure
   playing: Track | null;              // morceau en lecture sur le PC
+  playingAt: number;                  // quand il a été reçu, à l'horloge de la page : sa position date de là
   notice: string;                     // bandeau des états durables (Voicemeeter arrêté, PC injoignable)
   toast: { text: string; kind: "info" | "error" } | null;
   stale: boolean;                     // l'affichage n'est plus à jour : les réglages sont bloqués
@@ -58,6 +59,7 @@ let state: AppState = {
   status: { state: "pending", text: "Connexion…" },
   system: null,
   playing: null,
+  playingAt: 0,
   notice: "",
   toast: null,
   stale: false,

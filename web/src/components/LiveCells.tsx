@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { getJSON, post } from "../api";
 import { useInk } from "../hooks/useInk";
 import { usePagePalette } from "../hooks/usePagePalette";
+import { useTrackPosition } from "../hooks/useTrackPosition";
 import { colorProps } from "../lib/color";
-import { GAIN_MAX, GAIN_MIN, displayName, formatGain } from "../lib/format";
+import { GAIN_MAX, GAIN_MIN, displayName, formatClock, formatGain } from "../lib/format";
 import { createLatestSender } from "../lib/latest";
 import { pulseMacro } from "../macros";
 import { meterRef } from "../meters";
@@ -18,7 +19,9 @@ import { openSheet, report } from "../ui";
 // niveau d'une voie, le volume d'une application).
 
 const bankOf = (target: string): Bank => (target === "bus" ? "buses" : "strips");
+// Les commandes de la case vont au lecteur qu'elle montre, pas à celui que Windows choisirait.
 const pressMedia = (key: string) => { post("/api/media", { key }).catch(report); };
+const choosePlayer = (player: string) => { post("/api/media/player", { player }).catch(report); };
 
 function Shell({ macro, kind, children }: { macro: Macro; kind: string; children: React.ReactNode }) {
   const palette = usePagePalette(macro.page);
@@ -36,6 +39,7 @@ function Shell({ macro, kind, children }: { macro: Macro; kind: string; children
 
 function PlayingCell({ macro }: { macro: Macro }) {
   const track = useStore(state => state.playing);
+  const position = useTrackPosition();
   if (!track?.found) {
     return (
       <Shell macro={macro} kind="playing">
@@ -43,8 +47,19 @@ function PlayingCell({ macro }: { macro: Macro }) {
       </Shell>
     );
   }
+  const players = track.players ?? [];
   return (
     <Shell macro={macro} kind="playing">
+      {/* Plusieurs lecteurs ouverts : on choisit lequel la case montre et commande. */}
+      {players.length > 1 && (
+        <span className="live-players" role="group" aria-label="Lecteur montré">
+          {players.map(player => (
+            <button key={player.id} type="button" data-playing={player.playing} aria-pressed={player.id === track.player} aria-label={`${player.name}, ${player.playing ? "en lecture" : "en pause"}`} onClick={() => choosePlayer(player.id)}>
+              <span>{player.name}</span>
+            </button>
+          ))}
+        </span>
+      )}
       {track.picture
         ? <img className="live-cover" alt="" draggable={false} src={`/api/nowplaying/picture?v=${track.picture}`} />
         : <span className="live-cover" aria-hidden="true"><Glyph name="music" /></span>}
@@ -58,6 +73,20 @@ function PlayingCell({ macro }: { macro: Macro }) {
         <button type="button" data-key="playPause" aria-label={track.playing ? "Pause" : "Lecture"} aria-pressed={track.playing} onClick={() => pulseMacro(macro.id)}><Glyph name={track.playing ? "pause" : "play"} /></button>
         <button type="button" data-key="next" aria-label="Piste suivante" onClick={() => pressMedia("next")}><Glyph name="skip-forward" /></button>
       </span>
+      {track.duration > 0 && (
+        <span
+          className="live-progress"
+          role="progressbar"
+          aria-label="Avancement du morceau"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(track.duration / 1000)}
+          aria-valuenow={Math.floor(position / 1000)}
+          aria-valuetext={`${formatClock(position)} sur ${formatClock(track.duration)}`}
+        >
+          <span className="live-progress-bar"><span style={{ transform: `scaleX(${position / track.duration})` }} /></span>
+          <small>{formatClock(position)} / {formatClock(track.duration)}</small>
+        </span>
+      )}
     </Shell>
   );
 }

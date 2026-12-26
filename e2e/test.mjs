@@ -1629,6 +1629,43 @@ await sleep(2700);
 check("la piste suivante aussi, et la case suit le nouveau morceau", /^Le grand ruban/.test(await playingText()), await playingText());
 await tap(`${playingCell} [data-key="playPause"]`);
 
+// Où en est le morceau : le PC dit la position, la case la fait avancer seule ensuite.
+const progress = () => evaluate(`(() => {
+  const bar = document.querySelector(${JSON.stringify(playingCell + " .live-progress")});
+  return bar ? { now: Number(bar.getAttribute("aria-valuenow")), max: Number(bar.getAttribute("aria-valuemax")), text: bar.querySelector("small").textContent } : null;
+})()`);
+await sleep(2700);
+const early = await progress();
+check("la case montre où en est le morceau et sa durée", early !== null && early.max === 252 && /^0:0\d \/ 4:12$/.test(early.text) && early.now >= 1 && early.now <= 8, early);
+await sleep(2500);
+const later = await progress();
+check("la position avance d'elle-même tant que le morceau joue", later.now >= early.now + 2 && later.now <= early.now + 4, { early, later });
+
+// Plusieurs lecteurs ouverts : la démonstration a de la musique et une vidéo en pause.
+const playerChips = () => evaluate(`[...document.querySelectorAll(${JSON.stringify(playingCell + " .live-players button")})].map(chip => chip.textContent + ":" + chip.getAttribute("aria-pressed") + ":" + chip.dataset.playing).join("|")`);
+check("la case liste les lecteurs ouverts, celui qu'elle montre et ceux qui jouent", await playerChips() === "Musique:true:true|Navigateur:false:false", await playerChips());
+await tap(`${playingCell} .live-players button`, 1);
+await sleep(1500);
+check("choisir un autre lecteur montre son morceau, là où il en est", /^Concert au studio ?Chaîne de démonstration · en pause$/.test(await playingText())
+  && (await progress()).text === "2:05 / 12:40" && await playerChips() === "Musique:false:true|Navigateur:true:false", [await playingText(), await progress(), await playerChips()]);
+await tap(`${playingCell} [data-key="playPause"]`);
+await sleep(1500);
+check("la lecture ne va qu'au lecteur montré : la musique continue, la vidéo démarre", await playerChips() === "Musique:false:true|Navigateur:true:true"
+  && await pressed(`${playingCell} [data-key="playPause"]`) === "true", await playerChips());
+await tap(`${playingCell} .live-players button`, 0);
+await sleep(1500);
+await tap(`${playingCell} [data-key="playPause"]`);
+await sleep(1500);
+check("on met la musique en pause sans toucher à la vidéo", /^Le grand ruban/.test(await playingText()) && await playerChips() === "Musique:true:false|Navigateur:false:true", [await playingText(), await playerChips()]);
+const unknownPlayer = await api("/api/media/player", { player: "inconnu" });
+check("un lecteur que le PC n'a pas annoncé est refusé", unknownPlayer === 400, unknownPlayer);
+await tap(`${playingCell} [data-key="playPause"]`);
+await tap(`${playingCell} .live-players button`, 1);
+await sleep(1200);
+await tap(`${playingCell} [data-key="playPause"]`);
+await tap(`${playingCell} .live-players button`, 0);
+await sleep(1200);
+
 check("la case de niveau porte le vumètre de sa voie", await evaluate(`Number(document.querySelector('#macro-list [data-live="level"] .live-meter').style.getPropertyValue("--level"))`) > 0);
 check("la case de charge montre le processeur et la mémoire", (await texts('#macro-list [data-live="system"] .live-gauge strong')).every(value => /^\d+ %$/.test(value))
   && await count('#macro-list [data-live="system"] .live-gauge') === 2, await texts('#macro-list [data-live="system"] .live-gauge strong'));

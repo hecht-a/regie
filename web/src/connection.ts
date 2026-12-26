@@ -57,7 +57,7 @@ function connect() {
     setState({ system: JSON.parse(event.data) as SystemUsage });
   });
   source.addEventListener("playing", event => {
-    setState({ playing: JSON.parse(event.data) as Track });
+    setState({ playing: JSON.parse(event.data) as Track, playingAt: performance.now() });
   });
   source.addEventListener("error", () => {
     hideLoading();   // le message d'erreur doit se voir

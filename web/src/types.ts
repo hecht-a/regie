@@ -144,6 +144,17 @@ export interface Track {
   title: string;
   artist: string;
   picture?: string;      // empreinte de la vignette ; absente sans vignette
+  position: number;      // où en est la lecture à la réception, en millisecondes
+  duration: number;      // durée du morceau, en millisecondes ; 0 si le lecteur ne la dit pas
+  player?: string;       // le lecteur que ce morceau décrit, parmi `players`
+  players?: MediaPlayer[];
+}
+
+// Une application du PC qui annonce une lecture à Windows.
+export interface MediaPlayer {
+  id: string;
+  name: string;
+  playing: boolean;
 }
 
 // Charge du PC, en pourcentages.

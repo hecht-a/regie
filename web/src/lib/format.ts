@@ -22,6 +22,15 @@ export function formatNumber(gain: number) {
 }
 
 export const formatGain = (gain: number) => `${formatNumber(gain)} dB`;
+
+// Une durée de lecture, comme sur un lecteur : « 3:07 », ou « 1:02:45 » au-delà de l'heure.
+export function formatClock(milliseconds: number): string {
+  const total = Math.max(0, Math.floor(milliseconds / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, "0");
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
+}
 // Niveau d'envoi ou de retour d'un effet, de 0 à 10, sans unité comme dans Voicemeeter.
 export const formatLevel = (level: number) => level.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
