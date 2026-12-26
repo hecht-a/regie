@@ -48,7 +48,7 @@ export type MacroMode = "pulse" | "toggle" | "hold";
 // Ce qu'un bouton montre, et à quelle taille ; une valeur vide est le réglage d'origine.
 export type MacroDisplay = "" | "icon" | "label";
 export type MacroSize = "" | "small" | "large" | "fit";
-export type MacroKind = "" | "scene" | "mute" | "gain" | "app" | "route" | "media" | "label" | "value" | "fader" | "strip" | "folder" | "rest";
+export type MacroKind = "" | "scene" | "mute" | "gain" | "step" | "app" | "route" | "media" | "label" | "value" | "fader" | "strip" | "folder" | "rest";
 // Condition d'affichage d'un bouton ; vide : toujours visible.
 export type ShowIf = "" | "app" | "scene";
 // Ce que montre une case en direct.
@@ -76,6 +76,7 @@ export interface MacroShape {
   scene?: string;
   channels?: ChannelRef[];
   gain?: number;
+  step?: number;         // cran d'un bouton « un cran », en dB : positif pour monter
   app?: string;          // identifiant d'un raccourci du menu Démarrer du PC
   route?: string;        // sortie du lien qu'ouvre et ferme le bouton (A1, B2…)
   media?: MediaKey;      // touche multimédia à presser
@@ -146,6 +147,7 @@ export interface Track {
   picture?: string;      // empreinte de la vignette ; absente sans vignette
   position: number;      // où en est la lecture à la réception, en millisecondes
   duration: number;      // durée du morceau, en millisecondes ; 0 si le lecteur ne la dit pas
+  seekable?: boolean;    // le lecteur accepte qu'on le place ailleurs dans le morceau
   player?: string;       // le lecteur que ce morceau décrit, parmi `players`
   players?: MediaPlayer[];
 }

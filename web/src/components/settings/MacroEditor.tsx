@@ -12,7 +12,7 @@ import {
   type ButtonShape,
   type ButtonStyle,
   BANK_CAPTIONS, TARGETS,
-  type AppSound, type Bank, type Channel, type ChannelRef, type LiveValue, type Macro, type MacroDisplay, type MacroKind, type MacroMode,
+  type AppSound, type Bank, type Channel, type ChannelRef, type LiveValue, type Macro, type MacroCell, type MacroDisplay, type MacroKind, type MacroMode,
   type MacroShape, type MacroSize, type MediaKey, type PcApp, type ShowIf,
 } from "../../types";
 import { usePagePalette } from "../../hooks/usePagePalette";
@@ -63,6 +63,7 @@ const ACTION_FAMILIES: readonly { caption: string; actions: readonly ActionCard[
     actions: [
       { kind: "mute", icon: "mic-off", title: "Couper ou rétablir des voies", detail: "Deux positions, tousser ou parler" },
       { kind: "gain", icon: "volume", title: "Mettre des voies à un niveau", detail: "Un niveau précis, en dB" },
+      { kind: "step", icon: "fader", title: "Monter ou baisser d'un cran", detail: "Quelques dB à chaque appui" },
       { kind: "route", icon: "link", title: "Ouvrir ou fermer un lien", detail: "Une entrée vers une sortie" },
       { kind: "scene", icon: "sliders", title: "Rappeler une scène", detail: "Tous les réglages d'un coup" },
     ],
@@ -113,6 +114,19 @@ const MUTE_STYLES: Options<MuteStyle> = [
   ["cough", "Tousser"],
   ["talk", "Parler"],
 ];
+type StepWay = "up" | "down";
+const STEP_WAYS: Options<StepWay> = [
+  ["up", "Monter"],
+  ["down", "Baisser"],
+];
+const STEP_SIZES: Options<string> = [
+  ["1", "1 dB"],
+  ["2", "2 dB"],
+  ["3", "3 dB"],
+  ["6", "6 dB"],
+];
+const DEFAULT_STEP_SIZE = "3";
+
 const MUTE_HINTS: Record<MuteStyle, string> = {
   toggle: "Un appui coupe toutes ces voies, le suivant les rétablit. Le bouton s'allume quand elles sont toutes coupées.",
   cough: "Les voies sont coupées tant que le doigt reste posé, puis reviennent comme elles étaient : une voie déjà coupée le reste.",
@@ -150,6 +164,8 @@ interface Fields {
   linkRoute: string;        // sortie où il arrive (A1, B2…)
   media: MediaKey;
   gain: string;
+  stepWay: StepWay;         // sens d'un bouton « un cran »
+  stepSize: string;         // sa taille, en dB
   app: string;              // identifiant de l'application à ouvrir
   icon: string;
   iconOn: string;           // icône du bouton allumé ; vide : la même, pleine
@@ -239,6 +255,8 @@ function initialFields(macro: Macro | null, { scenes, routes, pages, padPage }: 
     linkRoute: (linked && macro?.route) || routes[0] || "",
     media: macro?.media ?? "playPause",
     gain: String(macro?.gain ?? 0),
+    stepWay: (macro?.step ?? 0) < 0 ? "down" : "up",
+    stepSize: STEP_SIZES.some(([size]) => Number(size) === Math.abs(macro?.step ?? 0)) ? String(Math.abs(macro?.step ?? 0)) : DEFAULT_STEP_SIZE,
     app: macro?.app ?? "",
     icon: macro?.icon ?? "",
     iconOn: macro?.iconOn ?? "",
@@ -281,8 +299,9 @@ function toDraft(id: number, fields: Fields): MacroDraft {
     kind,
     ...(kind === "" && { index: Number(fields.index) }),
     ...(kind === "scene" && { scene: fields.scene }),
-    ...((kind === "mute" || kind === "gain") && { channels: fields.channels }),
+    ...((kind === "mute" || kind === "gain" || kind === "step") && { channels: fields.channels }),
     ...(kind === "gain" && { gain: Number(fields.gain) }),
+    ...(kind === "step" && { step: (fields.stepWay === "down" ? -1 : 1) * Number(fields.stepSize) }),
     ...(kind === "app" && { app: fields.app }),
     ...(held && { invert: fields.muteStyle === "talk" }),
     ...(kind === "route" && { channels: [{ target: "strip" as const, index: Number(fields.linkStrip) }], route: fields.linkRoute }),
@@ -672,7 +691,7 @@ function ChannelFields({ fields, set, view }: FieldsProps & { view: Record<Bank,
     );
   };
   return (
-    <ActionFields kinds="mute gain" action={fields.action}>
+    <ActionFields kinds="mute gain step" action={fields.action}>
       <div className="field">
         <span>Voies concernées</span>
         <div id="macro-channels" className="settings-channels">
@@ -749,6 +768,20 @@ function GainFields({ fields, set }: FieldsProps) {
           onChange={event => set("gain", event.target.value)}
         />
       </Field>
+    </ActionFields>
+  );
+}
+
+function StepFields({ fields, set }: FieldsProps) {
+  return (
+    <ActionFields kinds="step" action={fields.action}>
+      <Group label="Sens">
+        <Segmented id="macro-step-way" label="Sens" value={fields.stepWay} options={STEP_WAYS} onChange={way => set("stepWay", way)} />
+      </Group>
+      <Group label="Cran">
+        <Segmented id="macro-step-size" label="Cran" value={fields.stepSize} options={STEP_SIZES} onChange={size => set("stepSize", size)} />
+      </Group>
+      <p className="settings-hint">Chaque appui {fields.stepWay === "down" ? "baisse" : "monte"} les voies choisies de {fields.stepSize} dB, sans dépasser le haut ni le bas du fader. Pose-en deux côte à côte, un pour monter et un pour baisser.</p>
     </ActionFields>
   );
 }
@@ -975,6 +1008,7 @@ function SettingsStep({ fields, set, around, draft, onChooseApp, onChangeAction 
         <p id="macro-rest-hint" className="settings-hint">Ce bouton assombrit l'écran de l'appareil où on le touche, avec l'heure et le morceau en cours. Un appui n'importe où le referme. Rien à régler ici.</p>
       </ActionFields>
       <GainFields fields={fields} set={set} />
+      <StepFields fields={fields} set={set} />
       {title && <p className="settings-hint">Un titre de zone n'a rien à régler : il sépare les boutons du pavé. Son texte se saisit à l'étape suivante.</p>}
       {/* Un bouton maintenu agit dès que le doigt se pose : ni appui long, ni confirmation. */}
       {acts && !holds && (
@@ -1113,6 +1147,7 @@ function problemOf(draft: MacroDraft, fields: Fields): Problem | null {
 interface Props {
   macro: Macro | null;   // le bouton à modifier, ou null pour en créer un
   preset?: MacroPreset;  // pour un nouveau bouton : l'action déjà choisie
+  cell?: MacroCell;      // pour un nouveau bouton : la place choisie sur la grille du pavé
   hidden: boolean;
   onClose: () => void;
 }
@@ -1127,7 +1162,7 @@ function StepPane({ step, current, children }: { step: Step; current: Step; chil
 
 // L'éditeur lit son bouton et ce qui l'entoure une fois, à sa création : l'appelant en
 // crée un nouveau (par `key`) à chaque ouverture.
-export function MacroEditor({ macro, preset, hidden, onClose }: Props) {
+export function MacroEditor({ macro, preset, cell, hidden, onClose }: Props) {
   const [around] = useState(() => readSurroundings(macro));
   const [fields, setFields] = useState<Fields>(() => ({ ...initialFields(macro, around), ...preset }));
   // Un nouveau bouton se construit dans l'ordre ; un bouton existant s'ouvre sur son
@@ -1172,7 +1207,8 @@ export function MacroEditor({ macro, preset, hidden, onClose }: Props) {
       showToast(problem.message, "error");
       return;
     }
-    post("/api/macros/save", wanted).then(() => {
+    // Glissé du tiroir sur la grille, un nouveau bouton naît à la place choisie.
+    post("/api/macros/save", wanted.id === 0 && cell ? { ...wanted, cell } : wanted).then(() => {
       onClose();
       showToast(done);
     }).catch(report);

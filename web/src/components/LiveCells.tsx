@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { getJSON, post } from "../api";
 import { useInk } from "../hooks/useInk";
 import { usePagePalette } from "../hooks/usePagePalette";
-import { useTrackPosition } from "../hooks/useTrackPosition";
+import { useCoverTint } from "../hooks/useCoverTint";
 import { colorProps } from "../lib/color";
-import { GAIN_MAX, GAIN_MIN, displayName, formatClock, formatGain } from "../lib/format";
+import { GAIN_MAX, GAIN_MIN, displayName, formatGain } from "../lib/format";
 import { createLatestSender } from "../lib/latest";
 import { pulseMacro } from "../macros";
 import { meterRef } from "../meters";
@@ -13,6 +13,7 @@ import { useStore } from "../store";
 import type { AppSound, Bank, Macro } from "../types";
 import { Glyph } from "./Glyph";
 import { openSheet, report } from "../ui";
+import { TrackProgress } from "./TrackProgress";
 
 // Cases du pavé qui ne sont pas des boutons : elles montrent une valeur en direct (le
 // morceau en cours, le niveau d'une voie, la charge du PC) ou portent un curseur (le
@@ -23,7 +24,8 @@ const bankOf = (target: string): Bank => (target === "bus" ? "buses" : "strips")
 const pressMedia = (key: string) => { post("/api/media", { key }).catch(report); };
 const choosePlayer = (player: string) => { post("/api/media/player", { player }).catch(report); };
 
-function Shell({ macro, kind, children }: { macro: Macro; kind: string; children: React.ReactNode }) {
+// `cover` : la teinte de la pochette, que prend une case « morceau en cours » sans couleur à elle.
+function Shell({ macro, kind, cover, children }: { macro: Macro; kind: string; cover?: string; children: React.ReactNode }) {
   const palette = usePagePalette(macro.page);
   const ref = useInk<HTMLDivElement>(macro.color, palette);
   // Une case suit les angles vifs du pavé ; en gélule, son contenu serait rogné.
@@ -31,7 +33,7 @@ function Shell({ macro, kind, children }: { macro: Macro; kind: string; children
   // Sur un pavé teinté, la case l'est aussi : sa couleur en voile, pas en aplat.
   const tinted = useStore(state => state.padStyle === "tinted");
   return (
-    <div ref={ref} className="macro-live" data-live={kind} data-style={tinted ? "tinted" : undefined} data-size={macro.size || undefined} data-shape={square ? "square" : undefined} data-palette={palette} {...colorProps(macro.color)}>
+    <div ref={ref} className="macro-live" data-live={kind} data-style={tinted ? "tinted" : undefined} data-size={macro.size || undefined} data-shape={square ? "square" : undefined} data-palette={palette} data-cover={cover ? "" : undefined} style={cover ? { "--cover": cover } as CSSProperties : undefined} {...colorProps(macro.color)}>
       {children}
     </div>
   );
@@ -41,7 +43,7 @@ function Shell({ macro, kind, children }: { macro: Macro; kind: string; children
 
 function PlayingCell({ macro }: { macro: Macro }) {
   const track = useStore(state => state.playing);
-  const position = useTrackPosition();
+  const cover = useCoverTint(track?.found ? track.picture : undefined);
   if (!track?.found) {
     return (
       <Shell macro={macro} kind="playing">
@@ -51,7 +53,7 @@ function PlayingCell({ macro }: { macro: Macro }) {
   }
   const players = track.players ?? [];
   return (
-    <Shell macro={macro} kind="playing">
+    <Shell macro={macro} kind="playing" cover={cover}>
       {/* Plusieurs lecteurs ouverts : on choisit lequel la case montre et commande. */}
       {players.length > 1 && (
         <span className="live-players" role="group" aria-label="Lecteur montré">
@@ -75,20 +77,7 @@ function PlayingCell({ macro }: { macro: Macro }) {
         <button type="button" data-key="playPause" aria-label={track.playing ? "Pause" : "Lecture"} aria-pressed={track.playing} onClick={() => pulseMacro(macro.id)}><Glyph name={track.playing ? "pause" : "play"} /></button>
         <button type="button" data-key="next" aria-label="Piste suivante" onClick={() => pressMedia("next")}><Glyph name="skip-forward" /></button>
       </span>
-      {track.duration > 0 && (
-        <span
-          className="live-progress"
-          role="progressbar"
-          aria-label="Avancement du morceau"
-          aria-valuemin={0}
-          aria-valuemax={Math.round(track.duration / 1000)}
-          aria-valuenow={Math.floor(position / 1000)}
-          aria-valuetext={`${formatClock(position)} sur ${formatClock(track.duration)}`}
-        >
-          <span className="live-progress-bar"><span style={{ transform: `scaleX(${position / track.duration})` }} /></span>
-          <small>{formatClock(position)} / {formatClock(track.duration)}</small>
-        </span>
-      )}
+      {track.duration > 0 && <TrackProgress track={track} layout="cell" />}
     </Shell>
   );
 }

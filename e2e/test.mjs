@@ -2712,6 +2712,167 @@ await tap("#settings [data-settings-tab='scenes']");
 check("on y retrouve les scènes enregistrées", await pageScenes("#settings-scenes li span") === "Page A|Page B", await texts("#settings-scenes li span"));
 await leave("settings");
 
+// Version 0.29 : avancer dans le morceau, teinte de la pochette, bouton « un cran », glisser du tiroir.
+section("Morceau, cran et glissé du tiroir");
+await page.device(1180, 820);
+await evaluate(`localStorage.clear()`);
+await page.reload();
+await hidePairing();
+await sleep(800);
+
+// Avancer dans le morceau, depuis le bandeau.
+const stripProgress = () => evaluate(`(() => {
+  const bar = document.querySelector("#player-strip .strip-progress");
+  if (!bar) return null;
+  const zone = bar.querySelector(".seek")?.getBoundingClientRect();
+  return { role: bar.getAttribute("role"), now: Number(bar.getAttribute("aria-valuenow")), max: Number(bar.getAttribute("aria-valuemax")), zone: zone ? { left: zone.left, width: zone.width, y: zone.top + zone.height / 2 } : null };
+})()`);
+const showPlayer = async name => {
+  const at = (await texts("#strip-players button")).indexOf(name);
+  if (at >= 0) await tap("#strip-players button", at);
+  await sleep(800);
+};
+await showPlayer("Musique");
+let seekBar = await stripProgress();
+check("le bandeau propose d'avancer dans le morceau quand le lecteur l'accepte", seekBar?.role === "slider" && seekBar.zone !== null && seekBar.zone.width > 60, seekBar);
+await page.drag(seekBar.zone.left + seekBar.zone.width * 0.2, seekBar.zone.y, seekBar.zone.left + seekBar.zone.width * 0.5, seekBar.zone.y, 8);
+await sleep(700);
+let seekNow = await stripProgress();
+check("glisser la barre place la lecture à cet endroit", Math.abs(seekNow.now - seekNow.max / 2) <= 6, seekNow);
+await page.drag(seekBar.zone.left + seekBar.zone.width * 0.25, seekBar.zone.y, seekBar.zone.left + seekBar.zone.width * 0.25, seekBar.zone.y, 1);
+await sleep(700);
+seekNow = await stripProgress();
+check("un simple appui sur la barre suffit", Math.abs(seekNow.now - seekNow.max / 4) <= 6, seekNow);
+await showPlayer("Navigateur");
+seekNow = await stripProgress();
+check("un lecteur qui ne se laisse pas placer garde une barre qui ne fait que montrer",
+  seekNow?.role === "progressbar" && seekNow.zone === null && await api("/api/media/seek", { position: 1000 }) === 400, seekNow);
+await showPlayer("Musique");
+check("la position demandée doit tenir dans le morceau", await api("/api/media/seek", { position: 99_000_000 }) === 400 && await api("/api/media/seek", { position: 30_000 }) === 204);
+
+// La case « morceau en cours » et l'écran de repos prennent la teinte de la pochette.
+await api("/api/set", { target: "strip", index: 4, param: "gain", value: -10 });
+await api("/api/macros/save", { label: "Morceau 29", kind: "value", value: "playing" });
+await api("/api/macros/save", { label: "Repos 29", kind: "rest" });
+await api("/api/macros/save", { label: "Cran 29", kind: "step", step: 3, channels: [{ target: "strip", index: 4 }] });
+await sleep(600);
+if (!(await evaluate(`document.querySelector("main").classList.contains("is-pad")`))) await tap("#pad-toggle");
+await sleep(700);
+const named29 = label => `[...document.querySelectorAll("#macro-list .macro-cell")].find(cell => cell.textContent.includes(${JSON.stringify(label)}))`;
+for (let tab = 0, tabs = await count("#pad-pages [role='tab']"); tab < tabs && !(await evaluate(`Boolean(${named29("Cran 29")})`)); tab++) {
+  await tap("#pad-pages [role='tab']", tab);
+  await sleep(400);
+}
+await sleep(1200);
+const tint = await evaluate(`(() => {
+  const cell = [...document.querySelectorAll('#macro-list .macro-live[data-live="playing"]')].at(-1);
+  const probe = document.createElement("div");
+  probe.style.background = "var(--control)";
+  cell.parentElement.append(probe);
+  const plain = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return { cover: cell.hasAttribute("data-cover"), value: cell.style.getPropertyValue("--cover"), background: getComputedStyle(cell).backgroundColor, plain, seek: cell.querySelectorAll(".live-progress[role='slider'] .seek").length };
+})()`);
+check("la case « morceau en cours » prend un voile de la teinte de la pochette", tint.cover && /^rgb\(\d+ \d+ \d+\)$/.test(tint.value) && tint.background !== tint.plain, tint);
+check("sa barre aussi se laisse toucher pour avancer", tint.seek === 1, tint);
+const pressNamed = async label => {
+  const nth = await evaluate(`[...document.querySelectorAll("#macro-list .toggle.macro")].findIndex(button => button.textContent.includes(${JSON.stringify(label)}))`);
+  await tap("#macro-list .toggle.macro", nth);
+};
+await pressNamed("Repos 29");
+await sleep(1500);
+const restLook = await evaluate(`(rest => ({ open: rest.open, cover: rest.hasAttribute("data-cover"), glow: getComputedStyle(rest).backgroundImage.startsWith("radial-gradient") }))(document.getElementById("rest"))`);
+check("l'écran de repos s'éclaire d'une lueur de la même teinte", restLook.open && restLook.cover && restLook.glow, restLook);
+await tap("#rest-clock");
+await sleep(400);
+
+// Bouton « un cran ».
+await pressNamed("Cran 29");
+await pressNamed("Cran 29");
+await sleep(700);
+check("un bouton « un cran » monte sa voie de 3 dB à chaque appui", await consoleGain(4) === -4, await consoleGain(4));
+await tap("#pad-arrange");
+await sleep(400);
+await tap("#pad-add");
+await sleep(400);
+check("le tiroir propose un cran de plus et un cran de moins", await count('#pad-drawer [data-add="step-up"]') === 1 && await count('#pad-drawer [data-add="step-down"]') === 1);
+
+// Glisser une tuile du tiroir sur la grille.
+const cellIds = () => evaluate(`[...document.querySelectorAll("#macro-list .macro-cell")].map(cell => Number(cell.dataset.id))`);
+const dropNow = () => evaluate(`(() => {
+  const drop = document.getElementById("pad-drop");
+  if (!drop) return null;
+  const box = drop.getBoundingClientRect();
+  return { free: drop.dataset.free, left: box.left, top: box.top, width: box.width, height: box.height, ghosts: document.querySelectorAll(".pad-drawer-ghost").length };
+})()`);
+// Tient une tuile du tiroir au-dessus de la grille, à la première place libre trouvée, sans la lâcher.
+const holdOverFreePlace = async chip => {
+  const from = await box(`#pad-drawer [data-add="${chip}"]`);
+  const frame = await box("#macro-list");
+  await page.touch("touchStart", from.x, from.y);
+  await page.touch("touchMove", from.x, from.y - 12);
+  let spot = null;
+  for (const [across, down] of [[0.86, 0.75], [0.86, 0.45], [0.6, 0.75], [0.86, 0.15], [0.4, 0.75], [0.6, 0.45], [0.2, 0.75]]) {
+    await page.touch("touchMove", frame.left + frame.width * across, frame.top + frame.height * down);
+    await sleep(150);
+    spot = await dropNow();
+    if (spot?.free === "true") break;
+  }
+  return spot;
+};
+const cellAt = spot => evaluate(`[...document.querySelectorAll("#macro-list .macro-cell")].filter(cell => {
+  const box = cell.getBoundingClientRect();
+  return Math.abs(box.left - ${spot.left}) < 3 && Math.abs(box.top - ${spot.top}) < 3;
+}).map(cell => cell.textContent.trim() + "|" + Math.round(cell.getBoundingClientRect().width - ${spot.width}))`);
+let idsBefore = await cellIds();
+let spot = await holdOverFreePlace("system");
+check("tenue au-dessus de la grille, une tuile montre la case où elle tombera", spot?.free === "true" && spot.ghosts === 1 && spot.width > 1.5 * spot.height, spot);
+await page.touch("touchEnd");
+await sleep(900);
+let idsAfter = await cellIds();
+const dropped = idsAfter.filter(id => !idsBefore.includes(id));
+let landed = await cellAt(spot);
+check("lâchée, la case naît à cette place et à sa taille, le tiroir reste ouvert",
+  dropped.length === 1 && landed.length === 1 && landed[0].endsWith("|0") && await lastToast() === "« Charge du PC » posé sur le pavé" && await visible("#pad-drawer") && await dropNow() === null, [dropped, landed, await lastToast()]);
+// Sur une place prise : la case visée le dit, et rien n'est posé.
+const taken = await box(`#macro-list .macro-cell[data-id="${dropped[0]}"]`);
+const chipBox = await box('#pad-drawer [data-add="rest"]');
+await page.touch("touchStart", chipBox.x, chipBox.y);
+await page.touch("touchMove", chipBox.x, chipBox.y - 12);
+await page.touch("touchMove", taken.x, taken.y);
+await sleep(150);
+const refused = await dropNow();
+await page.touch("touchEnd");
+await sleep(600);
+check("une place déjà prise est refusée", refused?.free === "false" && (await cellIds()).length === idsAfter.length && await lastToast() === "Cette place est déjà prise", [refused, await lastToast()]);
+// Une tuile à régler : l'éditeur s'ouvre, et le bouton naît là où on l'a lâchée.
+spot = await holdOverFreePlace("step-down");
+await page.touch("touchEnd");
+await sleep(700);
+check("une tuile à régler, lâchée sur la grille, ouvre l'éditeur sur ses réglages",
+  spot?.free === "true" && await evaluate(isOpen("settings")) && await evaluate(`document.querySelector("#macro-form [aria-current='step']").dataset.step`) === "settings"
+  && await picked("macro-step-way") === "down" && await picked("macro-step-size") === "3" && await visible("#macro-channels"), [spot, await picked("macro-step-way"), await picked("macro-step-size")]);
+await pick("macro-step-size", "6");
+await tap("#macro-channels .toggle", 4);
+await typeLabel("Moins 29");
+await tap("#macro-submit");
+await sleep(900);
+landed = await cellAt(spot);
+check("le bouton réglé naît à la place choisie", !(await evaluate(isOpen("settings"))) && landed.length === 1 && landed[0].startsWith("Moins 29"), landed);
+const made = (await cellIds()).filter(id => !idsBefore.includes(id));
+await tap("#pad-arrange-done");
+await sleep(400);
+await pressNamed("Moins 29");
+await sleep(700);
+check("le bouton « un cran de moins » baisse sa voie de 6 dB", await consoleGain(4) === -10, await consoleGain(4));
+
+// Ménage : les cases de ce passage quittent le pavé.
+const mine = await evaluate(`[...document.querySelectorAll("#macro-list .macro-cell")].filter(cell => cell.textContent.includes(" 29")).map(cell => Number(cell.dataset.id))`);
+for (const id of new Set([...mine, ...made])) await api("/api/macros/delete", { id });
+await api("/api/set", { target: "strip", index: 4, param: "gain", value: 0 });
+await sleep(500);
+check("les cases de l'essai quittent le pavé", (await cellIds()).every(id => !made.includes(id) && !mine.includes(id)), [mine, made]);
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

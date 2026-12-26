@@ -1,4 +1,4 @@
-import type { Macro, MacroCell } from "../types";
+import type { Macro, MacroCell, MacroKind } from "../types";
 
 // Grille du pavé de boutons. Le serveur valide les cases sur la même grille
 // (macroGridColumns et macroGridRows, dans config.go).
@@ -15,11 +15,16 @@ export const STRIP_MIN_HEIGHT = 5;
 
 // Une case en direct ou un curseur a besoin de largeur : il naît large, comme un bouton
 // « double largeur ». Hors de la grille (dans un dossier), une tuile de voie est un curseur.
-const startsWide = (macro: Macro) => Boolean(macro.wide) || macro.kind === "value" || macro.kind === "fader" || macro.kind === "strip";
+const startsWide = (macro: Pick<Macro, "kind" | "wide">) => Boolean(macro.wide) || macro.kind === "value" || macro.kind === "fader" || macro.kind === "strip";
 // Taille d'une case que personne n'a encore rangée.
-const autoSize = (macro: Macro) => (macro.kind === "strip"
+const autoSize = (macro: Pick<Macro, "kind" | "wide">) => (macro.kind === "strip"
   ? { w: AUTO_WIDTH, h: AUTO_HEIGHT_STRIP }
   : { w: startsWide(macro) ? AUTO_WIDTH_WIDE : AUTO_WIDTH, h: AUTO_HEIGHT });
+
+// Taille à laquelle naît une case de ce type, quand on la glisse sur la grille.
+export const newCellSize = (kind: MacroKind) => autoSize({ kind });
+
+export const cellsOverlap = (a: MacroCell, b: MacroCell) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 const cellKey = (x: number, y: number) => `${x}:${y}`;
 

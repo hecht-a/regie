@@ -8,14 +8,14 @@ import { useSecondTap } from "../hooks/useSecondTap";
 import { useTap } from "../hooks/useTap";
 import { COLORS } from "../lib/color";
 import { PALETTES } from "../lib/look";
-import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, STRIP_MIN_HEIGHT, pageOf, placeMacros, placementKey, unfoldFolder } from "../lib/macroGrid";
+import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, STRIP_MIN_HEIGHT, cellsOverlap, pageOf, placeMacros, placementKey, unfoldFolder } from "../lib/macroGrid";
 import { arrangeMacros, saveMacro } from "../macros";
 import { folderItems, placedMacros } from "../lib/folders";
 import { useStore } from "../store";
 import type { Macro, MacroCell, PadPalette } from "../types";
 import { editMacro, notify, report, setArranging, setPadPage, showToast } from "../ui";
 import { MacroButton, MacroFace } from "./MacroButton";
-import { PadDrawer } from "./PadDrawer";
+import { PadDrawer, type DropSpot, type Size } from "./PadDrawer";
 import { StripTile } from "./StripTile";
 import { Swatches } from "./Swatches";
 
@@ -56,6 +56,17 @@ function bandStyle(band: MacroCell, folder: MacroCell, width: number, rowHeight:
     height: band.h * (rowHeight + GAP) - GAP + 2 * BAND_OUTSET,
     "--notch": `${PADDING + folder.x * (column + GAP) + (folder.w * column + (folder.w - 1) * GAP) / 2}px`,
   } as CSSProperties;
+}
+
+// Où se dessine une case de la grille, en points depuis le coin de la planche.
+function cellStyle(cell: MacroCell, width: number, rowHeight: number): CSSProperties {
+  const column = (width - 2 * PADDING - (MACRO_GRID_COLUMNS - 1) * GAP) / MACRO_GRID_COLUMNS;
+  return {
+    left: PADDING + cell.x * (column + GAP),
+    top: PADDING + cell.y * (rowHeight + GAP),
+    width: cell.w * column + (cell.w - 1) * GAP,
+    height: cell.h * rowHeight + (cell.h - 1) * GAP,
+  };
 }
 
 const gridHeight = (rows: number, rowHeight: number) => rows * (rowHeight + GAP) - GAP + 2 * PADDING;
@@ -301,6 +312,8 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
   const [naming, setNaming] = useState<PageNaming | null>(null);
   const [paletting, setPaletting] = useState(false);
   const [adding, setAdding] = useState(false);
+  const board = useRef<HTMLDivElement>(null);
+  const [spot, setSpot] = useState<DropSpot | null>(null);   // case visée par une tuile glissée du tiroir
 
   // Ni case pour un bouton masqué, ni pour un bouton rangé dans un dossier. Un bouton en
   // sommeil garde la sienne pendant le rangement, pour rester à portée.
@@ -350,6 +363,23 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
   const grid = useMemo(() => ({ cols: MACRO_GRID_COLUMNS, rowHeight, margin: MARGIN, containerPadding: CONTAINER_PADDING, maxRows: MACRO_GRID_ROWS }), [rowHeight]);
   const rows = Math.min(MACRO_GRID_ROWS, Math.max(usedRows + SPARE_ROWS, Math.floor((size.height - 2 * PADDING + GAP) / (rowHeight + GAP))));
 
+  // La case où tomberait une tuile du tiroir tenue à ce point de l'écran, centrée sous le
+  // doigt ; null hors de la grille.
+  const spotAt = (x: number, y: number, { w, h }: Size): DropSpot | null => {
+    const area = frame.current?.getBoundingClientRect();
+    const origin = board.current?.getBoundingClientRect();
+    if (!area || !origin || x < area.left || x > area.right || y < area.top || y > area.bottom) return null;
+    const column = (size.width - 2 * PADDING - (MACRO_GRID_COLUMNS - 1) * GAP) / MACRO_GRID_COLUMNS;
+    const within = (value: number, last: number) => Math.min(Math.max(0, last), Math.max(0, value));
+    const cell = {
+      x: within(Math.round((x - origin.left - PADDING) / (column + GAP) - w / 2), MACRO_GRID_COLUMNS - w),
+      y: within(Math.round((y - origin.top - PADDING) / (rowHeight + GAP) - h / 2), MACRO_GRID_ROWS - h),
+      w,
+      h,
+    };
+    return { cell, free: layout.every(item => !cellsOverlap(item, cell)) };
+  };
+
   const saveLayout = (next: Layout) => arrangeMacros(page, members, next.map(({ i, x, y, w, h }) => ({ id: Number(i), x, y, w, h })));
   const toggle = (id: number) => setSelection(current => (current.includes(id) ? current.filter(other => other !== id) : [...current, id]));
 
@@ -387,7 +417,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
       {arranging && !selecting && paletting && <PaletteRow page={page} />}
       <div ref={frame} id="macro-list" className="macro-grid">
         {size.width > 0 && (
-          <div className="macro-grid-board">
+          <div ref={board} className="macro-grid-board">
             {arranging && (
               <GridBackground
                 className="macro-grid-cells"
@@ -400,6 +430,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
                 borderRadius={12}
               />
             )}
+            {spot && <div id="pad-drop" className="pad-drop" data-free={spot.free} style={cellStyle(spot.cell, size.width, rowHeight)} />}
             {band && <div id="folder-band" className="folder-band" style={bandStyle(band.cell, band.folder, size.width, rowHeight)} />}
             <ReactGridLayout
               key={page}
@@ -418,7 +449,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
           </div>
         )}
       </div>
-      {editable && !selecting && adding && <PadDrawer page={page} onClose={() => setAdding(false)} />}
+      {editable && !selecting && adding && <PadDrawer page={page} onClose={() => setAdding(false)} spotAt={spotAt} onSpot={setSpot} />}
     </section>
   );
 }

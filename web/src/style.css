@@ -1813,6 +1813,15 @@ main {
 .live-progress { display: flex; grid-column: 1 / -1; align-items: center; gap: 10px; min-width: 0; }
 .live-progress-bar { flex: 1; height: 4px; overflow: hidden; border-radius: 2px; background: rgb(0 0 0 / 0.28); }
 .live-progress-bar span { display: block; width: 100%; height: 100%; border-radius: inherit; background: currentColor; transform-origin: left center; transition: transform 500ms linear; }
+/* Barre qui se laisse toucher : une zone plus haute que le trait, et un repère sous le doigt. */
+.seek { position: relative; display: flex; flex: 1; align-items: center; min-width: 0; padding-block: 12px; margin-block: -12px; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.seek .live-progress-bar, .seek .strip-progress-bar { height: 6px; border-radius: 3px; }
+.seek[data-dragging] .live-progress-bar span, .seek[data-dragging] .strip-progress-bar span { transition: none; }
+.seek-knob { position: absolute; top: 50%; left: calc(var(--at, 0) * 100%); width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: currentColor; pointer-events: none; transition: left 500ms linear, transform 120ms ease; }
+.seek[data-dragging] .seek-knob { transform: scale(1.5); transition: transform 120ms ease; }
+.live-progress[data-seekable]:focus-visible, .strip-progress[data-seekable]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+/* Sans couleur à elle, la case « morceau en cours » prend un voile de la teinte de la pochette. */
+.macro-live[data-cover]:not([data-color]) { background: color-mix(in srgb, var(--cover) 30%, var(--control)); transition: background-color 600ms ease; }
 .live-progress small { flex: none; font-size: 0.8em; font-variant-numeric: tabular-nums; opacity: 0.75; }
 .live-cover { display: grid; place-items: center; width: 3.2em; height: 3.2em; border-radius: 8px; background: rgb(0 0 0 / 0.25); object-fit: cover; font-size: 1em; }
 .live-keys { display: flex; gap: 6px; }
@@ -2265,6 +2274,15 @@ body[data-view="patch"] .tabs { display: none; }
 .pad-drawer h4 { margin: 0; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
 .pad-drawer-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .pad-drawer-chip, #pad-add-blank { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--control); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+/* Une tuile se glisse sur la grille : pas de défilement sous le doigt qui la tient. */
+.pad-drawer-chip { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pad-drawer-chip[data-dragging] { opacity: 0.45; }
+.pad-drawer-ghost { position: fixed; z-index: 60; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 12px; background: var(--accent); color: #fff; box-shadow: 0 10px 28px rgb(0 0 0 / 0.35); transform: translate(-50%, -135%); pointer-events: none; white-space: nowrap; }
+.pad-drawer-ghost .glyph { color: inherit; }
+.pad-drawer-ghost[data-free="false"] { background: var(--danger, #e5484d); }
+/* La case où tombera la tuile tenue au-dessus de la grille. */
+.pad-drop { position: absolute; z-index: 2; border: 2px dashed var(--accent); border-radius: 16px; background: color-mix(in srgb, var(--accent) 18%, transparent); pointer-events: none; }
+.pad-drop[data-free="false"] { border-color: var(--danger, #e5484d); background: color-mix(in srgb, var(--danger, #e5484d) 16%, transparent); }
 .pad-drawer-chip .glyph { flex: none; width: 17px; height: 17px; color: var(--muted); }
 #pad-add-blank { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .macro-grid-bar #pad-add[aria-expanded="true"] { border-color: transparent; background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent-ink); }
@@ -2405,6 +2423,8 @@ body[data-view="patch"] .tabs { display: none; }
 /* Écran de repos : l'heure et le morceau en cours, estompés sur fond noir. */
 .rest { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #8f99a5; }
 .rest::backdrop { background: #000; }
+/* La pochette donne sa teinte à une lueur, en bas de l'écran. */
+.rest[data-cover] { background: radial-gradient(120% 80% at 50% 110%, color-mix(in srgb, var(--cover) 42%, #000) 0%, #000 70%); }
 .rest[open] { display: grid; place-items: center; }
 .rest-content { display: grid; justify-items: center; gap: 10px; padding: 24px; text-align: center; transition: transform 2s ease; }
 .rest-clock { color: #c6ced7; font-size: clamp(76px, 22vw, 230px); font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
@@ -2574,6 +2594,8 @@ body[data-view="patch"] .tabs { display: none; }
   .strip-progress small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .strip-progress-bar { flex: 1; height: 4px; overflow: hidden; border-radius: 2px; background: var(--control); }
   .strip-progress-bar span { display: block; height: 100%; background: var(--muted); transform-origin: left center; }
+  .strip-progress .seek { color: var(--text); }
+  .strip-progress .seek .strip-progress-bar span { background: var(--text); }
   .strip-space, .strip-idle { flex: 1; }
   .strip-idle { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--muted); font-size: 13.5px; }
   .strip-idle .glyph { width: 20px; height: 20px; }

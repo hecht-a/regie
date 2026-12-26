@@ -104,6 +104,7 @@ export function MacrosPanel() {
         key={shown?.opening ?? 0}
         macro={macros.find(macro => macro.id === shown?.id) ?? null}
         preset={shown?.preset}
+        cell={shown?.cell}
         hidden={request === null}
         onClose={closeMacroEditor}
       />

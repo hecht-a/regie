@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { BUTTON_SHAPES, BUTTON_STYLES, DEFAULT_PAD_SHAPE, DEFAULT_PAD_STYLE, TABLET_PAD_STYLE, type PadShape, type PadStyle } from "./lib/look";
 import { CONSOLE_LAYOUT } from "./hooks/useMediaQuery";
 import { readFlag, readStored, STORAGE_KEYS } from "./lib/storage";
-import type { Bank, Channel, LinkSelection, LiveValue, MacroKind, MixerState, SystemUsage, Track } from "./types";
+import type { Bank, Channel, LinkSelection, LiveValue, MacroCell, MacroKind, MixerState, SystemUsage, Track } from "./types";
 
 // État de l'interface, partagé par tous les composants. Il se modifie par setState,
 // toujours en remplaçant les objets (jamais en les modifiant sur place) : un composant
@@ -100,6 +100,7 @@ export interface MacroPreset {
   action: MacroKind;
   value?: LiveValue;
   muteStyle?: "toggle" | "cough" | "talk";
+  stepWay?: "up" | "down";
 }
 
 // Demande d'ouverture de l'éditeur de bouton. `id` nul : un nouveau bouton. `from` dit où
@@ -108,6 +109,7 @@ export interface MacroEditorRequest {
   id: number | null;
   from: "settings" | "pad";
   preset?: MacroPreset;
+  cell?: MacroCell;   // place choisie sur la grille pour un nouveau bouton, glissé du tiroir
   opening: number;   // change à chaque ouverture : l'éditeur repart alors de zéro
 }
 

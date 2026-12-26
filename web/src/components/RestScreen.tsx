@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { post } from "../api";
+import { useCoverTint } from "../hooks/useCoverTint";
 import { useTrackPosition } from "../hooks/useTrackPosition";
 import { formatClock } from "../lib/format";
 import { useStore } from "../store";
 import { report, setResting } from "../ui";
 import { Glyph } from "./Glyph";
 
-// Écran de repos : l'heure en grand et le morceau en cours, sur fond noir. Il s'affiche à
+// Écran de repos : l'heure en grand et le morceau en cours, sur fond noir, avec une lueur
+// de la teinte de la pochette. Il s'affiche à
 // la demande, ou après un moment sans appui ; un appui n'importe où le referme. La page
 // est servie en HTTP simple : elle ne peut pas empêcher l'appareil de se mettre en veille.
 
@@ -87,6 +89,8 @@ function RestContent() {
 export function RestScreen() {
   useIdleRest();
   const resting = useStore(state => state.resting);
+  const picture = useStore(state => (state.playing?.found ? state.playing.picture : undefined));
+  const cover = useCoverTint(resting ? picture : undefined);
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -96,7 +100,7 @@ export function RestScreen() {
     else if (!resting && dialog.open) dialog.close();
   }, [resting]);
   return (
-    <dialog ref={ref} id="rest" className="rest" aria-label="Écran de repos" onClose={() => setResting(false)} onClick={() => setResting(false)}>
+    <dialog ref={ref} id="rest" className="rest" aria-label="Écran de repos" data-cover={cover ? "" : undefined} style={cover ? { "--cover": cover } as CSSProperties : undefined} onClose={() => setResting(false)} onClick={() => setResting(false)}>
       {resting && <RestContent />}
     </dialog>
   );

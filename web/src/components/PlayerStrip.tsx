@@ -1,38 +1,17 @@
 import { post } from "../api";
-import { useTrackPosition } from "../hooks/useTrackPosition";
-import { formatClock } from "../lib/format";
 import { shortcutMacros } from "../lib/shortcuts";
 import { useStore } from "../store";
 import type { Macro, Track } from "../types";
 import { report } from "../ui";
 import { Glyph } from "./Glyph";
 import { MacroButton } from "./MacroButton";
+import { TrackProgress } from "./TrackProgress";
 
 // Bandeau du bas, sur tablette : le morceau en cours et trois boutons, sous la main sur
 // toutes les pages. Les commandes vont au lecteur que le bandeau montre.
 
 const pressMedia = (key: string) => () => { post("/api/media", { key }).catch(report); };
 const choosePlayer = (player: string) => { post("/api/media/player", { player }).catch(report); };
-
-// Où en est le morceau : à part, pour que seule cette ligne se redessine au fil de la lecture.
-function Progress({ track }: { track: Track }) {
-  const position = useTrackPosition();
-  return (
-    <div
-      className="strip-progress"
-      role="progressbar"
-      aria-label="Avancement du morceau"
-      aria-valuemin={0}
-      aria-valuemax={Math.round(track.duration / 1000)}
-      aria-valuenow={Math.floor(position / 1000)}
-      aria-valuetext={`${formatClock(position)} sur ${formatClock(track.duration)}`}
-    >
-      <small>{formatClock(position)}</small>
-      <span className="strip-progress-bar"><span style={{ transform: `scaleX(${position / track.duration})` }} /></span>
-      <small>{formatClock(track.duration)}</small>
-    </div>
-  );
-}
 
 function Player({ track }: { track: Track }) {
   const players = track.players ?? [];
@@ -50,7 +29,8 @@ function Player({ track }: { track: Track }) {
         <button type="button" data-key="playPause" aria-label={track.playing ? "Pause" : "Lecture"} aria-pressed={track.playing} onClick={pressMedia("playPause")}><Glyph name={track.playing ? "pause" : "play"} /></button>
         <button type="button" data-key="next" aria-label="Piste suivante" onClick={pressMedia("next")}><Glyph name="skip-forward" /></button>
       </div>
-      {track.duration > 0 ? <Progress track={track} /> : <span className="strip-space" />}
+      {/* À part, pour que seule cette ligne se redessine au fil de la lecture. */}
+      {track.duration > 0 ? <TrackProgress track={track} layout="strip" /> : <span className="strip-space" />}
       {/* Plusieurs lecteurs ouverts : on choisit lequel le bandeau montre et commande. */}
       {players.length > 1 && (
         <div id="strip-players" className="strip-players" role="group" aria-label="Lecteur montré">

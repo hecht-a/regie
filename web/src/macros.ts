@@ -136,6 +136,7 @@ export function describeMacro(macro: MacroShape) {
     case "strip": return "Tuile de voie : fader, vumètre et coupure";
     case "fader": return macro.sound ? `Curseur du volume de ${appName(macro.sound)}` : "Curseur du niveau d'une voie";
     case "gain": return `Met ${channels} à ${formatGain(macro.gain ?? 0)}`;
+    case "step": return `${(macro.step ?? 0) < 0 ? "Baisse" : "Monte"} ${channels} de ${String(Math.abs(macro.step ?? 0)).replace(".", ",")} dB par appui`;
     case "app": return `Ouvre ${appName(macro.app ?? "")}`;
     default: return `N° ${macro.index} · ${MACRO_MODES[macro.mode]}`;
   }
