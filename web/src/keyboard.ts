@@ -5,9 +5,9 @@
 //
 // Safari ne prévient pas toujours quand le clavier se referme : la zone visible qu'il
 // annonce peut rester celle du clavier ouvert, et la fenêtre resterait toute petite. Deux
-// garde-fous : sans champ de saisie en cours, il n'y a pas de clavier, quoi qu'en dise
-// Safari ; et tant qu'un champ est en cours de saisie, la zone visible est remesurée
-// régulièrement au lieu d'attendre un signal qui peut manquer.
+// garde-fous : sans champ de saisie en cours et visible, il n'y a pas de clavier, quoi
+// qu'en dise Safari ; et tant qu'un champ est en cours de saisie, la zone visible est
+// remesurée régulièrement au lieu d'attendre un signal qui peut manquer.
 
 const KEYBOARD_MIN_HEIGHT_PX = 120;   // zone visible réduite d'au moins autant : le clavier est ouvert
 const FOCUS_SETTLE_MS = 100;          // le temps que le focus passe d'un champ à un autre
@@ -21,10 +21,18 @@ function resetPageScroll() {
   if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
 }
 
-// Un champ où l'on tape : lui seul peut tenir le clavier ouvert.
-function isTyping(element: Element | null) {
+// Un champ où l'on tape.
+function isTextField(element: Element | null): element is HTMLInputElement | HTMLTextAreaElement {
   if (element instanceof HTMLTextAreaElement) return true;
   return element instanceof HTMLInputElement && !NO_KEYBOARD_TYPES.has(element.type);
+}
+
+// Lui seul peut tenir le clavier ouvert, et seulement s'il est à l'écran et utilisable :
+// Safari laisse le focus à un champ qu'on vient de masquer ou de désactiver (l'étape d'un
+// formulaire qu'on quitte en touchant un bouton, qui ne prend pas le focus), alors que le
+// clavier, lui, s'est refermé.
+function isTyping(element: Element | null) {
+  return isTextField(element) && !element.matches(":disabled") && element.getClientRects().length > 0;
 }
 
 export function setupKeyboard() {
@@ -34,7 +42,10 @@ export function setupKeyboard() {
   let typingCheck: ReturnType<typeof setInterval> | undefined;
 
   const update = () => {
-    const typing = isTyping(document.activeElement);
+    const active = document.activeElement;
+    const typing = isTyping(active);
+    // Un champ masqué ne garde pas le focus : le prochain appui repart d'un état net.
+    if (!typing && isTextField(active)) active.blur();
     const open = typing && window.innerHeight - viewport.height > KEYBOARD_MIN_HEIGHT_PX;
     if (open) {
       root.style.setProperty("--visible-height", `${viewport.height}px`);

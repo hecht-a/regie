@@ -963,6 +963,24 @@ await tap("#macro-label");   // le clavier ne tient ouvert que pour un champ en 
 await keyboard(430);
 const keyboardFit = await settingsFit("#macro-submit");
 check("clavier ouvert, l'éditeur défile encore jusqu'au bout", keyboardFit.sheet <= 430 && keyboardFit.last <= keyboardFit.body && keyboardFit.body <= keyboardFit.sheet, keyboardFit);
+// Sur Safari, toucher un bouton ne retire pas le focus au champ : quitter l'étape clavier
+// ouvert masque le champ sans le lui enlever, et le clavier se referme sans être annoncé.
+// On rejoue ce focus resté sur un champ masqué : il ne doit pas tenir la fenêtre petite.
+const leftStep = await evaluate(`(async () => {
+  const field = document.getElementById("macro-label");
+  Object.defineProperty(document, "activeElement", { get: () => field, configurable: true });
+  document.querySelector('#macro-steps [data-step="settings"]').click();
+  await new Promise(resolve => setTimeout(resolve, 800));
+  const state = {
+    open: document.body.dataset.keyboard,
+    bottom: Math.round(document.getElementById("settings").getBoundingClientRect().bottom),
+    announced: visualViewport.height,
+    masked: field.getClientRects().length === 0,
+  };
+  delete document.activeElement;
+  return state;
+})()`);
+check("étape quittée clavier ouvert : la fenêtre ne reste pas petite", leftStep.masked && leftStep.open === "false" && leftStep.bottom > 430 && leftStep.announced === 430, leftStep);
 await keyboard(0);
 await tap("#macro-cancel");
 await tap("#settings-close");
@@ -1601,6 +1619,8 @@ const playingCell = '#macro-list .macro-live[data-live="playing"]';
 const playingText = async () => (await texts(`${playingCell} .live-text`))[0] ?? "";
 check("la case du morceau en cours montre le titre, l'artiste et la pochette", /^Nuit blanche ?Les Démonstrateurs/.test(await playingText())
   && await evaluate(`(() => { const cover = document.querySelector(${JSON.stringify(playingCell + " img.live-cover")}); return Boolean(cover) && cover.complete && cover.naturalWidth > 0; })()`), await playingText());
+const playingKeys = await evaluate(`[...document.querySelectorAll(${JSON.stringify(playingCell + " .live-keys button")})].map(key => (key.querySelector("svg.glyph")?.dataset.icon ?? "?") + key.textContent).join("|")`);
+check("les commandes de la case sont des icônes de Régie, pas des émojis", playingKeys === "skip-back|pause|skip-forward", playingKeys);
 await tap(`${playingCell} [data-key="playPause"]`);
 await sleep(2700);
 check("lecture ou pause se commande depuis la case", /en pause$/.test(await playingText()) && await pressed(`${playingCell} [data-key="playPause"]`) === "false", await playingText());
