@@ -270,3 +270,29 @@ func TestANewButtonCanBeBornAtAChosenPlace(t *testing.T) {
 		t.Errorf("case après modification : %+v", cell)
 	}
 }
+
+func TestAFolderCanBeBornOnTheCellOfAButtonItTakesIn(t *testing.T) {
+	server, stream := startHubServer(t, ConfigStore{}, nil)
+	save := func(body string) int { return post(t, server, "/api/macros/save", body) }
+	save(`{"label":"Un","kind":"rest","cell":{"x":2,"y":2,"w":2,"h":2}}`)
+	save(`{"label":"Deux","kind":"rest","cell":{"x":6,"y":2,"w":2,"h":2}}`)
+	save(`{"label":"Trois","kind":"rest","cell":{"x":0,"y":6,"w":2,"h":2}}`)
+	// Le dossier range « Un » et « Deux », et prend la case de « Un ».
+	if status := save(`{"label":"Dossier","kind":"folder","items":[1,2],"cell":{"x":2,"y":2,"w":2,"h":2}}`); status != http.StatusNoContent {
+		t.Fatalf("dossier né sur la case d'un de ses boutons : statut %d", status)
+	}
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 4 })
+	if cell := state.Macros[3].Cell; cell != (MacroCell{X: 2, Y: 2, W: 2, H: 2}) {
+		t.Errorf("case du dossier : %+v", cell)
+	}
+	// La case d'un bouton resté sur le pavé n'est pas à prendre ; celle d'un bouton rangé, si.
+	save(`{"label":"Sur Trois","kind":"rest","cell":{"x":0,"y":6,"w":2,"h":2}}`)
+	save(`{"label":"Sur Deux","kind":"rest","cell":{"x":6,"y":2,"w":2,"h":2}}`)
+	state = waitForState(t, stream, func(state State) bool { return len(state.Macros) == 6 })
+	if cell := state.Macros[4].Cell; cell != (MacroCell{}) {
+		t.Errorf("case d'un bouton du pavé prise par un autre : %+v", cell)
+	}
+	if cell := state.Macros[5].Cell; cell != (MacroCell{X: 6, Y: 2, W: 2, H: 2}) {
+		t.Errorf("case laissée par un bouton rangé : %+v", cell)
+	}
+}

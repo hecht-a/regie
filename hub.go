@@ -302,7 +302,7 @@ func (h *Hub) SaveMacro(ctx context.Context, macro Macro) error {
 				return invalid(errors.New("case hors de la grille"))
 			}
 			// Une place prise entre-temps : le bouton retourne au placement automatique.
-			if updated.cellFree(updated.macroPage(macro), wanted) {
+			if updated.cellFree(updated.macroPage(macro), wanted, macro.Items...) {
 				macro.Cell = wanted
 			}
 			updated.Macros = append(updated.Macros, macro)

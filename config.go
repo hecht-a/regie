@@ -211,9 +211,14 @@ func (c MacroCell) overlaps(other MacroCell) bool {
 	return c.X < other.X+other.W && other.X < c.X+c.W && c.Y < other.Y+other.H && other.Y < c.Y+c.H
 }
 
-// cellFree dit si aucun bouton rangé à la main sur cette page n'occupe la case.
-func (c Config) cellFree(page string, cell MacroCell) bool {
+// cellFree dit si aucun bouton rangé à la main sur cette page n'occupe la case. Un bouton
+// rangé dans un dossier n'a plus de case à lui ; `leaving` désigne ceux que le dossier en
+// train de naître va prendre : il peut se poser à la place de l'un d'eux.
+func (c Config) cellFree(page string, cell MacroCell, leaving ...int) bool {
 	for _, macro := range c.Macros {
+		if _, inside := c.folderOf(macro.ID); inside || slices.Contains(leaving, macro.ID) {
+			continue
+		}
 		if macro.Cell != (MacroCell{}) && c.macroPage(macro) == page && macro.Cell.overlaps(cell) {
 			return false
 		}
