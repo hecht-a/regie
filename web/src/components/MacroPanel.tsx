@@ -24,13 +24,13 @@ function groupMacros(macros: Macro[], pages: readonly string[]) {
   return [...groups.values()].sort((a, b) => pages.indexOf(a.page) - pages.indexOf(b.page));
 }
 
-// Les boutons d'un dossier déplié : une bande sur toute la largeur, sous le dossier, qui
-// pousse la suite de la liste.
+// Dans la liste, les boutons d'un dossier ouvert : une bande sur toute la largeur, sous le
+// dossier, qui pousse la suite.
 function FolderBand({ folder, macros }: { folder: Macro; macros: Macro[] }) {
   const items = folderItems(folder, macros);
   if (items.length === 0) return null;
   return (
-    <div id="folder-band" className="folder-band folder-inline" role="group" aria-label={`Dossier ${folder.label}`}>
+    <div className="folder-band folder-inline" role="group" aria-label={`Dossier ${folder.label}`}>
       {items.map(item => <MacroButton key={item.id} macro={item} />)}
     </div>
   );
@@ -44,7 +44,7 @@ const NO_PAGES: string[] = [];
 export function MacroPanel() {
   const macros = useStore(state => state.server?.macros) ?? NO_MACROS;
   const pages = useStore(state => state.server?.macroPages) ?? NO_PAGES;
-  const folder = useStore(state => state.folder);
+  const openFolders = useStore(state => state.openFolders);
   const active = useStore(state => state.tab === "macros");
   const pad = useStore(state => state.screen === "pad");
   const wide = useConsoleLayout();
@@ -71,7 +71,7 @@ export function MacroPanel() {
                 : (
                   <Fragment key={macro.id}>
                     <MacroButton macro={macro} />
-                    {macro.id === folder && macro.kind === "folder" && <FolderBand folder={macro} macros={macros} />}
+                    {macro.kind === "folder" && openFolders.includes(macro.id) && <FolderBand folder={macro} macros={macros} />}
                   </Fragment>
                 )))}
             </Fragment>

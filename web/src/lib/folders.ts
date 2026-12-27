@@ -1,7 +1,7 @@
 import type { Macro } from "../types";
 
 // Dossiers du pavé : un bouton rangé dans un dossier n'a plus de case à lui, il ne se
-// montre que lorsque son dossier est déplié.
+// montre que dans le cadre de son dossier ouvert.
 
 // Le dossier où chaque bouton rangé se trouve, par identifiant de bouton.
 export function foldersOf(macros: readonly Macro[]): Map<number, Macro> {
@@ -30,6 +30,7 @@ export function folderItems(folder: Macro, macros: readonly Macro[]): Macro[] {
 }
 
 export const FOLDER_ITEMS_MAX = 16;   // comme sur le PC
+export const folderCount = (items: number) => `${items} bouton${items > 1 ? "s" : ""}`;
 export const NEW_FOLDER_LABEL = "Dossier";
 
 // Ce qu'un bouton lâché sur un autre, pendant le rangement du pavé, peut en faire : le

@@ -3,6 +3,7 @@ import { useInk } from "../hooks/useInk";
 import { usePagePalette } from "../hooks/usePagePalette";
 import { useSecondTap } from "../hooks/useSecondTap";
 import { colorProps } from "../lib/color";
+import { folderCount } from "../lib/folders";
 import { isDrawable } from "../lib/icons";
 import { DEFAULT_PAD_SHAPE, DEFAULT_PAD_STYLE } from "../lib/look";
 import { macroImageUrl } from "../lib/image";
@@ -83,6 +84,9 @@ export function MacroFace({ macro, label, active, ...attributes }: FaceProps) {
       data-shape={shape === DEFAULT_PAD_SHAPE ? undefined : shape}
       data-palette={palette}
       data-long-press={macro.longPress ? "true" : undefined}
+      // Un dossier a l'allure d'une pile, et dit combien de boutons il range.
+      data-folder={macro.kind === "folder" ? "true" : undefined}
+      data-count={macro.kind === "folder" ? folderCount(macro.items?.length ?? 0) : undefined}
       // Sans libellé à l'écran, le bouton garde son nom pour qui ne le voit pas.
       aria-label={display === "icon" ? macro.label : undefined}
       // Un mot trop long pour une case étroite s'écrit plus petit plutôt que d'être coupé.
@@ -109,14 +113,14 @@ export const MacroButton = memo(function MacroButton({ macro, tile }: { macro: M
   const longTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const longFired = useRef(false);
   useEffect(() => () => clearTimeout(longTimer.current), []);
-  const unfolded = useStore(state => state.folder === macro.id);
+  const unfolded = useStore(state => state.openFolders.includes(macro.id));
 
   if (macro.kind === "label") return <MacroFace macro={macro} />;
   if (macro.kind === "value") return <ValueCell macro={macro} />;
   if (macro.kind === "fader") return <FaderCell macro={macro} />;
   if (macro.kind === "strip") return tile ? <StripTile macro={macro} /> : <FaderCell macro={macro} />;
-  // Un dossier n'agit pas sur le PC : il déplie ses boutons sous lui, et les replie.
-  if (macro.kind === "folder") return <MacroFace macro={macro} data-folder="true" aria-expanded={unfolded} onClick={() => toggleFolder(macro.id)} />;
+  // Un dossier n'agit pas sur le PC : il ouvre le cadre de ses boutons, et le replie.
+  if (macro.kind === "folder") return <MacroFace macro={macro} aria-expanded={unfolded} onClick={() => toggleFolder(macro.id)} />;
 
   // L'écran de repos non plus : il s'affiche sur cet appareil.
   if (macro.kind === "rest") return <MacroFace macro={macro} data-rest="true" onClick={() => setResting(true)} />;

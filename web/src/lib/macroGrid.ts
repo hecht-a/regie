@@ -66,38 +66,62 @@ export function placeMacros(macros: Macro[]): Map<number, MacroCell> {
   return cells;
 }
 
-// Déplie un dossier dans la grille : ses boutons s'alignent sous lui, sur toute la largeur,
-// et tout ce qui se trouvait plus bas descend d'autant. Rend les cases de tous les boutons
-// et la bande qu'occupent ceux du dossier ; null s'il n'y a rien à déplier.
-export function unfoldFolder(cells: Map<number, MacroCell>, folderId: number, items: Macro[]): { cells: Map<number, MacroCell>; band: MacroCell } | null {
-  const folder = cells.get(folderId);
-  if (!folder || items.length === 0) return null;
-  // La bande s'ouvre sous le dossier, et sous tout voisin plus haut que lui qu'elle couperait.
-  let top = folder.y + folder.h;
-  for (let lowered = true; lowered;) {
-    lowered = false;
-    for (const cell of cells.values()) {
-      if (cell.y < top && cell.y + cell.h > top) {
-        top = cell.y + cell.h;
-        lowered = true;
+// Un dossier ouvert est un cadre posé sur la grille, à la place de sa pile : une ligne de
+// titre, puis ses boutons par lignes de trois (davantage si la pile est plus large).
+const FRAME_COLUMNS = 3;
+const FRAME_LINES_MIN = 2;   // hauteur d'un cadre d'une seule ligne : la place du titre s'y ajoute
+
+export interface FolderFrame {
+  cell: MacroCell;
+  columns: number;   // boutons par ligne
+}
+
+// Largeur d'un bouton dans un cadre, en boutons : une case en direct ou un curseur en prend deux.
+export const frameSpan = (item: Pick<Macro, "kind" | "wide">, columns: number) => (startsWide(item) ? Math.min(2, columns) : 1);
+
+export function folderFrame(pile: MacroCell, items: Macro[]): FolderFrame {
+  const wanted = items.reduce((sum, item) => sum + frameSpan(item, FRAME_COLUMNS), 0);
+  const columns = Math.max(1, Math.floor(pile.w / AUTO_WIDTH), Math.min(wanted, FRAME_COLUMNS));
+  let lines = 1;
+  let used = 0;
+  for (const item of items) {
+    const span = frameSpan(item, columns);
+    if (used + span > columns) {
+      lines++;
+      used = 0;
+    }
+    used += span;
+  }
+  const w = Math.min(MACRO_GRID_COLUMNS, Math.max(pile.w, columns * AUTO_WIDTH));
+  // Le cadre garde le rythme des rangées de boutons : ce qu'il pousse reste aligné avec ses
+  // voisins. Le titre se loge dans cette hauteur, les boutons du cadre se la partagent.
+  const h = Math.max(pile.h, AUTO_HEIGHT * Math.max(lines, FRAME_LINES_MIN));
+  // Trop près du bord droit, le cadre s'ouvre vers la gauche.
+  return { cell: { x: Math.min(pile.x, MACRO_GRID_COLUMNS - w), y: pile.y, w, h }, columns };
+}
+
+// Pose les cadres dans la grille. Un cadre reste où est sa pile ; ce qu'il recouvre descend
+// juste assez pour lui laisser la place, et pousse à son tour ce qu'il rencontre. Rien
+// d'autre ne bouge, et rien n'est enregistré : tout revient quand le dossier se replie.
+export function settleFrames(cells: Map<number, MacroCell>, frames: Map<number, MacroCell>): Map<number, MacroCell> {
+  const settled = new Map<number, MacroCell>();
+  const settle = (id: number, cell: MacroCell) => {
+    let y = cell.y;
+    for (let lowered = true; lowered;) {
+      lowered = false;
+      for (const other of settled.values()) {
+        if (cellsOverlap({ ...cell, y }, other)) {
+          y = other.y + other.h;
+          lowered = true;
+        }
       }
     }
-  }
-  const unfolded = new Map<number, MacroCell>();
-  let x = 0;
-  let line = 0;
-  for (const item of items) {
-    const w = startsWide(item) ? AUTO_WIDTH_WIDE : AUTO_WIDTH;
-    if (x + w > MACRO_GRID_COLUMNS) {
-      x = 0;
-      line++;
-    }
-    unfolded.set(item.id, { x, y: top + line * AUTO_HEIGHT, w, h: AUTO_HEIGHT });
-    x += w;
-  }
-  const height = (line + 1) * AUTO_HEIGHT;
-  for (const [id, cell] of cells) unfolded.set(id, cell.y >= top ? { ...cell, y: cell.y + height } : cell);
-  return { cells: unfolded, band: { x: 0, y: top, w: MACRO_GRID_COLUMNS, h: height } };
+    settled.set(id, y === cell.y ? cell : { ...cell, y });
+  };
+  const reading = ([, a]: [number, MacroCell], [, b]: [number, MacroCell]) => a.y - b.y || a.x - b.x;
+  for (const [id, cell] of [...frames].sort(reading)) settle(id, cell);
+  for (const [id, cell] of [...cells].filter(([id]) => !frames.has(id)).sort(reading)) settle(id, cell);
+  return settled;
 }
 
 // Ce qui décide du placement, en une chaîne : tant qu'elle ne change pas, la grille n'a

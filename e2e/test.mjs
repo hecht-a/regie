@@ -1953,10 +1953,12 @@ await tap("#pad-arrange-done");
 check("le rangement terminé, les palettes se replient", await count("#pad-palettes") === 0);
 
 section("Dossier, bouton conditionnel et verrou de disposition");
-const folderOpen = async () => await count("#folder-band") === 1;
+// Un dossier ouvert : un cadre sur le pavé, une bande sous lui dans la liste.
+const folderOpen = async () => await count("#macro-list .folder-frame, #macro-list .folder-inline") === 1;
 const folderItemLabels = () => texts("#macro-list [data-folder-item] .macro-label");
-// Le haut de chaque case du pavé, hors boutons dépliés d'un dossier. Les hauteurs se
-// mesurent dans la grille, pas à l'écran : déplier un dossier peut la faire défiler.
+const foldFrame = () => tap("#macro-list .folder-frame-head");
+// Le haut de chaque case du pavé, hors boutons d'un dossier ouvert. Les hauteurs se
+// mesurent dans la grille, pas à l'écran : ouvrir un dossier peut la faire défiler.
 const cellTops = () => evaluate(`(() => {
   const origin = document.querySelector(".macro-grid-board").getBoundingClientRect().top;
   return Object.fromEntries([...document.querySelectorAll("#macro-list .macro-cell:not([data-folder-item])")].map(cell => [cell.dataset.id, Math.round(cell.getBoundingClientRect().top - origin)]));
@@ -1996,54 +1998,69 @@ for (const index of [60, 61, 62, 63, 64, 65]) await api("/api/macros/save", { in
 await sleep(800);
 const folded = await cellTops();
 const folderGeometry = () => evaluate(`(() => {
-  const folder = [...document.querySelectorAll("#macro-list .macro[data-folder]")].find(face => face.textContent.includes("Rangement"));
-  const band = document.getElementById("folder-band")?.getBoundingClientRect();
+  const pile = [...document.querySelectorAll("#macro-list .macro[data-folder]")].find(face => face.textContent.includes("Rangement"));
+  const frame = document.querySelector("#macro-list .folder-frame");
+  const head = frame?.querySelector(".folder-frame-head");
+  const cell = (pile ?? frame).closest(".macro-cell");
+  const box = cell.getBoundingClientRect();
   const items = [...document.querySelectorAll("#macro-list [data-folder-item]")].map(item => item.getBoundingClientRect());
-  const origin = document.querySelector(".macro-grid-board").getBoundingClientRect().top;
+  const origin = document.querySelector(".macro-grid-board").getBoundingClientRect();
   const view = document.querySelector(".macro-grid").getBoundingClientRect();
+  const others = [...document.querySelectorAll("#macro-list .macro-cell:not([data-folder-item])")].filter(other => other !== cell).map(other => other.getBoundingClientRect());
   return {
-    expanded: folder.getAttribute("aria-expanded"),
-    folderBottom: Math.round(folder.getBoundingClientRect().bottom - origin),
-    bandTop: band ? Math.round(band.top - origin) : null,
-    bandHeight: band ? Math.round(band.height) : 0,
-    inside: Boolean(band) && items.every(item => item.top >= band.top && item.bottom <= band.bottom),
-    inView: Boolean(band) && band.top >= view.top - 1 && band.bottom <= view.bottom + 1,
+    id: cell.dataset.id,
+    pile: cell.dataset.pile === "true",
+    count: pile?.dataset.count ?? "",
+    expanded: (pile ?? head).getAttribute("aria-expanded"),
+    title: head?.textContent ?? "",
+    top: Math.round(box.top - origin.top),
+    left: Math.round(box.left - origin.left),
+    bottom: Math.round(box.bottom - origin.top),
+    inside: items.length > 0 && items.every(item => item.top >= box.top && item.bottom <= box.bottom && item.left >= box.left && item.right <= box.right),
+    covered: others.filter(other => other.left < box.right - 1 && box.left < other.right - 1 && other.top < box.bottom - 1 && box.top < other.bottom - 1).length,
+    inView: box.top >= view.top - 1 && box.bottom <= view.bottom + 1,
   };
 })()`);
-check("replié, le dossier ne montre pas ses boutons", !(await folderOpen()) && (await folderGeometry()).expanded === "false" && (await folderItemLabels()).length === 0);
+const piled = await folderGeometry();
+check("replié, le dossier est une pile qui dit combien de boutons elle range", !(await folderOpen()) && piled.pile && piled.count === "2 boutons" && piled.expanded === "false" && (await folderItemLabels()).length === 0, piled);
 await tapMacro("Rangement");
 await sleep(1200);
 const opened = await folderGeometry();
-check("toucher le dossier déplie ses boutons juste sous lui, dans la grille", await folderOpen() && (await folderItemLabels()).join("|") === "Rangé un|Rangé deux"
-  && opened.expanded === "true" && opened.inside && opened.bandTop >= opened.folderBottom && opened.bandTop - opened.folderBottom < 20, opened);
+check("toucher la pile ouvre un cadre à sa place, avec son titre et ses boutons", await folderOpen() && (await folderItemLabels()).join("|") === "Rangé un|Rangé deux"
+  && opened.expanded === "true" && !opened.pile && opened.title.includes("Rangement") && opened.title.includes("2 boutons") && opened.inside
+  && Math.abs(opened.top - piled.top) < 3 && opened.bottom > piled.bottom, { piled, opened });
 const unfolded = await cellTops();
 const pushed = Object.keys(folded).filter(id => unfolded[id] !== folded[id]);
-check("les boutons du dessous sont poussés d'autant, ceux du dessus ne bougent pas", pushed.length > 0
-  && pushed.every(id => folded[id] >= opened.folderBottom && unfolded[id] - folded[id] === unfolded[pushed[0]] - folded[pushed[0]] && unfolded[id] > folded[id])
-  && Object.keys(folded).every(id => folded[id] < opened.folderBottom || pushed.includes(id)), { pushed, opened });
-check("ses boutons sont amenés à la vue, même quand le dossier est en bas du pavé", opened.inView, opened);
+check("le cadre pousse vers le bas ce qu'il recouvre, et rien d'autre ne bouge", pushed.length > 0 && opened.covered === 0
+  && pushed.every(id => id !== opened.id && unfolded[id] >= opened.bottom) && Object.keys(folded).every(id => pushed.includes(id) || unfolded[id] === folded[id]), { pushed, opened });
+check("le cadre est amené à la vue, même quand le dossier est en bas du pavé", opened.inView, opened);
 await tap("#macro-list [data-folder-item] .macro", 0);
 await sleep(700);
-check("un bouton du dossier agit, et le dossier reste déplié", await pressed("#macro-list [data-folder-item] .macro", 0) === "true" && await folderOpen());
+check("un bouton du dossier agit, et le cadre reste ouvert", await pressed("#macro-list [data-folder-item] .macro", 0) === "true" && await folderOpen());
 await tap("#macro-list [data-folder-item] .macro", 0);
 await sleep(600);
-await tapMacro("Rangement");
+await foldFrame();
 await sleep(700);
 const refolded = await cellTops();
-check("un second appui replie le dossier, et chaque bouton retrouve sa place", !(await folderOpen()) && Object.keys(folded).every(id => refolded[id] === folded[id]), refolded);
-// Dans la liste (vue console), le dossier se déplie aussi sur place.
+check("toucher le titre du cadre le replie en pile, et chaque bouton retrouve sa place", !(await folderOpen()) && (await folderGeometry()).pile && Object.keys(folded).every(id => refolded[id] === folded[id]), refolded);
+// Dans la liste (vue console), le dossier s'ouvre aussi sur place.
 await tap("#pad-toggle");
 await sleep(700);
 await tapMacro("Rangement");
 await sleep(400);
 const inlineBand = await evaluate(`(() => {
-  const band = document.getElementById("folder-band");
-  return { inline: Boolean(band?.classList.contains("folder-inline")), after: band?.previousElementSibling?.textContent ?? "", labels: [...(band?.querySelectorAll(".macro-label") ?? [])].map(label => label.textContent).join("|") };
+  const band = document.querySelector("#macro-list .folder-inline");
+  return { inline: Boolean(band), after: band?.previousElementSibling?.textContent ?? "", labels: [...(band?.querySelectorAll(".macro-label") ?? [])].map(label => label.textContent).join("|") };
 })()`);
 check("dans la liste, ses boutons se déplient sous lui et poussent la suite", inlineBand.inline && inlineBand.after.includes("Rangement") && inlineBand.labels === "Rangé un|Rangé deux", inlineBand);
 await tap("#pad-toggle");
 await sleep(700);
-check("changer de vue replie le dossier", !(await folderOpen()));
+check("ouvert dans la liste, le dossier l'est aussi sur le pavé : un cadre", await count("#macro-list .folder-frame") === 1);
+const keptOpen = await evaluate(`localStorage.getItem("regie-open-folders")`);
+check("l'appareil retient les dossiers ouverts", keptOpen === opened.id, keptOpen);
+await foldFrame();
+await sleep(500);
+check("replié, l'appareil ne le retient plus", await evaluate(`localStorage.getItem("regie-open-folders")`) === "");
 
 // Bouton conditionnel : une scène.
 await api("/api/scenes/save", { name: "Jeu e2e" });
@@ -2078,7 +2095,7 @@ await tapMacro("Rangement");
 await sleep(500);
 await tap("#pad-arrange");
 await sleep(400);
-check("le rangement replie le dossier resté déplié", !(await folderOpen()) && (await folderItemLabels()).length === 0);
+check("pendant le rangement, un dossier ouvert se montre en pile", !(await folderOpen()) && (await folderItemLabels()).length === 0 && (await folderGeometry()).pile);
 const dormantCells = await evaluate(`[...document.querySelectorAll('#macro-list .macro-cell-face[data-dormant="true"] .macro-label')].map(label => label.textContent).join("|")`);
 check("pendant le rangement, le bouton en sommeil reste à portée, estompé", dormantCells === "En jeu seulement", dormantCells);
 await tap("#pad-arrange-done");
@@ -2111,10 +2128,13 @@ await tap("#settings [data-settings-tab='channels']");
 check("verrouillée : « Réorganiser les voies » laisse place à une explication", await count("#reorder-start") === 0 && await count("#reorder-locked") === 1);
 await leave("settings");
 check("verrouillée : « Organiser » n'est plus proposé sur le pavé", !(await page.visible("#pad-arrange")));
+check("le rangement terminé, le cadre du dossier est revenu", await folderOpen());
+await foldFrame();
+await sleep(400);
 await tapMacro("Rangement");
 await sleep(500);
 check("verrouillée, les boutons et les dossiers marchent toujours", await folderOpen());
-await tapMacro("Rangement");
+await foldFrame();
 await page.reload();
 await sleep(500);
 check("le verrou est retenu sur cet appareil", !(await page.visible("#pad-arrange")));
@@ -3160,7 +3180,7 @@ await sleep(400);
 await tap(`#macro-list .macro-cell[data-id="${await padCellOf("Dossier")}"] .macro`);
 await sleep(600);
 const nested = await texts("#macro-list [data-folder-item] .macro-label");
-check("déplié, le dossier montre les trois boutons rangés", nested.join("|") === "Nid A|Nid B|Nid C", nested);
+check("ouvert, le dossier montre les trois boutons rangés dans son cadre", nested.join("|") === "Nid A|Nid B|Nid C" && await count("#macro-list .folder-frame") === 1, nested);
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

@@ -33,15 +33,13 @@ export function setScreen(screen: Screen) {
     arranging: screen === "pad" && current.arranging,
     sheet: screen === current.screen ? current.sheet : null,
     linkSheet: null,
-    folder: null,
   }));
 }
 
 export const selectTab = (tab: ShownTab) => setState({ tab });
 export const setReordering = (reordering: boolean) => setState({ reordering });
-// Le rangement et le changement de page replient le dossier ouvert.
-export const setArranging = (arranging: boolean) => setState({ arranging, folder: null });
-export const setPadPage = (padPage: string) => setState({ padPage, folder: null });
+export const setArranging = (arranging: boolean) => setState({ arranging });
+export const setPadPage = (padPage: string) => setState({ padPage });
 
 export const openSheet = (bank: Bank, index: number) => setState(current => ({ ...shownPage(current, null), macroEditor: null, sheet: { bank, index } }));
 export const closeSheet = () => setState({ sheet: null });
@@ -113,20 +111,21 @@ export function setPadShape(padShape: PadShape) {
   setState({ padShape });
 }
 
-// Un dossier se déplie sur place et se replie d'un second appui ; un seul est ouvert à la fois.
+// Un dossier s'ouvre et se replie d'un appui. Plusieurs peuvent rester ouverts, et
+// l'appareil s'en souvient : un pavé retrouve ses cadres tels qu'on les a laissés.
 export function toggleFolder(id: number) {
-  const { folder, server } = getState();
-  if (folder === id) {
-    setState({ folder: null });
-    return;
-  }
+  const { openFolders, server } = getState();
   const macros = server?.macros ?? [];
+  // Un dossier supprimé depuis ne reste pas dans la liste.
+  const others = openFolders.filter(other => other !== id && macros.some(macro => macro.id === other && macro.kind === "folder"));
   const target = macros.find(macro => macro.id === id);
-  if (!target || folderItems(target, macros).length === 0) {
+  if (!openFolders.includes(id) && (!target || folderItems(target, macros).length === 0)) {
     showToast("Ce dossier n'a aucun bouton à montrer : ils se choisissent dans son éditeur");
     return;
   }
-  setState({ folder: id });
+  const next = openFolders.includes(id) ? others : [...others, id];
+  store(STORAGE_KEYS.openFolders, next.join(","));
+  setState({ openFolders: next });
 }
 
 // Verrou de disposition : sur cet appareil, plus moyen d'entrer par erreur dans le rangement
@@ -215,7 +214,7 @@ export function setLocked(locked: boolean) {
   storeFlag(STORAGE_KEYS.locked, locked);
   // Un écran verrouillé ne garde aucune fenêtre ouverte.
   setState(current => (locked
-    ? { locked, arranging: false, sheet: null, linkSheet: null, folder: null, apps: false, scenes: false, macroEditor: null, settings: { ...current.settings, open: false } }
+    ? { locked, arranging: false, sheet: null, linkSheet: null, apps: false, scenes: false, macroEditor: null, settings: { ...current.settings, open: false } }
     : { locked }));
 }
 

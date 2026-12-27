@@ -2386,36 +2386,79 @@ body[data-view="patch"] .tabs { display: none; }
 
 /* ───────────── Dossier, bouton conditionnel, verrou de disposition ───────────── */
 
-/* Un dossier se reconnaît à son onglet, en haut à gauche ; déplié, il est entouré. */
+/* Un dossier replié est une pile : il dit combien de boutons il range, et un chevron
+   invite à l'ouvrir. Sur le pavé, deux cartes à sa couleur dépassent derrière lui. */
 .macro[data-folder="true"]::before {
+  content: attr(data-count);
+  order: 3;
+  font-size: 0.75em;
+  font-weight: 500;
+  opacity: 0.75;
+}
+.macro[data-folder="true"]::after {
   content: "";
   position: absolute;
-  top: 0;
-  left: 12px;
-  width: 26px;
-  height: 5px;
-  border-radius: 0 0 5px 5px;
+  top: 8px;
+  right: 9px;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 0;
   background: currentColor;
-  opacity: 0.5;
+  opacity: 0.75;
+  -webkit-mask: var(--chevron-down) center / contain no-repeat;
+  mask: var(--chevron-down) center / contain no-repeat;
 }
+.macro[data-folder="true"][aria-expanded="true"]::after { transform: rotate(180deg); }
 .macro[data-folder="true"][aria-expanded="true"] { outline: 3px solid var(--accent); outline-offset: -3px; }
-
-/* Les boutons d'un dossier déplié : une bande sous lui, qui pousse ce qui suit. Sur le pavé
-   c'est un fond glissé derrière les cases ; dans la liste, un bloc sur toute la largeur. */
-.folder-band { border-radius: 18px; background: var(--strip); animation: fade-in 160ms ease-out; }
-.macro-grid-board > .folder-band { position: absolute; right: 0; left: 0; }
-.macro-grid-board > .folder-band::before {
+:root { --chevron-down: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5l6 6 6-6"/></svg>'); }
+.macro-cell[data-pile="true"]::before, .macro-cell[data-pile="true"]::after {
   content: "";
   position: absolute;
-  top: -7px;
-  left: var(--notch);
-  width: 16px;
-  height: 16px;
-  margin-left: -8px;
-  border-radius: 3px;
-  background: inherit;
-  transform: rotate(45deg);
+  height: 28px;
+  border-radius: 12px 12px 0 0;
+  background: color-mix(in srgb, var(--channel, var(--muted)) 34%, var(--bg));
 }
+.macro-cell[data-pile="true"]::before { top: 0; right: 20px; left: 20px; opacity: 0.7; }
+.macro-cell[data-pile="true"]::after { top: 4px; right: 10px; left: 10px; background: color-mix(in srgb, var(--channel, var(--muted)) 55%, var(--bg)); }
+.macro-cell[data-pile="true"] > .toggle.macro, .macro-cell[data-pile="true"] > .macro-cell-face { position: relative; z-index: 1; height: calc(100% - 9px); margin-top: 9px; }
+.macro-cell[data-pile="true"] > .react-resizable-handle { z-index: 2; }
+
+/* Un dossier ouvert : sur le pavé, un cadre à sa couleur posé sur la grille, qui pousse ce
+   qu'il recouvre ; dans la liste, une bande sous le dossier, sur toute la largeur. */
+.folder-frame {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 4px 8px 8px;
+  border: 1px solid color-mix(in srgb, var(--channel, var(--muted)) 55%, transparent);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--channel, var(--muted)) 13%, var(--strip));
+  animation: fade-in 160ms ease-out;
+}
+.folder-frame-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 4px 0 6px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.folder-frame-icon { display: grid; flex: none; color: color-mix(in srgb, var(--channel, var(--muted)) 70%, var(--text)); font-size: 20px; }
+.folder-frame-icon .macro-image { width: 22px; height: 22px; border-radius: 5px; object-fit: cover; }
+.folder-frame-head strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.folder-frame-head small { flex: 1; color: var(--muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.folder-frame-head > .glyph { flex: none; color: var(--muted); }
+.folder-frame-items { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 8px; min-height: 0; }
+.folder-band { border-radius: 18px; background: var(--strip); animation: fade-in 160ms ease-out; }
 .macro-cell[data-folder-item="true"] { animation: fade-in 200ms ease-out; }
 .folder-inline { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px; }
 .folder-inline .macro-live { grid-column: 1 / -1; }

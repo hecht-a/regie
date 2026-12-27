@@ -36,11 +36,13 @@ const storedFont = () => UI_FONTS.find(font => font === readStored(STORAGE_KEYS.
 // nul tant que rien n'a été choisi. Le bandeau en montre de trois à cinq.
 export const SHORTCUT_COUNTS = [3, 4, 5] as const;
 export const SHORTCUT_COUNT_MAX = 5;
-function storedShortcuts(): number[] | null {
-  const stored = readStored(STORAGE_KEYS.shortcuts);
+// Une liste d'identifiants de boutons retenue par l'appareil ; nul si rien n'a été retenu.
+function storedIds(key: typeof STORAGE_KEYS.shortcuts | typeof STORAGE_KEYS.openFolders): number[] | null {
+  const stored = readStored(key);
   if (stored === null) return null;
-  return stored.split(",").map(Number).filter(id => Number.isInteger(id) && id > 0).slice(0, SHORTCUT_COUNT_MAX);
+  return stored.split(",").map(Number).filter(id => Number.isInteger(id) && id > 0);
 }
+const storedShortcuts = () => storedIds(STORAGE_KEYS.shortcuts)?.slice(0, SHORTCUT_COUNT_MAX) ?? null;
 function storedShortcutCount(): number {
   const count = Number(readStored(STORAGE_KEYS.shortcutCount));
   return SHORTCUT_COUNTS.find(choice => choice === count) ?? SHORTCUT_COUNTS[0];
@@ -111,7 +113,7 @@ export interface AppState {
   padStyle: PadStyle;                 // style et forme des boutons du pavé, sur cet appareil
   padShape: PadShape;
   layoutLock: boolean;                // sur cet appareil, ni rangement du pavé ni réorganisation des voies
-  folder: number | null;              // dossier du pavé déplié : un seul à la fois
+  openFolders: number[];              // dossiers ouverts sur cet appareil : chacun montre ses boutons dans un cadre
   pinned: PinnedChannel | null;       // voie qui reste au bord gauche de la console, sur cet appareil
   restDelay: number;                  // minutes sans appui avant l'écran de repos, sur cet appareil ; 0 : jamais
   resting: boolean;                   // l'écran de repos est affiché
@@ -172,7 +174,7 @@ let state: AppState = {
   padStyle: storedPadStyle(),
   padShape: storedPadShape(),
   layoutLock: readFlag(STORAGE_KEYS.layoutLock),
-  folder: null,
+  openFolders: storedIds(STORAGE_KEYS.openFolders) ?? [],
   pinned: storedPinned(),
   restDelay: storedRestDelay(),
   resting: false,

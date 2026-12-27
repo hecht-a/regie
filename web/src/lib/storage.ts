@@ -19,6 +19,7 @@ export const STORAGE_KEYS = {
   stripPlayer: "regie-strip-player",
   restExit: "regie-rest-exit",
   consoleMacros: "regie-console-macros",
+  openFolders: "regie-open-folders",
 } as const;
 
 type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
