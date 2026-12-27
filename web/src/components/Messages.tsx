@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getJSON } from "../api";
 import { readFlag, STORAGE_KEYS, storeFlag } from "../lib/storage";
 import { useStore } from "../store";
@@ -6,6 +6,7 @@ import type { PairingLink } from "../types";
 import { openSettings, setReordering } from "../ui";
 
 const QR_QUIET_ZONE = 4;   // marge blanche réglementaire, en modules
+const PAIRING_HASH = "#appairage";   // l'icône de Régie, sur le PC, ouvre la page sur le QR code en grand
 
 // Bandeau des états durables (Voicemeeter arrêté, PC injoignable).
 function Notice() {
@@ -85,9 +86,42 @@ function PairingItem({ link }: { link: PairingLink }) {
   );
 }
 
+// Le QR code en grand, par-dessus la page : demandé depuis l'icône de Régie sur le PC.
+function LargePairing({ links, onClose }: { links: PairingLink[]; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} id="pairing-large" className="pairing-large" aria-labelledby="pairing-large-title" onClose={onClose}>
+      <h2 id="pairing-large-title">Relier une tablette ou un téléphone</h2>
+      <p>Scanne ce QR code avec l'appareil photo, sur le même réseau que ce PC, puis ajoute la page à l'écran d'accueil.</p>
+      {links.map(link => (
+        <div key={link.url} className="pairing-large-link">
+          <QRCode rows={link.qr ?? []} />
+          <code>{link.url}</code>
+        </div>
+      ))}
+      <button type="button" id="pairing-large-close" onClick={() => ref.current?.close()}>Fermer</button>
+    </dialog>
+  );
+}
+
 // Sur le PC uniquement : affiche les liens à ouvrir sur la tablette ou le téléphone.
 function Pairing() {
   const [links, setLinks] = useState<PairingLink[]>([]);
+  const [large, setLarge] = useState(() => location.hash === PAIRING_HASH);
+  useEffect(() => {
+    const read = () => setLarge(location.hash === PAIRING_HASH);
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  // Refermé, le QR code ne revient pas au rechargement de la page.
+  const closeLarge = () => {
+    history.replaceState(null, "", location.pathname + location.search);
+    setLarge(false);
+  };
   useEffect(() => {
     let cancelled = false;
     getJSON<{ links?: PairingLink[] | null }>("/api/info")
@@ -101,6 +135,7 @@ function Pairing() {
     return () => { cancelled = true; };
   }, []);
   return (
+    <>
     <section id="pairing" className="pairing" hidden={links.length === 0} aria-labelledby="pairing-title">
       <div>
         <h2 id="pairing-title">Sur la tablette ou le téléphone</h2>
@@ -110,6 +145,9 @@ function Pairing() {
         {links.map(link => <PairingItem key={link.url} link={link} />)}
       </ul>
     </section>
+    {/* Hors de la section : elle se montre même quand les liens du haut de page sont masqués. */}
+    {large && links.length > 0 && <LargePairing links={links} onClose={closeLarge} />}
+    </>
   );
 }
 

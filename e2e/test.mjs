@@ -2896,6 +2896,18 @@ check("l'éteindre le retire", !startupOff.on && startupOff.text.includes("à la
 check("une demande ne porte ni fichier ni argument", await page.api("/api/autostart", { enabled: true, path: "C:/autre.exe" }) === 400);
 await leave("settings");
 
+// Version 0.29.2 : le QR code en grand, que l'icône de Régie demande sur le PC.
+section("QR code en grand");
+const largePairing = () => evaluate(`(dialog => dialog ? { open: dialog.open, qr: dialog.querySelectorAll("svg.qr").length, link: /^http:\\/\\/[^ ]+\\?k=/.test(dialog.querySelector("code")?.textContent ?? "") } : null)(document.getElementById("pairing-large"))`);
+check("sans demande, le QR code en grand ne s'affiche pas", await largePairing() === null);
+await evaluate(`location.hash = "#appairage"`);
+await sleep(500);
+const largeShown = await largePairing();
+check("la page ouverte sur « #appairage » montre le QR code et le lien en grand", largeShown?.open === true && largeShown.qr >= 1 && largeShown.link, largeShown && { ...largeShown });
+await tap("#pairing-large-close");
+await sleep(300);
+check("refermé, il ne revient pas au rechargement", await largePairing() === null && await evaluate(`location.hash`) === "");
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

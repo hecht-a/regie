@@ -297,6 +297,16 @@ body[data-stale="true"] main, body[data-stale="true"] .scenes { opacity: 0.35; }
   font-weight: 600;
 }
 
+/* Le QR code en grand, demandé depuis l'icône de Régie sur le PC. */
+.pairing-large { width: min(440px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--text); text-align: center; user-select: text; -webkit-user-select: text; }
+.pairing-large::backdrop { background: rgb(0 0 0 / 0.6); }
+.pairing-large h2 { margin: 0 0 6px; font-size: 19px; }
+.pairing-large p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+.pairing-large-link { display: grid; justify-items: center; gap: 12px; margin-bottom: 18px; }
+.pairing-large .qr { width: min(300px, 70vw); height: auto; aspect-ratio: 1; border-radius: 10px; }
+.pairing-large code { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.pairing-large button { min-height: 44px; padding: 0 22px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 650; }
+
 .welcome { display: grid; gap: 10px; }
 .welcome h2 { margin: 0 0 2px; font-size: 15px; }
 .welcome p { margin: 0; color: var(--muted); font-size: 13px; }
