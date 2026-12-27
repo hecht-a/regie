@@ -52,7 +52,10 @@ runtime à installer.
   Voicemeeter et le PC de l'utilisateur, et dit pour chacune si elle a répondu. Les
   essais d'écriture relisent un réglage de la première entrée et le réécrivent à
   l'identique : rien ne change dans le mixage. « Voir le journal » affiche les dernières
-  lignes de `server.log`, sans code d'accès.
+  lignes de `server.log`, sans code d'accès. Le journal garde la trace de chaque lancement
+  (celui du démarrage du PC n'est pas effacé par un lancement à la main) et celle d'un
+  arrêt brutal ; il repart de zéro au-delà de 512 Kio. Le diagnostic dit aussi si Régie
+  démarrera à la prochaine ouverture de session.
 - **État du PC** : sur tablette, la barre du haut affiche la charge du processeur et la
   mémoire occupée, rafraîchies toutes les deux secondes ; elles passent à l'orange à
   partir de 90 %.
@@ -339,13 +342,18 @@ l'empêcher de se mettre en veille, les navigateurs réservent cette fonction au
 3. Sur la tablette ou le téléphone (même Wi-Fi) : scanner le QR code ou ouvrir le lien,
    puis ajouter la page à l'écran d'accueil (Safari : Partager → « Sur l'écran
    d'accueil »). Le lien contient le code d'accès, il faut le garder entier.
-4. Lancement automatique à chaque ouverture de session :
+4. Lancement automatique à chaque ouverture de session : l'interrupteur « Lancer Régie à
+   l'ouverture de session Windows », dans Réglages › Régie, ou en ligne de commande :
 
    ```
    regie.exe --install
    ```
 
-   `--uninstall` le retire.
+   `--uninstall` le retire. La même rubrique dit où en est ce lancement : actif, absent,
+   désactivé dans Windows (Gestionnaire des tâches, onglet « Démarrage ») ou inscrit sur
+   un autre fichier. L'activer lève aussi la désactivation de Windows. Si `regie.exe` a été
+   déplacé ou renommé, il suffit de le lancer une fois : l'inscription suit le fichier qui
+   tourne.
 
 Régie tourne sans fenêtre, avec une icône dans la zone de notification (près de
 l'horloge) : un clic ouvre la télécommande sur le PC, un clic droit propose de quitter.
@@ -372,9 +380,8 @@ jour » lui repose la question tout de suite.
   **public**.
 - Un exécutable construit à la main, sans dépôt, n'a pas de mise à jour automatique.
 - Régie doit pouvoir écrire dans son propre dossier. S'il est protégé, les réglages le
-  disent et le bouton n'apparaît pas : déplacer `regie.exe` dans un dossier personnel,
-  le relancer, puis refaire `regie.exe --install` si le démarrage automatique était
-  activé (il pointe sur l'ancien emplacement).
+  disent et le bouton n'apparaît pas : déplacer `regie.exe` dans un dossier personnel et
+  le relancer. Le démarrage automatique, s'il était activé, suit le nouvel emplacement.
 - L'empreinte protège d'un téléchargement abîmé. La confiance dans le contenu repose sur
   HTTPS et sur le compte GitHub qui publie : qui contrôle ce compte contrôle ce que le
   PC installe.
@@ -523,6 +530,7 @@ toujours du même état.
 | `devices.go` | Périphériques audio : liste du PC et branchement d'une voie |
 | `eq.go` | Égaliseur paramétrique : lecture et réglage des six bandes d'une voie |
 | `diagnostic.go` | Diagnostic : essai de chaque fonction sur le Voicemeeter et le PC, journal |
+| `autostart.go` | Lancement à l'ouverture de session : son état, trace de chaque démarrage |
 | `appsound.go`, `appsound_windows.go` | Volume par application : le mélangeur de volume de Windows |
 | `system.go`, `system_windows.go` | Charge du processeur et de la mémoire du PC |
 | `qr.go` | Générateur de QR code, vérifié contre une implémentation de référence (`testdata/`) |
