@@ -17,7 +17,7 @@ func newAutostart(string) Autostart     { return noAutostart{} }
 func repairAutostart(string)            {}
 func openBrowser(url string)            { fmt.Println("Ouvrir :", url) }
 func showMessage(title, text string)    { fmt.Printf("%s : %s\n", title, text) }
-func runTray(string, func())            {}
+func runTray(trayActions)               {}
 func newLauncher() Launcher             { return noLauncher{} }
 func newMediaKeys() MediaKeys           { return noMediaKeys{} }
 func newSystemMonitor() SystemMonitor   { return noMonitor{} }

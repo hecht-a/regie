@@ -72,7 +72,7 @@ func run() error {
 		defer logFile.Close()
 		startLog(logFile, *background, *afterUpdate)
 	}
-	token, err := loadToken(filepath.Join(directory, "token"))
+	token, firstRun, err := loadToken(filepath.Join(directory, "token"))
 	if err != nil {
 		return err
 	}
@@ -148,12 +148,22 @@ func run() error {
 	go hub.FollowPlayer(ctx, hub.player, trackInterval)
 	go hub.FollowApps(ctx, appWatchInterval)
 	go hub.FollowAppSounds(ctx, hub.appMixer, appSoundWatchInterval)
-	go runTray(localURL, stop)
-
 	updater := NewUpdater(executable, newRestart(executable, stop))
 	if *demo {
 		updater.disabled = "le mode démo ne se met pas à jour"
 	}
+	// Le navigateur ne s'ouvre qu'au tout premier lancement, pour relier un appareil.
+	// Ensuite Régie démarre dans la zone de notification, et une bulle le dit quand on
+	// l'a lancée à la main.
+	showInterface := !*background && firstRun
+	go runTray(trayActions{
+		openURL:   localURL,
+		links:     func() []string { return pairingURLs(port, token, *ipLinks) },
+		autostart: hub.autostart,
+		updater:   updater,
+		announce:  !*background && !firstRun,
+		quit:      stop,
+	})
 
 	server := &http.Server{
 		Handler:           (&Server{hub: hub, updater: updater, token: token, port: port, assets: assets, ipLinks: *ipLinks, logPath: logPath}).Handler(),
@@ -164,7 +174,7 @@ func run() error {
 		_ = server.Close()
 	}()
 	log.Printf("à l'écoute sur %s", listener.Addr())
-	if !*background {
+	if showInterface {
 		openBrowser(localURL)
 	}
 	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
@@ -199,20 +209,20 @@ func dataDirectory() (string, error) {
 	return directory, os.MkdirAll(directory, 0o700)
 }
 
-// loadToken relit le code d'accès, ou en crée un au premier lancement.
-func loadToken(path string) (string, error) {
+// loadToken relit le code d'accès, ou en crée un au premier lancement ; `created` le dit.
+func loadToken(path string) (token string, created bool, err error) {
 	if content, err := os.ReadFile(path); err == nil {
 		if token := strings.TrimSpace(string(content)); len(token) >= tokenLength {
-			return token, nil
+			return token, false, nil
 		}
 	}
 	random := make([]byte, tokenLength)
 	if _, err := rand.Read(random); err != nil {
-		return "", err
+		return "", false, err
 	}
-	token := make([]byte, tokenLength)
+	letters := make([]byte, tokenLength)
 	for i, value := range random {
-		token[i] = tokenAlphabet[int(value)%len(tokenAlphabet)]
+		letters[i] = tokenAlphabet[int(value)%len(tokenAlphabet)]
 	}
-	return string(token), os.WriteFile(path, token, 0o600)
+	return string(letters), true, os.WriteFile(path, letters, 0o600)
 }

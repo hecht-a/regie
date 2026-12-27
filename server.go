@@ -690,8 +690,8 @@ type pairingLink struct {
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	links := []pairingLink{}
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && net.ParseIP(host).IsLoopback() {
-		for _, host := range s.pairingHosts() {
-			link := pairingLink{URL: fmt.Sprintf("http://%s/?%s=%s", net.JoinHostPort(host, s.port), tokenParam, s.token)}
+		for _, url := range pairingURLs(s.port, s.token, s.ipLinks) {
+			link := pairingLink{URL: url}
 			if matrix, _, err := encodeQR(link.URL, qrNoForcedMask); err == nil {
 				link.QR = qrRows(matrix)
 			}
@@ -706,8 +706,19 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 // pairingHosts donne l'adresse à ouvrir sur les autres appareils : le nom du PC en
 // .local, qui survit à un changement d'adresse IP. Les adresses IP ne servent que sur
 // demande (--ip-links) ou si le nom du PC est inutilisable.
-func (s *Server) pairingHosts() []string {
-	if !s.ipLinks {
+func (s *Server) pairingHosts() []string { return pairingHosts(s.ipLinks) }
+
+// pairingURLs donne les liens à ouvrir sur les autres appareils, code d'accès compris.
+func pairingURLs(port, token string, ipLinks bool) []string {
+	var urls []string
+	for _, host := range pairingHosts(ipLinks) {
+		urls = append(urls, fmt.Sprintf("http://%s/?%s=%s", net.JoinHostPort(host, port), tokenParam, token))
+	}
+	return urls
+}
+
+func pairingHosts(ipLinks bool) []string {
+	if !ipLinks {
 		if name, err := os.Hostname(); err == nil {
 			if host, ok := localName(name); ok {
 				return []string{host}

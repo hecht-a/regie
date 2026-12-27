@@ -27,18 +27,27 @@ const (
 	wmRButtonUp     = 0x0205
 	wmTrayIcon      = 0x8001 // WM_APP + 1 : message privé envoyé par l'icône
 
-	notifyAdd     = 0x0 // NIM_ADD
-	notifyDelete  = 0x2 // NIM_DELETE
-	notifyMessage = 0x1 // NIF_MESSAGE
-	notifyIcon    = 0x2 // NIF_ICON
-	notifyTip     = 0x4 // NIF_TIP
+	notifyAdd     = 0x0  // NIM_ADD
+	notifyDelete  = 0x2  // NIM_DELETE
+	notifyMessage = 0x1  // NIF_MESSAGE
+	notifyIcon    = 0x2  // NIF_ICON
+	notifyTip     = 0x4  // NIF_TIP
+	notifyInfo    = 0x10 // NIF_INFO : une bulle accompagne l'icône
+	balloonInfo   = 0x1  // NIIF_INFO
 
 	menuText        = 0x0000 // MF_STRING
+	menuGrayed      = 0x0001 // MF_GRAYED
+	menuChecked     = 0x0008 // MF_CHECKED
 	menuSeparator   = 0x0800 // MF_SEPARATOR
 	menuRightButton = 0x0002 // TPM_RIGHTBUTTON
 	menuReturnID    = 0x0100 // TPM_RETURNCMD
-	menuOpen        = 1
-	menuQuit        = 2
+
+	clipboardText   = 13      // CF_UNICODETEXT
+	memoryMoveable  = 0x0002  // GMEM_MOVEABLE
+	messageYesNo    = 0x0004  // MB_YESNO
+	messageQuestion = 0x0020  // MB_ICONQUESTION
+	messageFront    = 0x10000 // MB_SETFOREGROUND : la boîte passe devant, Régie n'a pas de fenêtre
+	answerYes       = 6       // IDYES
 
 	iconResourceVersion = 0x00030000
 	defaultAppIcon      = 32512 // IDI_APPLICATION
@@ -63,8 +72,17 @@ var (
 	loadIcon              = user32.NewProc("LoadIconW")
 	createIconFromBytes   = user32.NewProc("CreateIconFromResourceEx")
 	registerWindowMessage = user32.NewProc("RegisterWindowMessageW")
+	openClipboard         = user32.NewProc("OpenClipboard")
+	emptyClipboard        = user32.NewProc("EmptyClipboard")
+	setClipboardData      = user32.NewProc("SetClipboardData")
+	closeClipboard        = user32.NewProc("CloseClipboard")
 	shellNotifyIcon       = syscall.NewLazyDLL("shell32.dll").NewProc("Shell_NotifyIconW")
-	getModuleHandle       = syscall.NewLazyDLL("kernel32.dll").NewProc("GetModuleHandleW")
+	getModuleHandle       = kernel32.NewProc("GetModuleHandleW")
+	globalAlloc           = kernel32.NewProc("GlobalAlloc")
+	globalLock            = kernel32.NewProc("GlobalLock")
+	globalUnlock          = kernel32.NewProc("GlobalUnlock")
+	globalFree            = kernel32.NewProc("GlobalFree")
+	moveMemory            = kernel32.NewProc("RtlMoveMemory")
 )
 
 // Structures Win32, dans la disposition attendue par l'API en 64 bits.
@@ -130,12 +148,27 @@ func loadTrayIcon() uintptr {
 }
 
 // showTrayMenu affiche le menu sous le pointeur et renvoie l'entrée choisie (0 si aucune).
-func showTrayMenu(window uintptr) uintptr {
+func showTrayMenu(window uintptr, items []trayItem) uintptr {
 	menu, _, _ := createPopupMenu.Call()
 	defer destroyMenu.Call(menu)
-	appendMenu.Call(menu, menuText, menuOpen, uintptr(unsafe.Pointer(wide("Ouvrir la télécommande"))))
-	appendMenu.Call(menu, menuSeparator, 0, 0)
-	appendMenu.Call(menu, menuText, menuQuit, uintptr(unsafe.Pointer(wide("Quitter"))))
+	for _, item := range items {
+		if item.Text == "" {
+			appendMenu.Call(menu, menuSeparator, 0, 0)
+			continue
+		}
+		flags := uintptr(menuText)
+		if item.Checked {
+			flags |= menuChecked
+		}
+		if item.Grayed {
+			flags |= menuGrayed
+		}
+		text, err := syscall.UTF16PtrFromString(item.Text)
+		if err != nil {
+			continue
+		}
+		appendMenu.Call(menu, flags, item.ID, uintptr(unsafe.Pointer(text)))
+	}
 	var cursor struct{ x, y int32 }
 	getCursorPos.Call(uintptr(unsafe.Pointer(&cursor)))
 	setForegroundWindow.Call(window) // sans cela, le menu ne se referme pas en cliquant ailleurs
@@ -143,10 +176,79 @@ func showTrayMenu(window uintptr) uintptr {
 	return choice
 }
 
+// copyToClipboard met un texte dans le presse-papiers de Windows.
+func copyToClipboard(window uintptr, text string) bool {
+	units, err := syscall.UTF16FromString(text)
+	if err != nil {
+		return false
+	}
+	if opened, _, _ := openClipboard.Call(window); opened == 0 {
+		return false
+	}
+	defer closeClipboard.Call()
+	emptyClipboard.Call()
+	size := uintptr(len(units) * 2)
+	memory, _, _ := globalAlloc.Call(memoryMoveable, size)
+	if memory == 0 {
+		return false
+	}
+	target, _, _ := globalLock.Call(memory)
+	if target == 0 {
+		globalFree.Call(memory)
+		return false
+	}
+	moveMemory.Call(target, uintptr(unsafe.Pointer(&units[0])), size)
+	globalUnlock.Call(memory)
+	if set, _, _ := setClipboardData.Call(clipboardText, memory); set == 0 {
+		globalFree.Call(memory)
+		return false
+	}
+	return true // la mémoire appartient maintenant au presse-papiers
+}
+
+// askYesNo pose une question dans une boîte de dialogue.
+func askYesNo(title, text string) bool {
+	titlePointer, _ := syscall.UTF16PtrFromString(title)
+	textPointer, _ := syscall.UTF16PtrFromString(text)
+	answer, _, _ := messageBox.Call(0, uintptr(unsafe.Pointer(textPointer)), uintptr(unsafe.Pointer(titlePointer)), messageYesNo|messageQuestion|messageFront)
+	return answer == answerYes
+}
+
+// tellFront affiche un message devant les autres fenêtres.
+func tellFront(title, text string) {
+	titlePointer, _ := syscall.UTF16PtrFromString(title)
+	textPointer, _ := syscall.UTF16PtrFromString(text)
+	messageBox.Call(0, uintptr(unsafe.Pointer(textPointer)), uintptr(unsafe.Pointer(titlePointer)), messageBoxInf|messageFront)
+}
+
 // runTray installe l'icône et traite ses messages jusqu'à ce que l'utilisateur quitte,
 // puis appelle quit. À lancer dans sa propre goroutine.
-func runTray(openURL string, quit func()) {
+func runTray(actions trayActions) {
 	runtime.LockOSThread() // la fenêtre et sa boucle de messages vivent sur un même thread
+	tell := func(text string) { tellFront(appTitle, text) }
+
+	// Ce que fait une entrée du menu. Une boîte de dialogue s'ouvre hors de la boucle de
+	// messages : l'icône reste vivante pendant qu'elle est affichée.
+	choose := func(window, choice uintptr, state AutostartState) {
+		switch choice {
+		case trayOpen:
+			openBrowser(actions.openURL)
+		case trayPair:
+			openBrowser(actions.openURL + pairingFragment)
+		case trayLink:
+			links := actions.links()
+			copied := len(links) > 0 && copyToClipboard(window, links[0])
+			go tell(linkMessage(links, copied))
+		case trayAutostart:
+			if err := actions.toggleAutostart(state); err != nil {
+				go tell(err.Error())
+			}
+		case trayUpdate:
+			go actions.checkUpdate(tell, func(text string) bool { return askYesNo(appTitle, text) })
+		case trayQuit:
+			destroyWindow.Call(window)
+		}
+	}
 
 	instance, _, _ := getModuleHandle.Call(0)
 	taskbarCreated, _, _ := registerWindowMessage.Call(uintptr(unsafe.Pointer(wide("TaskbarCreated"))))
@@ -162,14 +264,14 @@ func runTray(openURL string, quit func()) {
 		case wmTrayIcon:
 			switch lParam & 0xFFFF {
 			case wmLButtonUp, wmLButtonDblClk:
-				openBrowser(openURL)
+				openBrowser(actions.openURL)
 			case wmRButtonUp, wmContextMenu:
-				switch showTrayMenu(window) {
-				case menuOpen:
-					openBrowser(openURL)
-				case menuQuit:
-					destroyWindow.Call(window)
+				state, err := actions.autostart.State()
+				if err != nil {
+					log.Printf("icône de notification, lancement à l'ouverture de session : %v", err)
+					state = autostartUnknown
 				}
+				choose(window, showTrayMenu(window, trayMenu(state)), state)
 			}
 			return 0
 		case wmClose:
@@ -205,7 +307,16 @@ func runTray(openURL string, quit func()) {
 	icon = notifyIconData{window: window, id: 1, flags: notifyMessage | notifyIcon | notifyTip, callbackMessage: wmTrayIcon, icon: loadTrayIcon()}
 	icon.size = uint32(unsafe.Sizeof(icon))
 	copy(icon.tip[:], syscall.StringToUTF16(trayTitle))
+	if actions.announce {
+		icon.flags |= notifyInfo
+		icon.infoFlags = balloonInfo
+		copy(icon.infoTitle[:], syscall.StringToUTF16(appTitle+" est lancée"))
+		copy(icon.info[:], syscall.StringToUTF16("Un clic sur son icône l'ouvre ; un clic droit montre le QR code, le lien et les options."))
+	}
 	addIcon()
+	// La bulle ne se montre qu'une fois : une icône remise après un redémarrage de
+	// l'Explorateur ne la répète pas.
+	icon.flags &^= notifyInfo
 	log.Print("icône de notification installée")
 
 	var message windowMessage
@@ -218,5 +329,5 @@ func runTray(openURL string, quit func()) {
 		dispatchMessage.Call(uintptr(unsafe.Pointer(&message)))
 	}
 	log.Print("arrêt demandé depuis l'icône de notification")
-	quit()
+	actions.quit()
 }
