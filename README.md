@@ -253,6 +253,23 @@ runtime à installer.
   voie (son vumètre ; la toucher ouvre son panneau) ou la charge du PC. L'action
   « Curseur de volume » pose un curseur sur le pavé, pour le niveau d'une voie ou le
   volume d'une application du mélangeur de Windows.
+- **Tuiles vivantes** : de grandes cases qui montrent l'état du mixeur en même temps
+  qu'elles le règlent, posées librement sur la grille et redimensionnables comme les
+  autres. « Scène active » écrit la scène en grand et propose les autres ; un bouton de
+  coupure à l'affichage « État en direct » écrit « Ouvert » ou « Coupé », avec le vumètre
+  et le niveau de sa voie (« À tenir » pour un bouton maintenu) ; la **tuile de mixage**
+  réunit jusqu'à six voies, une ligne chacune (curseur à glisser comme un fader de la
+  console, où bouge le vumètre, niveau, coupure) ; le **sélecteur d'écoute** garde une
+  seule voie ouverte parmi deux à quatre (le casque ou les enceintes) ; dans une grande
+  case, « Morceau en cours » passe en grand (pochette, titre, commandes).
+- **Boutons préfaits** : le tiroir « Ajouter » a deux onglets. « Prêts à poser » réunit
+  ces tuiles, les scènes, les applications qui jouent et les boutons les plus courants,
+  déjà réglés ; « À régler » garde ce qui passe par l'éditeur. Les préfaits (couper le
+  micro, appuyer pour parler, couper le son, volume plus et moins, lecture, pistes) se
+  posent d'un appui ou d'un glissé, à leur taille. Les voies sont devinées d'après le
+  mixeur (le micro : la première entrée qui en porte le nom ou l'icône ; le son : la
+  première sortie visible ; le mixage : les trois dernières entrées visibles) et annoncées
+  à la pose ; le bouton se retouche ensuite comme un autre.
 - **Icônes de Régie** : un jeu d'icônes sobres dessiné pour l'application (son, musique,
   jeu et discussion, PC et écran, divers, et les gestes propres à Régie), à choisir dans
   un sélecteur rangé par thème, avec une recherche. Elles prennent la couleur du texte du
@@ -324,7 +341,7 @@ runtime à installer.
   « Organiser », le bandeau montre ses emplacements, un bouton glissé dessus devient un
   raccourci (sans bouger du pavé), deux raccourcis s'échangent d'un glissé, et un
   raccourci glissé hors du bandeau le quitte. Un titre, une case en direct, un curseur,
-  une tuile de voie ou un dossier n'y tiennent pas. Sans choix, ce sont les premiers boutons du
+  une tuile (de voie, de mixage, d'écoute) ou un dossier n'y tiennent pas. Sans choix, ce sont les premiers boutons du
   pavé.
 - **Colonne de boutons et poignée** : sur tablette, la console laisse toute la largeur aux
   voies. « Colonne de boutons dans la console » (Réglages › Interface, par appareil)
