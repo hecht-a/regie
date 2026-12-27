@@ -257,6 +257,58 @@ func TestAStripTileShowsOneChannelAndATintedButtonIsAccepted(t *testing.T) {
 	}
 }
 
+func TestLivingTilesAreDeclaredFromClosedLists(t *testing.T) {
+	server, _ := startPlayerServer(t, ConfigStore{}, &fakePlayer{}, nil)
+	stream := openStream(t, server)
+	waitForState(t, stream, func(State) bool { return true })
+	for _, body := range []string{
+		`{"label":"Mixage","kind":"mixer","channels":[{"target":"strip","index":5},{"target":"strip","index":6},{"target":"bus","index":0}],"confirm":true,"longPress":2,"style":"outline"}`,
+		`{"label":"Scène active","kind":"value","value":"scene","channels":[{"target":"strip","index":0}]}`,
+		`{"label":"Micro","kind":"mute","channels":[{"target":"strip","index":0}],"display":"live"}`,
+		`{"label":"Écoute","kind":"choice","channels":[{"target":"bus","index":0},{"target":"bus","index":1}],"confirm":true}`,
+		`{"label":"Bureau","kind":"scene","scene":"Bureau","display":"live"}`,
+	} {
+		if status := post(t, server, "/api/macros/save", body); status != http.StatusNoContent {
+			t.Fatalf("déclaration %s : statut %d", body, status)
+		}
+	}
+	state := waitForState(t, stream, func(state State) bool { return len(state.Macros) == 5 })
+	if choice := state.Macros[3]; len(choice.Channels) != 2 || choice.Mode != macroPulse || choice.Confirm || choice.On {
+		t.Errorf("sélecteur : %+v", choice)
+	}
+	// Seule une coupure de voies s'affiche « en direct ».
+	if scene := state.Macros[4]; scene.Display != "" {
+		t.Errorf("bouton de scène : affichage %q ; attendu celui d'origine", scene.Display)
+	}
+	// Une tuile de mixage garde ses voies dans l'ordre, et n'a rien d'un bouton.
+	if mixer := state.Macros[0]; len(mixer.Channels) != 3 || mixer.Channels[2].Target != "bus" || mixer.Mode != macroPulse || mixer.Style != "" || mixer.Confirm || mixer.LongPress != 0 || mixer.On {
+		t.Errorf("tuile de mixage : %+v", mixer)
+	}
+	if scene := state.Macros[1]; scene.Value != valueScene || scene.Channels != nil {
+		t.Errorf("case de la scène active : %+v", scene)
+	}
+	if mic := state.Macros[2]; mic.Display != "live" || mic.Mode != macroToggle {
+		t.Errorf("bouton en direct : %+v", mic)
+	}
+	for id, reason := range map[int]string{1: "tuile de mixage", 2: "case de la scène active", 4: "sélecteur"} {
+		if status := post(t, server, "/api/macros/trigger", fmt.Sprintf(`{"id":%d,"on":true}`, id)); status != http.StatusBadRequest {
+			t.Errorf("%s touchée : statut %d ; attendu 400", reason, status)
+		}
+	}
+	for body, reason := range map[string]string{
+		`{"label":"x","kind":"mixer"}`:                                          "mixage sans voie",
+		`{"label":"x","kind":"choice","channels":[{"target":"bus","index":0}]}`: "sélecteur à une seule voie",
+		`{"label":"x","kind":"choice","channels":[{"target":"bus","index":0},{"target":"bus","index":1},{"target":"bus","index":2},{"target":"bus","index":3},{"target":"bus","index":4}]}`:                                                                    "sélecteur à cinq voies",
+		`{"label":"x","kind":"mixer","channels":[{"target":"strip","index":0},{"target":"strip","index":0}]}`:                                                                                                                                                  "voie citée deux fois",
+		`{"label":"x","kind":"mixer","channels":[{"target":"strip","index":0},{"target":"strip","index":1},{"target":"strip","index":2},{"target":"strip","index":3},{"target":"strip","index":4},{"target":"strip","index":5},{"target":"strip","index":6}]}`: "trop de voies",
+		`{"label":"x","kind":"mute","channels":[{"target":"strip","index":0}],"display":"vivant"}`:                                                                                                                                                             "affichage inconnu",
+	} {
+		if status := post(t, server, "/api/macros/save", body); status != http.StatusBadRequest {
+			t.Errorf("%s : statut %d ; attendu 400", reason, status)
+		}
+	}
+}
+
 func TestButtonImagesAreCheckedStoredAndCleanedUp(t *testing.T) {
 	store := ConfigStore{path: filepath.Join(t.TempDir(), "config.json")}
 	server, hub := startPlayerServer(t, store, &fakePlayer{}, nil)

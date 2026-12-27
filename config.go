@@ -47,10 +47,19 @@ const (
 	macroKindStrip  = "strip"  // tuile de voie : la tranche d'une voie posée sur le pavé (fader, vumètre, coupure)
 	macroKindFolder = "folder" // n'agit pas sur le PC : déplie un groupe d'autres boutons dans le pavé
 	macroKindRest   = "rest"   // n'agit pas sur le PC : affiche l'écran de repos de la tablette
+	macroKindMixer  = "mixer"  // tuile de mixage : quelques voies, chacune avec son curseur, son vumètre et sa coupure
+	macroKindChoice = "choice" // sélecteur : parmi quelques voies, une seule reste ouverte (casque ou enceintes)
 
 	valuePlaying = "playing" // le morceau en lecture ; la toucher fait lecture ou pause
 	valueLevel   = "level"   // le niveau d'une voie
 	valueSystem  = "system"  // la charge du processeur et la mémoire du PC
+	valueScene   = "scene"   // la scène active, et de quoi en rappeler une autre
+
+	maxMixerChannels  = 6 // voies d'une tuile de mixage : au-delà, les curseurs ne se manient plus
+	minChoiceChannels = 2 // un sélecteur choisit entre deux voies au moins
+	maxChoiceChannels = 4
+
+	displayLive = "live" // le bouton écrit son état en toutes lettres et montre le niveau de sa voie
 
 	maxChannelLabelLen = 24 // nom donné à une voie depuis la télécommande
 
@@ -63,7 +72,7 @@ const (
 // Ce qu'un bouton montre, et à quelle taille : des listes fermées, la première valeur
 // (vide) étant le réglage d'origine.
 var (
-	macroDisplays = []string{"", "icon", "label"}
+	macroDisplays = []string{"", "icon", "label", displayLive}
 	macroSizes    = []string{"", "small", "large", "fit"}
 	// Style et forme d'un bouton ; vide : ceux que l'appareil a choisis pour tout le pavé.
 	macroStyles = []string{"", "solid", "outline", "subtle", "tinted"}
@@ -251,6 +260,10 @@ func normalizeMacro(macro Macro) (Macro, error) {
 	if !slices.Contains(macroDisplays, macro.Display) {
 		return macro, fmt.Errorf("affichage inconnu : %q", macro.Display)
 	}
+	// Seule une coupure de voies a un état à écrire et un niveau à montrer.
+	if macro.Display == displayLive && macro.Kind != macroKindMute {
+		macro.Display = ""
+	}
 	if !slices.Contains(macroSizes, macro.Size) {
 		return macro, fmt.Errorf("taille inconnue : %q", macro.Size)
 	}
@@ -304,7 +317,7 @@ func normalizeMacro(macro Macro) (Macro, error) {
 // direct, un curseur, une tuile de voie, et ce qui n'agit que sur la tablette : le dossier,
 // qui déplie ses boutons, et l'écran de repos.
 func isPassiveKind(kind string) bool {
-	return slices.Contains([]string{macroKindLabel, macroKindValue, macroKindFader, macroKindStrip, macroKindFolder, macroKindRest}, kind)
+	return slices.Contains([]string{macroKindLabel, macroKindValue, macroKindFader, macroKindStrip, macroKindFolder, macroKindRest, macroKindMixer, macroKindChoice}, kind)
 }
 
 // normalizeMacroAction valide ce que fait le bouton et efface les champs que son action
@@ -378,7 +391,7 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 	case macroKindLabel:
 		action.Mode = macroPulse
 	case macroKindValue:
-		if !slices.Contains([]string{valuePlaying, valueLevel, valueSystem}, macro.Value) {
+		if !slices.Contains([]string{valuePlaying, valueLevel, valueSystem, valueScene}, macro.Value) {
 			return macro, fmt.Errorf("valeur à afficher inconnue : %q", macro.Value)
 		}
 		if macro.Value == valueLevel {
@@ -415,6 +428,26 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 		}
 		if len(action.Channels) != 1 {
 			return macro, errors.New("une tuile montre une seule voie")
+		}
+		action.Mode = macroPulse
+	case macroKindMixer:
+		// La tuile ne désigne que ses voies : niveaux et coupures passent par les mêmes
+		// commandes que la console.
+		if action.Channels, err = normalizeChannels(macro.Channels); err != nil {
+			return macro, err
+		}
+		if len(action.Channels) > maxMixerChannels {
+			return macro, fmt.Errorf("%d voies au plus dans une tuile de mixage", maxMixerChannels)
+		}
+		action.Mode = macroPulse
+	case macroKindChoice:
+		// Le sélecteur ne désigne que ses voies : la tablette ouvre celle qu'on touche et
+		// coupe les autres, par les commandes de la console.
+		if action.Channels, err = normalizeChannels(macro.Channels); err != nil {
+			return macro, err
+		}
+		if count := len(action.Channels); count < minChoiceChannels || count > maxChoiceChannels {
+			return macro, fmt.Errorf("un sélecteur choisit entre %d à %d voies", minChoiceChannels, maxChoiceChannels)
 		}
 		action.Mode = macroPulse
 	case macroKindFolder:
