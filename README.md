@@ -275,9 +275,13 @@ runtime à installer.
   boutons qui portent une couleur de la palette changent tout de suite, sur tous les
   appareils ; un bouton en couleur libre garde la sienne. L'éditeur d'un bouton propose les
   teintes de la palette de sa page.
-- **Dossier** : un bouton qui en déplie d'autres dans la grille. Les boutons qu'on y
-  range (16 au plus, ni dossier ni titre de zone) quittent le pavé ; un appui sur le
-  dossier les aligne juste en dessous, en poussant ce qui suit, un second les replie.
+- **Dossier** : un bouton qui en range d'autres (16 au plus, ni dossier ni titre de zone),
+  qui quittent alors le pavé. Replié, c'est une pile qui dit combien de boutons elle
+  contient ; un appui l'ouvre en cadre à sa place, à sa couleur, avec ses boutons par
+  lignes de trois (davantage si la pile est plus large). Le cadre pousse vers le bas ce
+  qu'il recouvre, sans rien enregistrer : tout revient quand on le replie en touchant son
+  titre. Plusieurs dossiers peuvent rester ouverts, et chaque appareil retient les siens.
+  Pendant « Organiser », tous se montrent en pile.
   Dans « Organiser », un bouton lâché au milieu d'un dossier s'y range ; lâché au milieu
   d'un autre bouton, il crée un dossier qui les contient tous les deux.
 - **Bouton conditionnel** : sous « Plus d'options », un bouton peut ne s'afficher que
