@@ -69,7 +69,12 @@ runtime à installer.
 - **Couleurs et ordre** : une couleur par voie, choisie dans son panneau (liseré et
   fader teintés) : huit couleurs prêtes, ou n'importe quelle autre par la dernière
   pastille, qui ouvre le sélecteur de couleur de l'appareil. Dans les réglages, « Réorganiser les voies » ouvre un mode où l'on
-  glisse les voies pour changer leur ordre, entrées et sorties séparément.
+  glisse les voies pour changer leur ordre, entrées et sorties séparément. Sur tablette,
+  le nom d'une voie sert aussi de poignée dans la console : un glissé la déplace parmi
+  les voies de sa famille.
+- **Menu d'une voie** (tablette) : un appui long sur son nom propose sa couleur,
+  « Renommer », « Mettre sur le pavé » (une tuile de voie) et « Masquer la voie ». Un
+  appui court ouvre toujours son détail.
 - **Routage par liens** (« Liens » dans le rail, sur tablette ; bouton à deux points
   reliés, en haut à droite, sur téléphone) : les entrées à
   gauche, les sorties à droite, et toute la largeur entre les deux pour les liens, un
@@ -273,13 +278,16 @@ runtime à installer.
 - **Dossier** : un bouton qui en déplie d'autres dans la grille. Les boutons qu'on y
   range (16 au plus, ni dossier ni titre de zone) quittent le pavé ; un appui sur le
   dossier les aligne juste en dessous, en poussant ce qui suit, un second les replie.
+  Dans « Organiser », un bouton lâché au milieu d'un dossier s'y range ; lâché au milieu
+  d'un autre bouton, il crée un dossier qui les contient tous les deux.
 - **Bouton conditionnel** : sous « Plus d'options », un bouton peut ne s'afficher que
   lorsqu'une application du PC a une fenêtre ouverte, ou lorsqu'une scène est active (la
   dernière rappelée ou enregistrée, entourée dans la barre des scènes). C'est le serveur
   qui juge la condition, toutes les deux secondes pour les applications ; quand il ne
   sait pas (application du Microsoft Store, raccourci internet), le bouton reste affiché.
 - **Verrou de disposition** : dans Réglages › Interface, retire « Organiser » du pavé et
-  « Réorganiser les voies » sur cet appareil, pour ne rien déplacer par erreur.
+  « Réorganiser les voies » sur cet appareil, et le nom des voies n'y sert plus de
+  poignée, pour ne rien déplacer par erreur.
 - **Voie épinglée** : dans le panneau d'une voie, « Épingler » la sort de sa
   banque et la garde contre l'échelle pendant que les autres défilent. Une seule voie,
   en vue console, retenue par appareil.
