@@ -255,7 +255,7 @@ function Sources({ index }: { index: number }) {
 
 // La couleur d'une voie est partagée par tous les appareils : elle s'affiche au retour du
 // serveur. Seule la teinte où le sélecteur s'arrête part vers lui.
-function ColorField({ bank, index, channel }: ChannelProps) {
+export function ColorField({ bank, index, channel, id = "sheet-swatches" }: ChannelProps & { id?: string }) {
   const sendTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pickColor = (color: string, sliding: boolean) => {
     clearTimeout(sendTimer.current);
@@ -263,7 +263,7 @@ function ColorField({ bank, index, channel }: ChannelProps) {
       post("/api/color", { target: TARGETS[bank], index, color }).catch(report);
     }, sliding ? COLOR_SEND_DELAY_MS : 0);
   };
-  return <Swatches id="sheet-swatches" label="Couleur de la voie" value={channel.color ?? ""} onPick={pickColor} />;
+  return <Swatches id={id} label="Couleur de la voie" value={channel.color ?? ""} onPick={pickColor} />;
 }
 
 // ───────────── Tablette : panneau latéral à rubriques ─────────────

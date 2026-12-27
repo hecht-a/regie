@@ -3040,6 +3040,128 @@ await tap('#rest-exits [data-exit="swipe"]');
 await leave("settings");
 await evaluate(`${JSON.stringify(STRIP_KEYS)}.forEach(key => localStorage.removeItem(key))`);
 
+// Version 0.31.0 : voies ordonnées par leur nom, menu d'appui long d'une voie, dossiers par glissé sur le pavé.
+section("Console au doigt et dossiers par glissé");
+await page.device(1180, 820);
+await evaluate(`localStorage.removeItem("regie-layout-lock")`);
+await api("/api/visibility", { strips: [], buses: [] });
+await page.reload();
+await sleep(900);
+await hidePairing();
+if (!(await visible("#strips .channel-head"))) await tap("#nav-console");
+await sleep(400);
+
+// Le nom d'une voie sert de poignée : un glissé la déplace, sans ouvrir son détail.
+const voiceTitles = async () => (await texts("#strips .group[data-family='hardware'] .channel-title")).slice(0, 3);
+const headAt = position => `#strips .group[data-family="hardware"] .channel:nth-child(${position + 1}) .channel-head`;
+const detailOpen = () => evaluate(isOpen("sheet"));
+const titlesBefore = await voiceTitles();
+const firstHead = await box(headAt(0));
+const thirdHead = await box(headAt(2));
+await page.drag(firstHead.x, firstHead.y, thirdHead.x + 6, thirdHead.y, 18);
+await sleep(600);
+check("glisser une voie par son nom la déplace parmi ses voisines", (await voiceTitles()).join("|") === [titlesBefore[1], titlesBefore[2], titlesBefore[0]].join("|"), [titlesBefore, await voiceTitles()]);
+check("ce glissé n'ouvre pas le détail de la voie", !(await detailOpen()));
+await tap(headAt(0));
+check("un appui sur le nom ouvre toujours le détail", await detailOpen());
+await tap("#sheet-close");
+await sleep(300);
+const backHead = await box(headAt(2));
+const frontHead = await box(headAt(0));
+await page.drag(backHead.x, backHead.y, frontHead.x - 6, frontHead.y, 18);
+await sleep(600);
+check("la voie se ramène de la même façon", (await voiceTitles()).join("|") === titlesBefore.join("|"), await voiceTitles());
+await evaluate(`localStorage.setItem("regie-layout-lock", "1")`);
+await page.reload();
+await sleep(900);
+await hidePairing();
+// (Sans poignée, un glissé sur le nom redevient un défilement de la page : on lit la poignée.)
+const isHandle = () => evaluate(`document.querySelector(${JSON.stringify(headAt(0))}).hasAttribute("data-handle")`);
+check("disposition verrouillée : le nom n'est plus une poignée", !(await isHandle()));
+await evaluate(`localStorage.removeItem("regie-layout-lock")`);
+await page.reload();
+await sleep(900);
+await hidePairing();
+check("déverrouillée, il le redevient", await isHandle());
+
+// Appui long sur le nom : le menu de la voie.
+const menuHead = index => `#strips .channel[data-index="${index}"] .channel-head`;
+const voiceMenu = () => evaluate(`(menu => menu && { index: menu.dataset.index, title: menu.querySelector("strong").textContent })(document.getElementById("channel-menu"))`);
+await page.hold(menuHead(2), 800);
+const menuShown = await voiceMenu();
+check("un appui long sur le nom ouvre le menu de la voie, pas son détail", menuShown?.index === "2" && !(await detailOpen()), menuShown);
+await tap('#channel-menu-swatches [data-value="green"]');
+await sleep(500);
+check("la couleur se choisit dans le menu, qui reste ouvert", await evaluate(`document.querySelector('#strips .channel[data-index="2"]').dataset.color`) === "green" && await voiceMenu() !== null);
+await tap("#channel-menu-rename");
+await page.type("#channel-menu-label", "Voie 31");
+await tap("#channel-menu-save");
+await sleep(600);
+check("renommer depuis le menu change le nom de la voie et referme le menu", (await texts(`${menuHead(2)} .channel-title`))[0] === "Voie 31" && await voiceMenu() === null, await texts(`${menuHead(2)} .channel-title`));
+await page.hold(menuHead(2), 800);
+await tap("#channel-menu-pad");
+await sleep(600);
+check("« Mettre sur le pavé » y pose la tuile de la voie", (await texts("#toast"))[0] === "« Voie 31 » est sur le pavé", await texts("#toast"));
+await page.hold(menuHead(3), 800);
+await tap("#channel-menu-hide");
+await sleep(600);
+check("« Masquer la voie » la retire de la console", await count('#strips .channel[data-index="3"]') === 0 && ((await texts("#toast"))[0] ?? "").includes("masquée"), await texts("#toast"));
+await page.hold(menuHead(2), 800);
+await page.touch("touchStart", 640, 700);
+await page.touch("touchEnd");
+await sleep(300);
+check("un appui à côté referme le menu", await voiceMenu() === null);
+await api("/api/visibility", { strips: [], buses: [] });
+await api("/api/name", { target: "strip", index: 2, label: "", icon: "" });
+await api("/api/color", { target: "strip", index: 2, color: "" });
+
+// Sur le pavé, un bouton lâché sur un autre crée un dossier ; lâché sur un dossier, il s'y range.
+await api("/api/macros/save", { index: 66, label: "Nid A", mode: "pulse" });
+await api("/api/macros/save", { index: 67, label: "Nid B", mode: "pulse" });
+await api("/api/macros/save", { index: 68, label: "Nid C", mode: "pulse" });
+await api("/api/macros/save", { kind: "label", label: "Nid titre" });
+await sleep(600);
+const openArranging = async () => {
+  if (!(await visible("#pad-arrange"))) await tap("#pad-toggle");
+  await sleep(700);
+  if (await count(".macro-pad [role='tab']")) await tap(".macro-pad [role='tab']");
+  await tap("#pad-arrange");
+  await sleep(500);
+};
+await openArranging();
+const padCellOf = text => evaluate(`[...document.querySelectorAll("#macro-list .macro-cell")].find(cell => cell.textContent.includes(${JSON.stringify(text)}))?.dataset.id ?? null`);
+const padBoxOf = async text => box(`#macro-list .macro-cell[data-id="${await padCellOf(text)}"]`);
+check("la tuile de la voie est sur le pavé", await padCellOf("Voie 31") !== null);
+const nestA = await padBoxOf("Nid A");
+const nestB = await padBoxOf("Nid B");
+await page.drag(nestB.x, nestB.y, nestA.x, nestA.y, 20);
+await sleep(700);
+const folderBox = await padBoxOf("Dossier");
+check("un bouton lâché sur un autre crée un dossier à sa place, qui les range tous les deux", await padCellOf("Nid A") === null && await padCellOf("Nid B") === null
+  && folderBox !== null && Math.abs(folderBox.x - nestA.x) < 3 && Math.abs(folderBox.y - nestA.y) < 3 && (await texts("#toast"))[0].startsWith("Dossier créé"), [folderBox, nestA, await texts("#toast")]);
+const nestC = await padBoxOf("Nid C");
+await page.touch("touchStart", nestC.x, nestC.y);
+for (let step = 1; step <= 20; step++) {
+  await page.touch("touchMove", nestC.x + (folderBox.x - nestC.x) * step / 20, nestC.y + (folderBox.y - nestC.y) * step / 20);
+  await sleep(14);
+}
+await sleep(250);
+const nestShown = await evaluate(`({ frame: document.getElementById("pad-nest")?.dataset.nesting ?? "", label: document.getElementById("shortcut-ghost")?.textContent ?? "" })`);
+await page.touch("touchEnd");
+await sleep(700);
+check("tenu au-dessus d'un dossier, le bouton annonce où il va se ranger", nestShown.frame === "into" && nestShown.label === "Ranger dans « Dossier »", nestShown);
+check("lâché, il est rangé dans le dossier", await padCellOf("Nid C") === null && (await texts("#toast"))[0] === "« Nid C » est rangé dans « Dossier »", await texts("#toast"));
+const nestTitle = await padBoxOf("Nid titre");
+await page.drag(nestTitle.x, nestTitle.y, folderBox.x, folderBox.y, 20);
+await sleep(600);
+check("un titre de zone ne se range pas dans un dossier", await padCellOf("Nid titre") !== null);
+await tap("#pad-arrange-done");
+await sleep(400);
+await tap(`#macro-list .macro-cell[data-id="${await padCellOf("Dossier")}"] .macro`);
+await sleep(600);
+const nested = await texts("#macro-list [data-folder-item] .macro-label");
+check("déplié, le dossier montre les trois boutons rangés", nested.join("|") === "Nid A|Nid B|Nid C", nested);
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

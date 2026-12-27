@@ -53,6 +53,14 @@ export interface ShortcutDrop {
   fits: boolean;
 }
 
+// Menu d'une voie, ouvert par un appui long sur son nom : la voie, et le point où il s'ancre.
+export interface ChannelMenuState {
+  bank: Bank;
+  index: number;
+  x: number;
+  y: number;
+}
+
 // Façon de quitter l'écran de repos : un glissé vers le haut, ou un simple appui.
 export type RestExit = "swipe" | "tap";
 export const REST_EXITS: readonly RestExit[] = ["swipe", "tap"];
@@ -92,6 +100,7 @@ export interface AppState {
   reordering: boolean;
   arranging: boolean;                 // rangement des boutons du pavé en cours
   sheet: { bank: Bank; index: number } | null;   // voie dont le panneau est ouvert
+  channelMenu: ChannelMenuState | null;          // voie dont le menu d'appui long est ouvert
   linkSheet: LinkSelection | null;               // lien ou voie dont le panneau est ouvert (vue des liens)
   settings: { open: boolean; tab: SettingsTab };
   apps: boolean;                      // volume des applications du PC : fenêtre, ou page sur tablette
@@ -152,6 +161,7 @@ let state: AppState = {
   reordering: false,
   arranging: false,
   sheet: null,
+  channelMenu: null,
   linkSheet: null,
   settings: { open: false, tab: "channels" },
   apps: false,

@@ -45,6 +45,8 @@ export const setPadPage = (padPage: string) => setState({ padPage, folder: null 
 
 export const openSheet = (bank: Bank, index: number) => setState(current => ({ ...shownPage(current, null), macroEditor: null, sheet: { bank, index } }));
 export const closeSheet = () => setState({ sheet: null });
+export const openChannelMenu = (bank: Bank, index: number, x: number, y: number) => setState({ channelMenu: { bank, index, x, y } });
+export const closeChannelMenu = () => setState({ channelMenu: null });
 export const openLinkSheet = (selection: LinkSelection) => setState({ linkSheet: selection });
 export const closeLinkSheet = () => setState({ linkSheet: null });
 

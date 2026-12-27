@@ -68,6 +68,8 @@ export function HelpPanel() {
       <dd>Sur le pavé, « Organiser » puis « Palette » : six jeux de teintes pour la page ouverte. Les boutons colorés changent tout de suite ; un bouton en couleur libre garde la sienne.</dd>
       <dt>Dossier de boutons</dt>
       <dd>Dans l'éditeur, l'action « Dossier » range d'autres boutons derrière un seul : coche ceux qu'il contient, ils quittent le pavé. Touche le dossier : ses boutons se déplient juste en dessous et poussent les suivants ; il reste déplié pour enchaîner plusieurs appuis, et se replie quand tu le touches de nouveau. Un dossier contient jusqu'à 16 boutons, mais ni dossier ni titre de zone.</dd>
+      <dt>Ranger un bouton dans un dossier, d'un glissé</dt>
+      <dd>Dans « Organiser », amène un bouton au milieu d'un dossier et lâche : il s'y range. Lâché au milieu d'un autre bouton, il crée un dossier qui les contient tous les deux, à la place du second ; touche ce dossier pour le nommer. Un cadre et une étiquette annoncent ce qui va se passer ; lâché à côté du milieu, le bouton se déplace comme d'habitude.</dd>
       <dt>Bouton qui n'apparaît que sous condition</dt>
       <dd>À l'étape « Apparence », sous « Plus d'options », « Afficher ce bouton » le réserve aux moments où il sert : quand une application du PC est ouverte (Discord, un jeu), ou quand une scène est active, c'est-à-dire la dernière rappelée ou enregistrée, entourée dans la barre du haut. Le reste du temps il s'efface du pavé ; pendant le rangement il reste à sa place, estompé. Le PC ne sait pas dire si une application du Microsoft Store est ouverte : le bouton reste alors affiché.</dd>
       <dt>Verrouiller la disposition</dt>
@@ -97,7 +99,9 @@ export function HelpPanel() {
       <dt>L'icône de Régie, sur le PC</dt>
       <dd>Régie démarre sans ouvrir le navigateur. Près de l'horloge de Windows, un clic sur son icône ouvre la télécommande ; un clic droit propose le QR code en grand, le lien (copié au passage), le lancement à l'ouverture de session, la vérification des mises à jour et « Quitter ».</dd>
       <dt>Changer l'ordre des voies</dt>
-      <dd>Rubrique Voies, « Réorganiser les voies », puis glisse chaque voie à sa place.</dd>
+      <dd>Sur tablette, dans la console, glisse une voie par son nom jusqu'à sa place, parmi les voies de sa famille. Ailleurs, ou pour tout ranger d'un coup : rubrique Voies, « Réorganiser les voies ». « Verrouiller la disposition » bloque les deux.</dd>
+      <dt>Le menu d'une voie</dt>
+      <dd>Sur tablette, garde le doigt sur le nom d'une voie : un menu propose sa couleur, « Renommer », « Mettre sur le pavé » (une tuile avec son fader et son mute) et « Masquer la voie », que Réglages › Voies ramène. Un appui court ouvre toujours son détail.</dd>
     </dl>
   );
 }

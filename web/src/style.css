@@ -1995,6 +1995,24 @@ body[data-reorder="true"] .channel > * { opacity: 0.8; pointer-events: none; }
   cursor: grabbing;
 }
 
+/* Dans la console, le nom d'une voie se glisse pour la déplacer : le geste appartient à la page. */
+.channel-head[data-handle] { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+body:not([data-reorder="true"]) .channel[data-moving="true"] { border-radius: 12px; outline: 2px solid var(--accent); outline-offset: -2px; background: var(--panel); }
+body:not([data-reorder="true"]) .channel[data-moving="true"] .channel-head { cursor: grabbing; }
+
+/* Menu d'une voie, ouvert par un appui long sur son nom. */
+.channel-menu-backdrop { position: fixed; z-index: 40; inset: 0; }
+.channel-menu { position: fixed; z-index: 41; display: grid; gap: 8px; width: 272px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); box-shadow: 0 16px 40px rgb(0 0 0 / 0.45); }
+.channel-menu-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin: 0 2px 2px; }
+.channel-menu-title strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.channel-menu-title small { flex: none; color: var(--muted); font-size: 12px; }
+.channel-menu > button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--control); color: var(--text); font-weight: 600; text-align: left; }
+.channel-menu > button .glyph { width: 18px; height: 18px; color: var(--muted); }
+.channel-menu-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.channel-menu-form input { min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--groove); color: var(--text); font: inherit; font-size: 16px; }
+.channel-menu-form button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 650; }
+.channel-menu-form button:disabled { opacity: 0.45; }
+
 .reorder-bar {
   position: fixed;
   z-index: 4;
@@ -2290,6 +2308,9 @@ body[data-view="patch"] .tabs { display: none; }
 .pad-drawer-ghost { position: fixed; z-index: 60; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 12px; background: var(--accent); color: #fff; box-shadow: 0 10px 28px rgb(0 0 0 / 0.35); transform: translate(-50%, -135%); pointer-events: none; white-space: nowrap; }
 .pad-drawer-ghost .glyph { color: inherit; }
 .pad-drawer-ghost[data-free="false"] { background: var(--danger, #e5484d); }
+/* Le bouton sur lequel on en tient un autre : le lâcher l'y range. */
+.pad-nest { position: absolute; z-index: 3; border: 3px solid var(--accent); border-radius: 18px; background: color-mix(in srgb, var(--accent) 24%, transparent); pointer-events: none; animation: pad-nest-in 140ms ease-out; }
+@keyframes pad-nest-in { from { opacity: 0; transform: scale(0.94); } }
 /* La case où tombera la tuile tenue au-dessus de la grille. */
 .pad-drop { position: absolute; z-index: 2; border: 2px dashed var(--accent); border-radius: 16px; background: color-mix(in srgb, var(--accent) 18%, transparent); pointer-events: none; }
 .pad-drop[data-free="false"] { border-color: var(--danger, #e5484d); background: color-mix(in srgb, var(--danger, #e5484d) 16%, transparent); }

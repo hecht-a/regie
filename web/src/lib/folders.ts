@@ -28,3 +28,17 @@ export function folderItems(folder: Macro, macros: readonly Macro[]): Macro[] {
     return item && !item.dormant ? [item] : [];
   });
 }
+
+export const FOLDER_ITEMS_MAX = 16;   // comme sur le PC
+export const NEW_FOLDER_LABEL = "Dossier";
+
+// Ce qu'un bouton lâché sur un autre, pendant le rangement du pavé, peut en faire : le
+// ranger dans ce dossier, ou créer un dossier qui les réunit. Un dossier ou un titre de
+// zone ne se rangent pas ; un dossier plein ne prend plus rien.
+export type Nesting = "into" | "new";
+const nests = (macro: Macro) => macro.kind !== "folder" && macro.kind !== "label";
+export function nestingOf(dragged: Macro, target: Macro): Nesting | null {
+  if (dragged.id === target.id || !nests(dragged)) return null;
+  if (target.kind === "folder") return (target.items?.length ?? 0) < FOLDER_ITEMS_MAX ? "into" : null;
+  return nests(target) ? "new" : null;
+}

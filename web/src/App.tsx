@@ -6,6 +6,7 @@ import { LinkSheet } from "./components/LinkSheet";
 import { MacroPanel } from "./components/MacroPanel";
 import { Messages, ReorderBar } from "./components/Messages";
 import { Patch } from "./components/Patch";
+import { ChannelMenu } from "./components/ChannelMenu";
 import { PlayerStrip } from "./components/PlayerStrip";
 import { Rail } from "./components/Rail";
 import { RestScreen } from "./components/RestScreen";
@@ -128,6 +129,7 @@ export function App() {
         <Settings />
         {wide && <PlayerStrip />}
       </div>
+      <ChannelMenu />
       <RestScreen />
     </>
   );

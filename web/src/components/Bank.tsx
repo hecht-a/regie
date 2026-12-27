@@ -4,7 +4,7 @@ import { isSortable } from "@dnd-kit/react/sortable";
 import type { CSSProperties } from "react";
 import { useConsoleLayout } from "../hooks/useMediaQuery";
 import { classes, moveItem } from "../lib/format";
-import { dragSensors } from "../lib/sortable";
+import { dragSensors, nameDragSensors } from "../lib/sortable";
 import { orderOf, saveOrder } from "../mixer";
 import { useStore } from "../store";
 import { BANK_CAPTIONS, type Bank as BankName, type Channel } from "../types";
@@ -25,15 +25,16 @@ const INPUT_FAMILIES: readonly Family[] = [
 const SHORT_CAPTION_UP_TO = 2;   // voies : jusque-là, le titre entier ne tient pas au-dessus du groupe
 const whole = (bank: BankName): readonly Family[] => [{ key: "all", caption: BANK_CAPTIONS[bank], holds: () => true }];
 
-// Une banque de voies (entrées ou sorties). En mode réorganisation, ses voies se
-// déplacent par glisser-déposer : à l'horizontale en vue console, à la verticale en vue
-// liste. L'ordre obtenu est enregistré au lâcher. En vue console, une entrée ne quitte
+// Une banque de voies (entrées ou sorties). Ses voies se déplacent par glisser-déposer :
+// en vue console par leur nom, à l'horizontale ; en mode réorganisation par la voie
+// entière, à la verticale en vue liste. L'ordre obtenu est enregistré au lâcher. En vue console, une entrée ne quitte
 // pas son groupe : les matérielles restent devant les virtuelles.
 export function Bank({ bank }: { bank: BankName }) {
   const order = useStore(state => state.server && orderOf(state.server, bank));
   const channels = useStore(state => state.server?.[bank]);
   const active = useStore(state => state.tab === bank);
   const horizontal = useConsoleLayout();
+  const reordering = useStore(state => state.reordering);
   // En vue console, la voie épinglée quitte sa banque pour le bord gauche.
   const pinned = useStore(state => (horizontal && state.pinned?.bank === bank ? state.pinned.index : -1));
   const shown = order && channels ? order.filter(index => !channels[index].hidden && index !== pinned) : [];
@@ -54,7 +55,7 @@ export function Bank({ bank }: { bank: BankName }) {
         <section key={group.key} className="group" data-family={group.key} style={{ "--count": group.members.length } as CSSProperties}>
           <h2 className="group-caption">{group.members.length <= SHORT_CAPTION_UP_TO ? group.short ?? group.caption : group.caption}</h2>
           <DragDropProvider
-            sensors={dragSensors}
+            sensors={reordering ? dragSensors : nameDragSensors}
             modifiers={[horizontal ? RestrictToHorizontalAxis : RestrictToVerticalAxis]}
             onDragEnd={event => {
               const { source } = event.operation;

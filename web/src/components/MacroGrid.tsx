@@ -11,7 +11,7 @@ import { COLORS } from "../lib/color";
 import { PALETTES } from "../lib/look";
 import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, STRIP_MIN_HEIGHT, cellsOverlap, pageOf, placeMacros, placementKey, unfoldFolder } from "../lib/macroGrid";
 import { arrangeMacros, saveMacro } from "../macros";
-import { folderItems, placedMacros } from "../lib/folders";
+import { NEW_FOLDER_LABEL, folderItems, nestingOf, placedMacros, type Nesting } from "../lib/folders";
 import { canBeShortcut, shortcutSlotAt } from "../lib/shortcuts";
 import { useStore } from "../store";
 import type { Macro, MacroCell, PadPalette } from "../types";
@@ -294,13 +294,22 @@ function pointOf(event: Event) {
   return { x: source.clientX, y: source.clientY };
 }
 
-// Un bouton tenu au-dessus du bandeau : son étiquette suit le doigt, la grille le retient chez elle.
+// Un bouton tenu hors de sa portée sur la grille (au-dessus du bandeau, ou d'un autre
+// bouton) : une étiquette suit le doigt et dit ce que le lâcher fera.
 interface Carried {
   x: number;
   y: number;
   label: string;
   fits: boolean;
 }
+
+// Le bouton du pavé sur lequel on en tient un autre, et ce que le lâcher en fera.
+interface Nest {
+  target: Macro;
+  nesting: Nesting;
+}
+
+const NEST_INSET = 0.18;   // bord d'un bouton où un lâcher ne range rien : on passait à côté
 
 // Pendant le rangement, un bouton se déplace mais n'agit pas : le toucher sans le glisser
 // ouvre son éditeur, ou le sélectionne quand la sélection est en cours.
@@ -331,7 +340,8 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
   const board = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<DropSpot | null>(null);   // case visée par une tuile glissée du tiroir
   const [carried, setCarried] = useState<Carried | null>(null);
-  const [resets, setResets] = useState(0);   // dépôts sur le bandeau : la grille reprend son rangement
+  const [resets, setResets] = useState(0);   // dépôts sur le bandeau ou dans un dossier : la grille reprend son rangement
+  const [nest, setNest] = useState<Nest | null>(null);
 
   // Ni case pour un bouton masqué, ni pour un bouton rangé dans un dossier. Un bouton en
   // sommeil garde la sienne pendant le rangement, pour rester à portée.
@@ -407,16 +417,52 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
     const macro = slot === null ? undefined : macros.find(candidate => String(candidate.id) === id);
     return slot !== null && macro ? { ...point, slot, macro } : null;
   };
+  // Lâché au milieu d'un autre bouton, il se range : dans ce dossier, ou dans un dossier
+  // créé pour les deux. La grille ne laisse pas deux boutons se chevaucher : on lit le doigt.
+  const nestAt = (event: Event, id: string | undefined): (Nest & { dragged: Macro; x: number; y: number }) | null => {
+    const dragged = shown.find(candidate => String(candidate.id) === id);
+    if (!dragged) return null;
+    const point = pointOf(event);
+    for (const cell of board.current?.querySelectorAll<HTMLElement>(".macro-cell:not([data-folder-item])") ?? []) {
+      const box = cell.getBoundingClientRect();
+      const inside = point.x > box.left + box.width * NEST_INSET && point.x < box.right - box.width * NEST_INSET
+        && point.y > box.top + box.height * NEST_INSET && point.y < box.bottom - box.height * NEST_INSET;
+      const target = inside ? shown.find(candidate => String(candidate.id) === cell.dataset.id) : undefined;
+      const nesting = target && nestingOf(dragged, target);
+      if (target && nesting) return { ...point, dragged, target, nesting };
+    }
+    return null;
+  };
   const followDrag: EventCallback = (_layout, _from, item, _placeholder, event) => {
     const over = shortcutAt(event, item?.i);
+    const into = over ? null : nestAt(event, item?.i);
     const fits = over !== null && canBeShortcut(over.macro);
-    setCarried(over && { x: over.x, y: over.y, label: over.macro.label, fits });
     setShortcutDrop(over && { slot: over.slot, fits });
+    setNest(current => (current?.target.id === into?.target.id ? current : into && { target: into.target, nesting: into.nesting }));
+    if (over) setCarried({ x: over.x, y: over.y, label: over.macro.label, fits });
+    else if (into) setCarried({ x: into.x, y: into.y, fits: true, label: into.nesting === "into" ? `Ranger dans « ${into.target.label} »` : `Dossier avec « ${into.target.label} »` });
+    else setCarried(null);
   };
   const endDrag: EventCallback = (next, _from, item, _placeholder, event) => {
     const over = shortcutAt(event, item?.i);
+    const into = over ? null : nestAt(event, item?.i);
     setCarried(null);
     setShortcutDrop(null);
+    setNest(null);
+    if (into) {
+      setResets(count => count + 1);
+      const { dragged, target } = into;
+      if (into.nesting === "into") {
+        saveMacro({ ...target, items: [...(target.items ?? []), dragged.id] }).then(notify(`« ${dragged.label} » est rangé dans « ${target.label} »`)).catch(report);
+      } else {
+        // Le dossier naît à la place du bouton visé, qu'il range avec celui qu'on a lâché.
+        const place = layout.find(cell => cell.i === String(target.id));
+        const cell = place && { x: place.x, y: place.y, w: place.w, h: place.h };
+        post("/api/macros/save", { kind: "folder", label: NEW_FOLDER_LABEL, items: [target.id, dragged.id], page, ...(cell && { cell }) })
+          .then(notify("Dossier créé : touche-le pour le nommer")).catch(report);
+      }
+      return;
+    }
     if (!over) {
       saveLayout(next);
       return;
@@ -429,6 +475,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
     placeShortcut(over.macro.id, over.slot);
     showToast(`« ${over.macro.label} » est dans le bandeau`);
   };
+  const nestCell = nest && layout.find(cell => cell.i === String(nest.target.id));
   const toggle = (id: number) => setSelection(current => (current.includes(id) ? current.filter(other => other !== id) : [...current, id]));
 
   const children = useMemo(() => [
@@ -478,6 +525,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
                 borderRadius={12}
               />
             )}
+            {nest && nestCell && <div id="pad-nest" className="pad-nest" data-nesting={nest.nesting} style={cellStyle(nestCell, size.width, rowHeight)} />}
             {spot && <div id="pad-drop" className="pad-drop" data-free={spot.free} style={cellStyle(spot.cell, size.width, rowHeight)} />}
             {band && <div id="folder-band" className="folder-band" style={bandStyle(band.cell, band.folder, size.width, rowHeight)} />}
             <ReactGridLayout
