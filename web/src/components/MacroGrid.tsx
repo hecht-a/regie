@@ -9,12 +9,12 @@ import { useSecondTap } from "../hooks/useSecondTap";
 import { useTap } from "../hooks/useTap";
 import { COLORS, colorProps } from "../lib/color";
 import { PALETTES } from "../lib/look";
-import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, STRIP_MIN_HEIGHT, cellsOverlap, folderFrame, pageOf, placeMacros, placementKey, settleFrames, type FolderFrame as Frame } from "../lib/macroGrid";
+import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, cellsOverlap, folderFrame, minSize, pageOf, placeMacros, placementKey, settleFrames, type FolderFrame as Frame } from "../lib/macroGrid";
 import { arrangeMacros, saveMacro } from "../macros";
 import { NEW_FOLDER_LABEL, folderItems, nestingOf, placedMacros, type Nesting } from "../lib/folders";
 import { canBeShortcut, shortcutSlotAt } from "../lib/shortcuts";
 import { useStore } from "../store";
-import type { Macro, MacroCell, PadPalette } from "../types";
+import type { Macro, MacroCell, MacroKind, PadPalette } from "../types";
 import { editMacro, notify, placeShortcut, report, setArranging, setPadPage, setShortcutDrop, showToast } from "../ui";
 import { FolderFrame } from "./FolderFrame";
 import { MacroButton, MacroFace } from "./MacroButton";
@@ -305,6 +305,10 @@ interface Nest {
   nesting: Nesting;
 }
 
+// Les tuiles qui gardent leur allure pendant le rangement, sans réagir au doigt.
+const STILL_KINDS: readonly MacroKind[] = ["strip", "mixer", "choice"];
+const keepsLook = (macro: Macro) => STILL_KINDS.includes(macro.kind ?? "") || (macro.kind === "value" && macro.value === "scene");
+
 const NEST_INSET = 0.18;   // bord d'un bouton où un lâcher ne range rien : on passait à côté
 
 // Pendant le rangement, un bouton se déplace mais n'agit pas : le toucher sans le glisser
@@ -314,7 +318,9 @@ function ArrangedMacro({ macro, selecting, selected, onToggle }: ArrangedProps) 
   return (
     <div className="macro-cell-face" data-selected={selected} data-dormant={macro.dormant || undefined} {...tap}>
       {/* Une tuile de voie garde son allure pendant le rangement, sans réagir au doigt. */}
-      {macro.kind === "strip" ? <div className="strip-tile-still" inert><StripTile macro={macro} /></div> : <MacroFace macro={macro} tabIndex={-1} />}
+      {macro.kind === "strip" && <div className="strip-tile-still" inert><StripTile macro={macro} /></div>}
+      {macro.kind !== "strip" && keepsLook(macro) && <div className="strip-tile-still" inert><MacroButton macro={macro} tile /></div>}
+      {!keepsLook(macro) && <MacroFace macro={macro} tabIndex={-1} />}
     </div>
   );
 }
@@ -372,8 +378,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
     const frames = new Map(opened.map(({ folder, items }) => [folder.id, folderFrame(placed.get(folder.id)!, items)]));
     const cells = frames.size > 0 ? settleFrames(placed, new Map([...frames].map(([id, frame]) => [id, frame.cell]))) : placed;
     return {
-      // Une tuile de voie ne se réduit pas en deçà de ce qu'il faut à son fader.
-      layout: shown.map(macro => ({ i: String(macro.id), ...cells.get(macro.id)!, ...(macro.kind === "strip" && { minH: STRIP_MIN_HEIGHT }) })),
+      layout: shown.map(macro => ({ i: String(macro.id), ...cells.get(macro.id)!, ...minSize(macro) })),
       frames,
       // Rangées de la page, dossiers repliés : un cadre qui s'ouvre ne resserre pas les autres boutons.
       pageRows: [...placed.values()].reduce((bottom, cell) => Math.max(bottom, cell.y + cell.h), 0),
@@ -408,6 +413,16 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
       h,
     };
     return { cell, free: layout.every(item => !cellsOverlap(item, cell)) };
+  };
+  // La première place libre pour une tuile de cette taille, en lisant la grille ligne par ligne.
+  const freeSpot = ({ w, h }: Size): MacroCell | null => {
+    for (let y = 0; y + h <= MACRO_GRID_ROWS; y++) {
+      for (let x = 0; x + w <= MACRO_GRID_COLUMNS; x++) {
+        const cell = { x, y, w, h };
+        if (layout.every(item => !cellsOverlap(item, cell))) return cell;
+      }
+    }
+    return null;
   };
 
   const saveLayout = (next: Layout) => arrangeMacros(page, members, next.map(({ i, x, y, w, h }) => ({ id: Number(i), x, y, w, h })));
@@ -552,7 +567,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
         <span id="shortcut-ghost" className="pad-drawer-ghost" data-free={carried.fits} style={{ left: carried.x, top: carried.y }} aria-hidden="true">{carried.label}</span>,
         document.body,
       )}
-      {editable && !selecting && adding && <PadDrawer page={page} onClose={() => setAdding(false)} spotAt={spotAt} onSpot={setSpot} />}
+      {editable && !selecting && adding && <PadDrawer page={page} onClose={() => setAdding(false)} spotAt={spotAt} freeSpot={freeSpot} onSpot={setSpot} />}
     </section>
   );
 }

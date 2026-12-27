@@ -13,6 +13,7 @@ import type { Macro, MacroShape } from "../types";
 import { setResting, showToast, toggleFolder } from "../ui";
 import { Glyph, IconMark } from "./Glyph";
 import { FaderCell, ValueCell } from "./LiveCells";
+import { ChoiceTile, MixerTile, MuteLive, SceneCell } from "./LivingTiles";
 import { StripTile } from "./StripTile";
 
 const MACRO_FLASH_MS = 250;   // retour visuel d'un bouton à impulsion
@@ -39,6 +40,8 @@ export function MacroIcon({ macro, active }: { macro: MacroShape; active?: boole
   if (macro.kind === "media" && macro.media) return <Glyph name={MEDIA_KEYS[macro.media].icon} />;
   if (macro.kind === "folder") return <Glyph name="folder" />;
   if (macro.kind === "rest") return <Glyph name="moon" />;
+  if (macro.kind === "mixer") return <Glyph name="sliders" />;
+  if (macro.kind === "choice") return <Glyph name="headphones" />;
   return "";
 }
 
@@ -50,7 +53,15 @@ interface FaceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 // Un bouton sans icône ne peut pas n'afficher que son icône : il garde son libellé.
 function hasIcon(macro: MacroShape) {
-  return Boolean(macro.image) || isDrawable(macro.icon) || (macro.kind === "app" && Boolean(macro.app)) || (macro.kind === "media" && Boolean(macro.media)) || macro.kind === "folder" || macro.kind === "rest";
+  return Boolean(macro.image) || isDrawable(macro.icon) || (macro.kind === "app" && Boolean(macro.app)) || (macro.kind === "media" && Boolean(macro.media)) || macro.kind === "folder" || macro.kind === "rest" || macro.kind === "mixer" || macro.kind === "choice";
+}
+
+// L'affichage qu'un bouton peut tenir : sans icône, pas d'icône seule ; et seule une
+// coupure de voies a un état à écrire « en direct ».
+function displayOf(macro: MacroShape) {
+  if (macro.display === "icon" && !hasIcon(macro)) return "";
+  if (macro.display === "live" && macro.kind !== "mute") return "";
+  return macro.display ?? "";
 }
 
 // L'apparence d'un bouton macro : icône, libellé, couleur et encre assortie.
@@ -61,7 +72,7 @@ export function MacroFace({ macro, label, active, ...attributes }: FaceProps) {
   // Le style et la forme du bouton, ou ceux du pavé ; ceux d'origine ne se notent pas.
   const style = useStore(state => macro.style || state.padStyle);
   const shape = useStore(state => macro.shape || state.padShape);
-  const display = macro.display === "icon" && !hasIcon(macro) ? "" : macro.display ?? "";
+  const display = displayOf(macro);
   // Un titre de zone n'agit pas : il a l'allure d'un bouton plat, sans être pressable.
   if (macro.kind === "label") {
     return (
@@ -96,6 +107,7 @@ export function MacroFace({ macro, label, active, ...attributes }: FaceProps) {
     >
       <span className="macro-icon"><MacroIcon macro={macro} active={active} /></span>
       <span className="macro-label">{label ?? macro.label}</span>
+      {display === "live" && <MuteLive macro={macro} />}
     </button>
   );
 }
@@ -116,7 +128,9 @@ export const MacroButton = memo(function MacroButton({ macro, tile }: { macro: M
   const unfolded = useStore(state => state.openFolders.includes(macro.id));
 
   if (macro.kind === "label") return <MacroFace macro={macro} />;
-  if (macro.kind === "value") return <ValueCell macro={macro} />;
+  if (macro.kind === "value") return macro.value === "scene" ? <SceneCell macro={macro} /> : <ValueCell macro={macro} />;
+  if (macro.kind === "mixer") return <MixerTile macro={macro} />;
+  if (macro.kind === "choice") return <ChoiceTile macro={macro} />;
   if (macro.kind === "fader") return <FaderCell macro={macro} />;
   if (macro.kind === "strip") return tile ? <StripTile macro={macro} /> : <FaderCell macro={macro} />;
   // Un dossier n'agit pas sur le PC : il ouvre le cadre de ses boutons, et le replie.

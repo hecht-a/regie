@@ -25,7 +25,7 @@ const pressMedia = (key: string) => { post("/api/media", { key }).catch(report);
 const choosePlayer = (player: string) => { post("/api/media/player", { player }).catch(report); };
 
 // `cover` : la teinte de la pochette, que prend une case « morceau en cours » sans couleur à elle.
-function Shell({ macro, kind, cover, children }: { macro: Macro; kind: string; cover?: string; children: React.ReactNode }) {
+export function Shell({ macro, kind, cover, children }: { macro: Macro; kind: string; cover?: string; children: React.ReactNode }) {
   const palette = usePagePalette(macro.page);
   const ref = useInk<HTMLDivElement>(macro.color, palette);
   // Une case suit les angles vifs du pavé ; en gélule, son contenu serait rogné.

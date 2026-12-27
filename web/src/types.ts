@@ -46,13 +46,14 @@ export interface Effect {
 
 export type MacroMode = "pulse" | "toggle" | "hold";
 // Ce qu'un bouton montre, et à quelle taille ; une valeur vide est le réglage d'origine.
-export type MacroDisplay = "" | "icon" | "label";
+// « live » : un bouton de coupure écrit son état en toutes lettres et montre le niveau de sa voie.
+export type MacroDisplay = "" | "icon" | "label" | "live";
 export type MacroSize = "" | "small" | "large" | "fit";
-export type MacroKind = "" | "scene" | "mute" | "gain" | "step" | "app" | "route" | "media" | "label" | "value" | "fader" | "strip" | "folder" | "rest";
+export type MacroKind = "" | "scene" | "mute" | "gain" | "step" | "app" | "route" | "media" | "label" | "value" | "fader" | "strip" | "folder" | "rest" | "mixer" | "choice";
 // Condition d'affichage d'un bouton ; vide : toujours visible.
 export type ShowIf = "" | "app" | "scene";
 // Ce que montre une case en direct.
-export type LiveValue = "playing" | "level" | "system";
+export type LiveValue = "playing" | "level" | "system" | "scene";
 // Touches multimédia qu'un bouton peut presser sur le PC : la liste est fermée, côté PC aussi.
 export type MediaKey = "playPause" | "next" | "previous" | "stop";
 

@@ -32,6 +32,11 @@ const DISPLAYS: Options<MacroDisplay> = [
   ["icon", "Icône seule"],
   ["label", "Libellé seul"],
 ];
+// Une coupure de voies peut aussi dire où elle en est.
+const MUTE_DISPLAYS: Options<MacroDisplay> = [...DISPLAYS, ["live", "État en direct"]];
+const MIXER_CHANNELS_MAX = 6;    // comme sur le serveur
+const CHOICE_CHANNELS_MIN = 2;
+const CHOICE_CHANNELS_MAX = 4;
 // « Du pavé » : le bouton suit le style et la forme choisis pour tout le pavé.
 const STYLES: Options<ButtonStyle> = [["", "Du pavé"], ...BUTTON_STYLES];
 const SHAPES: Options<ButtonShape> = [["", "Du pavé"], ...BUTTON_SHAPES];
@@ -79,7 +84,9 @@ const ACTION_FAMILIES: readonly { caption: string; actions: readonly ActionCard[
   {
     caption: "Sur le pavé lui-même",
     actions: [
-      { kind: "value", icon: "meter", title: "Case en direct", detail: "Morceau, niveau ou charge du PC" },
+      { kind: "value", icon: "meter", title: "Case en direct", detail: "Morceau, scène active, niveau ou charge du PC" },
+      { kind: "mixer", icon: "sliders", title: "Tuile de mixage", detail: "Plusieurs voies : curseur, vumètre, coupure" },
+      { kind: "choice", icon: "headphones", title: "Sélecteur d'écoute", detail: "Une seule voie ouverte parmi quelques-unes" },
       { kind: "strip", icon: "sliders", title: "Tuile de voie", detail: "Fader, vumètre et coupure d'une voie" },
       { kind: "fader", icon: "fader", title: "Curseur de volume", detail: "Une voie ou une application" },
       { kind: "label", icon: "title", title: "Titre de zone", detail: "Un intertitre, qui n'agit pas" },
@@ -106,6 +113,7 @@ const LIVE_VALUES: Options<LiveValue> = [
   ["playing", "Le morceau en cours, avec ses commandes"],
   ["level", "Le niveau d'une voie"],
   ["system", "La charge du PC (processeur et mémoire)"],
+  ["scene", "La scène active, et de quoi rappeler les autres"],
 ];
 // Façons de couper des voies : d'un appui sur deux, ou le temps de l'appui.
 type MuteStyle = "toggle" | "cough" | "talk";
@@ -290,7 +298,7 @@ function toDraft(id: number, fields: Fields): MacroDraft {
   // Une action de Régie impose son mode ; le serveur fait de même de son côté.
   const held = kind === "mute" && fields.muteStyle !== "toggle";
   // Un titre, une case en direct, un curseur ou une tuile de voie ne se pressent pas comme un bouton.
-  const passive = kind === "label" || kind === "value" || kind === "fader" || kind === "strip";
+  const passive = kind === "label" || kind === "value" || kind === "fader" || kind === "strip" || kind === "mixer" || kind === "choice";
   // Un dossier ou un écran de repos a l'allure d'un bouton, mais n'agit que sur la tablette.
   const inert = passive || kind === "folder" || kind === "rest";
   const mode: MacroMode = kind === "" ? fields.mode : held ? "hold" : kind === "mute" || kind === "route" ? "toggle" : "pulse";
@@ -299,7 +307,7 @@ function toDraft(id: number, fields: Fields): MacroDraft {
     kind,
     ...(kind === "" && { index: Number(fields.index) }),
     ...(kind === "scene" && { scene: fields.scene }),
-    ...((kind === "mute" || kind === "gain" || kind === "step") && { channels: fields.channels }),
+    ...((kind === "mute" || kind === "gain" || kind === "step" || kind === "mixer" || kind === "choice") && { channels: fields.channels }),
     ...(kind === "gain" && { gain: Number(fields.gain) }),
     ...(kind === "step" && { step: (fields.stepWay === "down" ? -1 : 1) * Number(fields.stepSize) }),
     ...(kind === "app" && { app: fields.app }),
@@ -310,7 +318,8 @@ function toDraft(id: number, fields: Fields): MacroDraft {
     mode,
     color: fields.color,
     colorOn: mode === "pulse" || passive ? "" : fields.colorOn,
-    display: fields.display,
+    // Seule une coupure de voies a un état à écrire.
+    display: fields.display === "live" && kind !== "mute" ? "" : fields.display,
     size: fields.size,
     // Un titre et une case en direct n'ont pas l'allure d'un bouton.
     style: passive ? "" : fields.style,
@@ -691,9 +700,9 @@ function ChannelFields({ fields, set, view }: FieldsProps & { view: Record<Bank,
     );
   };
   return (
-    <ActionFields kinds="mute gain step" action={fields.action}>
+    <ActionFields kinds="mute gain step mixer choice" action={fields.action}>
       <div className="field">
-        <span>Voies concernées</span>
+        <span>{fields.action === "mixer" ? "Voies de la tuile" : fields.action === "choice" ? "Voies entre lesquelles choisir" : "Voies concernées"}</span>
         <div id="macro-channels" className="settings-channels">
           {BANKS.map(bank => (
             <div key={bank} className="settings-group">
@@ -703,6 +712,8 @@ function ChannelFields({ fields, set, view }: FieldsProps & { view: Record<Bank,
           ))}
         </div>
       </div>
+      {fields.action === "mixer" && <p className="settings-hint" data-action-hint="mixer">Chaque voie cochée a sa ligne dans la tuile, dans l'ordre où tu les coches : un curseur à glisser, où bouge son vumètre, son niveau et sa coupure. {MIXER_CHANNELS_MAX} voies au plus.</p>}
+      {fields.action === "choice" && <p className="settings-hint" data-action-hint="choice">Toucher une voie de la tuile l'ouvre et coupe les autres : le casque ou les enceintes, par exemple. De {CHOICE_CHANNELS_MIN} à {CHOICE_CHANNELS_MAX} voies.</p>}
     </ActionFields>
   );
 }
@@ -817,6 +828,7 @@ function ValueFields({ fields, set, view }: FieldsProps & { view: Record<Bank, C
         {fields.value === "playing" && "Le titre, l'artiste et la pochette de ce qui joue sur le PC, avec précédent, lecture ou pause, et suivant. Il faut un lecteur qui s'annonce à Windows : Spotify, Apple Music, un navigateur."}
         {fields.value === "level" && "Le vumètre de la voie et son niveau ; toucher la case ouvre son panneau."}
         {fields.value === "system" && "La charge du processeur et la mémoire occupée du PC."}
+        {fields.value === "scene" && "Le nom de la scène active en grand, et un bouton par scène enregistrée pour en rappeler une autre. Agrandis la case sur le pavé pour les voir toutes."}
       </p>
     </ActionFields>
   );
@@ -949,7 +961,7 @@ const STEPS: readonly (readonly [id: Step, caption: string])[] = [
 // Ce qu'est le bouton d'après son action et son mode : seuls les réglages qui ont un effet
 // sur lui sont proposés.
 function traitsOf(draft: MacroDraft) {
-  const live = draft.kind === "value" || draft.kind === "fader" || draft.kind === "strip";   // case en direct, curseur, tuile de voie
+  const live = draft.kind === "value" || draft.kind === "fader" || draft.kind === "strip" || draft.kind === "mixer" || draft.kind === "choice";   // case en direct, curseur, tuile
   const title = draft.kind === "label";
   const acts = !live && !title && draft.kind !== "folder" && draft.kind !== "rest";   // se presse et agit sur le PC
   return { live, title, acts, lights: acts && draft.mode !== "pulse", holds: draft.mode === "hold" };
@@ -1081,7 +1093,8 @@ function LookStep({ fields, set, around, draft }: StepProps) {
           )}
           {shows && (
             <Group label="Affichage">
-              <Segmented id="macro-display" label="Affichage" value={fields.display} options={DISPLAYS} onChange={display => set("display", display)} />
+              <Segmented id="macro-display" label="Affichage" value={draft.display ?? ""} options={draft.kind === "mute" ? MUTE_DISPLAYS : DISPLAYS} onChange={display => set("display", display)} />
+              {draft.display === "live" && <small className="editor-hint">Le bouton écrit « Ouvert » ou « Coupé », et montre le vumètre et le niveau de sa première voie. Agrandis-le sur le pavé pour le lire de loin.</small>}
             </Group>
           )}
           <Group label={shows ? "Taille de l'icône et du texte" : "Taille du texte"}>
@@ -1134,6 +1147,9 @@ function problemOf(draft: MacroDraft, fields: Fields): Problem | null {
   if (draft.kind === "" && !(inRange(fields.index, 0, MACRO_INDEX_MAX) && Number.isInteger(Number(fields.index)))) return settings(`Indique un numéro de 0 à ${MACRO_INDEX_MAX}`);
   if (draft.kind === "scene" && !draft.scene) return settings("Enregistre d'abord une scène, dans la rubrique Scènes");
   if (draft.channels?.length === 0) return settings("Choisis au moins une voie");
+  const channelCount = draft.channels?.length ?? 0;
+  if (draft.kind === "mixer" && channelCount > MIXER_CHANNELS_MAX) return settings(`Une tuile de mixage réunit ${MIXER_CHANNELS_MAX} voies au plus`);
+  if (draft.kind === "choice" && (channelCount < CHOICE_CHANNELS_MIN || channelCount > CHOICE_CHANNELS_MAX)) return settings(`Un sélecteur choisit entre ${CHOICE_CHANNELS_MIN} à ${CHOICE_CHANNELS_MAX} voies`);
   if (draft.kind === "gain" && !inRange(fields.gain, GAIN_MIN, GAIN_MAX)) return settings(`Indique un niveau de ${GAIN_MIN} à +${GAIN_MAX} dB`);
   if (draft.kind === "route" && !draft.route) return settings("Choisis une sortie");
   if (draft.kind === "app" && !draft.app) return settings("Choisis une application");

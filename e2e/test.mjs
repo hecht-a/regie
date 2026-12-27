@@ -2566,6 +2566,7 @@ const padCellsNow = () => count("#macro-list .macro-cell");
 const cellsAtStart = await padCellsNow();
 await tap("#pad-add");
 await sleep(400);
+await pick("pad-drawer-tabs", "custom");
 const drawerRows = await texts("#pad-drawer h4");
 check("« Ajouter » ouvre un tiroir sous la grille, rangé par famille",
   await visible("#pad-drawer") && await pressedOrExpanded("#pad-add") === "true" && ["Voies", "Cases en direct", "Boutons"].every(row => drawerRows.includes(row))
@@ -2815,6 +2816,7 @@ await tap("#pad-arrange");
 await sleep(400);
 await tap("#pad-add");
 await sleep(400);
+await pick("pad-drawer-tabs", "custom");
 check("le tiroir propose un cran de plus et un cran de moins", await count('#pad-drawer [data-add="step-up"]') === 1 && await count('#pad-drawer [data-add="step-down"]') === 1);
 
 // Glisser une tuile du tiroir sur la grille.
@@ -3181,6 +3183,135 @@ await tap(`#macro-list .macro-cell[data-id="${await padCellOf("Dossier")}"] .mac
 await sleep(600);
 const nested = await texts("#macro-list [data-folder-item] .macro-label");
 check("ouvert, le dossier montre les trois boutons rangés dans son cadre", nested.join("|") === "Nid A|Nid B|Nid C" && await count("#macro-list .folder-frame") === 1, nested);
+
+// Version 0.33.0 : tuiles vivantes et boutons préfaits, posés depuis le tiroir « Ajouter ».
+section("Tuiles vivantes et boutons préfaits");
+await page.device(1180, 820);
+for (const name of ["Vif A", "Vif B"]) await api("/api/scenes/save", { name });
+await api("/api/scenes/apply", { name: "Vif A" });
+await page.reload();
+await sleep(900);
+await hidePairing();
+if (!(await evaluate(`document.querySelector("main").classList.contains("is-pad")`))) await tap("#pad-toggle");
+await sleep(600);
+await tap("#pad-arrange");
+await sleep(400);
+await tap("#pad-add");
+await sleep(400);
+await pick("pad-drawer-tabs", "custom");
+const customRows = await texts("#pad-drawer h4");
+await pick("pad-drawer-tabs", "ready");
+const livingRows = await texts("#pad-drawer h4");
+check("le tiroir a deux onglets : ce qui est prêt à poser, et ce qui se règle",
+  customRows.join("|") === "Voies|Cases en direct|Boutons" && await picked("pad-drawer-tabs") === "ready" && !(await evaluate(`(drawer => drawer.scrollHeight > drawer.clientHeight + 1)(document.getElementById("pad-drawer"))`)), customRows);
+check("« Prêts à poser » commence par les tuiles vivantes et les boutons préfaits",
+  livingRows[0] === "Tuiles vivantes" && livingRows[1] === "Boutons préfaits" && await count('#pad-drawer [data-add^="tile-"]') === 6 && await count('#pad-drawer [data-add^="ready-"]') === 8, livingRows);
+const livingCells = await count("#macro-list .macro-cell");
+const prefabToasts = [];
+for (const id of ["tile-scene", "tile-mic", "tile-mixer", "tile-choice", "tile-cough", "ready-louder"]) {
+  await tap(`#pad-drawer [data-add="${id}"]`);
+  await sleep(700);
+  prefabToasts.push((await texts("#toast"))[0] ?? "");
+}
+check("un préfait se pose d'un appui, le tiroir reste ouvert", await count("#macro-list .macro-cell") === livingCells + 6 && await visible("#pad-drawer"), [livingCells, await count("#macro-list .macro-cell")]);
+check("un préfait qui devine ses voies dit lesquelles",
+  prefabToasts[0] === "« Scène active » posé sur le pavé" && prefabToasts.slice(1).every(text => /^« .+ » posé, réglé sur « .+ »\. Touche-le pour changer\.$/.test(text)), prefabToasts);
+// Largeur et hauteur d'une case, en cases de la grille.
+const spanOf = selector => evaluate(`(() => {
+  const cell = document.querySelector(${JSON.stringify(selector)})?.closest(".react-grid-item");
+  const small = document.querySelector('#macro-list .macro-live[data-live="choice"]')?.closest(".react-grid-item");
+  if (!cell || !small) return null;
+  const column = (cell.parentElement.getBoundingClientRect().width - 8 - 110) / 12;
+  const row = (small.getBoundingClientRect().height - 10) / 2;
+  const box = cell.getBoundingClientRect();
+  return Math.round((box.width + 10) / (column + 10)) + "x" + Math.round((box.height + 10) / (row + 10));
+})()`);
+const livingSpans = [await spanOf('.macro-live[data-live="scene"]'), await spanOf('.macro[data-display="live"][data-mode="toggle"]'), await spanOf('.macro-live[data-live="mixer"]'), await spanOf('.macro-live[data-live="choice"]'), await spanOf('.macro[data-display="live"][data-mode="hold"]')];
+check("chaque tuile naît à sa taille", livingSpans.join(" ") === "4x4 4x4 6x4 4x2 4x2", livingSpans);
+check("pendant le rangement, les tuiles gardent leur allure sans réagir au doigt",
+  await count('#macro-list .strip-tile-still[inert] .macro-live[data-live="scene"]') === 1 && await count('#macro-list .strip-tile-still[inert] .mixer-row') === 3 && await count('#macro-list .strip-tile-still[inert] .choice-options [role="radio"]') === 2);
+await tap("#pad-drawer-close");
+await tap("#pad-arrange-done");
+await sleep(600);
+
+// Scène active : son nom en grand, les autres à rappeler d'un appui.
+const sceneShown = () => evaluate(`({ big: document.querySelector("#macro-list .live-big")?.textContent, pressed: [...document.querySelectorAll('#macro-list .live-scenes [aria-pressed="true"]')].map(button => button.dataset.scene).join("|") })`);
+const sceneBefore = await sceneShown();
+await tap('#macro-list .live-scenes [data-scene="Vif B"]');
+await sleep(800);
+const sceneAfter = await sceneShown();
+check("la tuile « Scène active » écrit la scène en grand", sceneBefore.big === "Vif A" && sceneBefore.pressed === "Vif A", sceneBefore);
+check("toucher une autre scène la rappelle", sceneAfter.big === "Vif B" && sceneAfter.pressed === "Vif B" && (await texts("#toast"))[0] === "Scène « Vif B » rappelée", sceneAfter);
+
+// Micro : un bouton de coupure qui écrit son état et montre le niveau de sa voie.
+const micTile = '#macro-list .macro[data-display="live"][data-mode="toggle"]';
+const micShown = () => evaluate(`(tile => ({ state: tile.querySelector(".macro-state").textContent, pressed: tile.getAttribute("aria-pressed"), meter: tile.querySelectorAll(".macro-meter .live-meter-level").length, gain: tile.querySelector(".macro-gain").textContent }))(document.querySelector(${JSON.stringify(micTile)}))`);
+const micOpen = await micShown();
+await tap(micTile);
+await sleep(700);
+const micCut = await micShown();
+const livingCoughState = await evaluate(`document.querySelector('#macro-list .macro[data-display="live"][data-mode="hold"] .macro-state').textContent + "|" + document.querySelector('#macro-list .macro[data-display="live"][data-mode="hold"] .macro-badge').textContent`);
+await tap(micTile);
+await sleep(700);
+check("la tuile « Micro » écrit « Ouvert », avec le vumètre et le niveau de la voie", micOpen.state === "Ouvert" && micOpen.pressed === "false" && micOpen.meter === 1 && /dB$/.test(micOpen.gain), micOpen);
+check("touchée, elle coupe la voie et l'écrit", micCut.state === "Coupé" && micCut.pressed === "true", micCut);
+check("« Tousser » suit la même voie, et dit qu'il se tient", livingCoughState === "Coupé|À tenir", livingCoughState);
+check("touchée de nouveau, elle rouvre la voie", (await micShown()).state === "Ouvert");
+
+// Mixage : une ligne par voie ; le curseur se glisse sans sauter sous le doigt.
+const mixerRow = '#macro-list .mixer-row';
+const rowGain = () => evaluate(`Number(document.querySelector(${JSON.stringify(`${mixerRow} .mixer-slider`)}).getAttribute("aria-valuenow"))`);
+const sliderBox = await box(`${mixerRow} .mixer-slider`);
+const gainAtRest = await rowGain();
+await tap(`${mixerRow} .mixer-slider`);
+await sleep(500);
+const gainTapped = await rowGain();
+await page.drag(sliderBox.x - 40, sliderBox.y, sliderBox.x + 40, sliderBox.y, 12);
+await sleep(700);
+const gainDragged = await rowGain();
+check("poser le doigt sur un curseur du mixage ne change pas le niveau", gainTapped === gainAtRest, [gainAtRest, gainTapped]);
+check("le glisser vers la droite monte la voie", gainDragged > gainAtRest, [gainAtRest, gainDragged]);
+const mixedChannel = await evaluate(`document.querySelector(${JSON.stringify(mixerRow)}).dataset.channel`);
+await api("/api/set", { target: "strip", index: Number(mixedChannel.split(":")[1]), param: "gain", value: gainAtRest });
+await tap(`${mixerRow} .mixer-mute`);
+await sleep(600);
+const rowMuted = await evaluate(`document.querySelector(${JSON.stringify(mixerRow)}).dataset.muted + "|" + document.querySelector(${JSON.stringify(`${mixerRow} .mixer-mute`)}).getAttribute("aria-pressed")`);
+await tap(`${mixerRow} .mixer-mute`);
+await sleep(600);
+check("son bouton coupe la voie, puis la rétablit", rowMuted === "true|true" && await evaluate(`document.querySelector(${JSON.stringify(mixerRow)}).dataset.muted`) === "false", rowMuted);
+
+// Écoute : une seule sortie ouverte, celle qu'on touche.
+const choices = () => evaluate(`[...document.querySelectorAll('#macro-list .choice-options [role="radio"]')].map(option => option.getAttribute("aria-checked")).join("|")`);
+await tap('#macro-list .choice-options [role="radio"]', 1);
+await sleep(700);
+const secondChosen = await choices();
+await tap('#macro-list .choice-options [role="radio"]', 0);
+await sleep(700);
+const firstChosen = await choices();
+check("toucher une sortie de la tuile « Écoute » l'ouvre et coupe l'autre", secondChosen === "false|true" && firstChosen === "true|false", [secondChosen, firstChosen]);
+for (const key of await evaluate(`[...document.querySelectorAll('#macro-list .choice-options [role="radio"]')].map(option => option.dataset.choice)`)) {
+  await api("/api/set", { target: "bus", index: Number(key.split(":")[1]), param: "mute", value: 0 });
+}
+
+// L'éditeur connaît ces tuiles : l'affichage « État en direct », la tuile de mixage, le sélecteur.
+await tap("#pad-arrange");
+await sleep(400);
+await tap(micTile);
+await sleep(700);
+check("l'éditeur de la tuile « Micro » montre l'affichage « État en direct »", await evaluate(isOpen("settings")) && await picked("macro-display") === "live" && await count("#macro-preview .macro-state") === 2, await picked("macro-display"));
+await tap("#macro-cancel");
+await sleep(400);
+await tap('#macro-list .macro-live[data-live="mixer"]');
+await sleep(700);
+const mixerEditor = { recap: (await texts("#macro-recap-title"))[0], display: await count("#macro-display") };
+await goStep("settings");
+await sleep(300);
+check("l'éditeur d'une tuile de mixage propose ses voies, pas d'affichage de bouton",
+  mixerEditor.recap === "Tuile de mixage · 3 voies" && mixerEditor.display === 0 && await count('#macro-channels [aria-pressed="true"]') === 3 && await visible('[data-action-hint="mixer"]'), mixerEditor);
+await tap("#macro-cancel");
+await sleep(400);
+await tap("#pad-arrange-done");
+await sleep(400);
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

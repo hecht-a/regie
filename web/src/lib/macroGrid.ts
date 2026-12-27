@@ -11,15 +11,29 @@ const AUTO_WIDTH_WIDE = 4;   // bouton « double largeur »
 const AUTO_HEIGHT = 2;
 
 const AUTO_HEIGHT_STRIP = 8;   // une tuile de voie naît haute : il faut de la course à son fader
-export const STRIP_MIN_HEIGHT = 5;
+const STRIP_MIN_HEIGHT = 5;
+// Une tuile de mixage naît large et haute : une ligne par voie.
+const MIXER_SIZE = { w: 6, h: 4 };
+const MIXER_MIN_WIDTH = 4;
+const MIXER_MIN_HEIGHT = 2;
 
 // Une case en direct ou un curseur a besoin de largeur : il naît large, comme un bouton
 // « double largeur ». Hors de la grille (dans un dossier), une tuile de voie est un curseur.
-const startsWide = (macro: Pick<Macro, "kind" | "wide">) => Boolean(macro.wide) || macro.kind === "value" || macro.kind === "fader" || macro.kind === "strip";
+const startsWide = (macro: Pick<Macro, "kind" | "wide">) => Boolean(macro.wide) || macro.kind === "value" || macro.kind === "fader" || macro.kind === "strip" || macro.kind === "mixer" || macro.kind === "choice";
 // Taille d'une case que personne n'a encore rangée.
-const autoSize = (macro: Pick<Macro, "kind" | "wide">) => (macro.kind === "strip"
-  ? { w: AUTO_WIDTH, h: AUTO_HEIGHT_STRIP }
-  : { w: startsWide(macro) ? AUTO_WIDTH_WIDE : AUTO_WIDTH, h: AUTO_HEIGHT });
+function autoSize(macro: Pick<Macro, "kind" | "wide">) {
+  if (macro.kind === "strip") return { w: AUTO_WIDTH, h: AUTO_HEIGHT_STRIP };
+  if (macro.kind === "mixer") return MIXER_SIZE;
+  return { w: startsWide(macro) ? AUTO_WIDTH_WIDE : AUTO_WIDTH, h: AUTO_HEIGHT };
+}
+
+// En deçà, une tuile ne se manie plus : la grille refuse de la réduire davantage. Une tuile
+// de voie garde de la course pour son fader, une tuile de mixage une rangée par voie.
+export function minSize(macro: Pick<Macro, "kind" | "channels">): { minW?: number; minH?: number } {
+  if (macro.kind === "strip") return { minH: STRIP_MIN_HEIGHT };
+  if (macro.kind === "mixer") return { minW: MIXER_MIN_WIDTH, minH: Math.max(MIXER_MIN_HEIGHT, macro.channels?.length ?? 0) };
+  return {};
+}
 
 // Taille à laquelle naît une case de ce type, quand on la glisse sur la grille.
 export const newCellSize = (kind: MacroKind) => autoSize({ kind });
@@ -127,7 +141,7 @@ export function settleFrames(cells: Map<number, MacroCell>, frames: Map<number, 
 // Ce qui décide du placement, en une chaîne : tant qu'elle ne change pas, la grille n'a
 // pas à être recalculée (l'état allumé ou éteint d'un bouton ne la concerne pas).
 export const placementKey = (macros: Macro[]) => macros
-  .map(macro => `${macro.id}:${macro.cell ? `${macro.cell.x},${macro.cell.y},${macro.cell.w},${macro.cell.h}` : macro.kind === "strip" ? "strip" : startsWide(macro) ? "wide" : "auto"}`)
+  .map(macro => `${macro.id}:${macro.cell ? `${macro.cell.x},${macro.cell.y},${macro.cell.w},${macro.cell.h}` : macro.kind === "strip" ? "strip" : macro.kind === "mixer" ? `mixer${macro.channels?.length ?? 0}` : startsWide(macro) ? "wide" : "auto"}`)
   .join(" ");
 
 // La page où se trouve un bouton : la sienne si elle existe encore, sinon la première.

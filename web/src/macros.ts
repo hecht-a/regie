@@ -132,7 +132,9 @@ export function describeMacro(macro: MacroShape) {
       const items = macro.items?.length ?? 0;
       return `Dossier · ${items} bouton${items > 1 ? "s" : ""}`;
     }
-    case "value": return { playing: "Affiche le morceau en cours", level: "Affiche le niveau d'une voie", system: "Affiche la charge du PC" }[macro.value ?? "system"];
+    case "value": return { playing: "Affiche le morceau en cours", level: "Affiche le niveau d'une voie", system: "Affiche la charge du PC", scene: "Affiche la scène active, et rappelle les autres" }[macro.value ?? "system"];
+    case "mixer": return `Tuile de mixage · ${channels}`;
+    case "choice": return `Sélecteur : une seule de ses ${channels} reste ouverte`;
     case "strip": return "Tuile de voie : fader, vumètre et coupure";
     case "fader": return macro.sound ? `Curseur du volume de ${appName(macro.sound)}` : "Curseur du niveau d'une voie";
     case "gain": return `Met ${channels} à ${formatGain(macro.gain ?? 0)}`;

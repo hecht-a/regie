@@ -2,15 +2,17 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { getJSON, post } from "../api";
 import { newCellSize } from "../lib/macroGrid";
-import { useStore, type MacroPreset } from "../store";
+import { LIVING_TILES, READY_BUTTONS, type Prefab } from "../lib/presets";
+import { getState, useStore, type MacroPreset } from "../store";
 import type { AppSound, LiveValue, MacroCell, MacroKind } from "../types";
 import { editMacro, notify, report, showToast } from "../ui";
 import { Glyph } from "./Glyph";
 
 // Tiroir « Ajouter » du pavé, pendant le rangement : ce qu'on peut y poser, rangé par
-// famille. Une tuile se touche, et va à la première place libre de la page ouverte, ou se
+// famille, sous deux onglets : ce qui est prêt à poser, et ce qui se règle d'abord. Une tuile se touche, et va à la première place libre de la page ouverte, ou se
 // glisse sur la grille, à la place voulue. Ce qui n'a rien à régler (une scène, la charge
-// du PC) est posé tel quel ; le reste ouvre l'éditeur sur ses réglages, l'action déjà choisie.
+// du PC) est posé tel quel, comme les tuiles vivantes et les boutons préfaits, qui devinent
+// leurs voies ; le reste ouvre l'éditeur sur ses réglages, l'action déjà choisie.
 
 const LABEL_MAX = 24;         // comme dans l'éditeur de bouton
 const DRAG_THRESHOLD_PX = 8;  // en deçà, c'est un appui
@@ -30,6 +32,7 @@ interface Entry {
   title: string;
   preset?: MacroPreset;   // à régler dans l'éditeur
   ready?: Ready;          // à poser d'un appui
+  prefab?: Prefab;        // à poser d'un appui, à sa taille, déjà réglé d'après le mixeur
 }
 
 // Où tomberait une tuile glissée sur la grille : la case visée, et si elle est libre.
@@ -65,27 +68,46 @@ const BUTTON_ENTRIES: Entry[] = [
 
 const NO_SCENES: string[] = [];
 
-const sizeOf = ({ preset, ready }: Entry) => newCellSize(preset?.action ?? ready?.kind ?? "");
+type Tab = "ready" | "custom";
+const TABS: readonly (readonly [id: Tab, caption: string, hint: string])[] = [
+  ["ready", "Prêts à poser", "Déjà réglés : touche pour poser à la première place libre, ou glisse sur la grille."],
+  ["custom", "À régler", "Touche ou glisse sur la grille : la plupart ouvrent l'éditeur sur leurs réglages."],
+];
+let lastTab: Tab = "ready";   // le tiroir se rouvre sur l'onglet où on l'a laissé
+
+const prefabEntry = (prefab: Prefab): Entry => ({ id: prefab.id, icon: prefab.icon, title: prefab.title, prefab });
+const TILE_ENTRIES = LIVING_TILES.map(prefabEntry);
+const READY_ENTRIES = READY_BUTTONS.map(prefabEntry);
+
+const sizeOf = ({ preset, ready, prefab }: Entry) => prefab?.size ?? newCellSize(preset?.action ?? ready?.kind ?? "");
 
 interface RowsProps {
   page: string;
   onClose: () => void;
   // Ce que la grille dit d'un point de l'écran, pour une tuile de cette taille ; null hors de la grille.
   spotAt: (x: number, y: number, size: Size) => DropSpot | null;
+  // La première place libre de la page pour une tuile de cette taille ; null si la grille est pleine.
+  freeSpot: (size: Size) => MacroCell | null;
   // La case que la grille doit montrer pendant le glissé ; null quand il n'y en a pas.
   onSpot: (spot: DropSpot | null) => void;
 }
 
 // Une tuile du tiroir. Le glissé suit le doigt avec sa propre étiquette ; la tuile reste à sa place.
-function Chip({ entry, page, onClose, spotAt, onSpot }: RowsProps & { entry: Entry }) {
+function Chip({ entry, page, onClose, spotAt, freeSpot, onSpot }: RowsProps & { entry: Entry }) {
   const start = useRef<{ x: number; y: number } | null>(null);
   const dragged = useRef(false);   // le doigt vient de glisser : l'appui qui suit n'en est pas un
   const [ghost, setGhost] = useState<{ x: number; y: number; spot: DropSpot | null } | null>(null);
 
   // `cell` : la place choisie en glissant ; sans elle, la première place libre.
   const add = (cell?: MacroCell) => {
-    const { preset, ready } = entry;
-    if (preset) {
+    const { preset, ready, prefab } = entry;
+    if (prefab) {
+      // Un préfait naît à sa taille : sans place choisie, à la première où il tient.
+      const { macro, about } = prefab.build(getState().view);
+      const place = cell ?? freeSpot(prefab.size);
+      const told = about ? `« ${macro.label} » posé, réglé sur ${about}. Touche-le pour changer.` : `« ${macro.label} » posé sur le pavé`;
+      post("/api/macros/save", { ...macro, page, ...(place && { cell: place }) }).then(notify(told)).catch(report);
+    } else if (preset) {
       // L'éditeur prend la suite, le tiroir se referme.
       onClose();
       editMacro(null, "pad", preset, cell);
@@ -162,6 +184,11 @@ export function PadDrawer(props: RowsProps) {
   const scenes = useStore(state => state.server?.scenes) ?? NO_SCENES;
   // Les applications qui jouent du son sur le PC en ce moment : chacune peut avoir son curseur de volume.
   const [apps, setApps] = useState<AppSound[]>([]);
+  const [tab, setTab] = useState<Tab>(lastTab);
+  const chooseTab = (chosen: Tab) => {
+    lastTab = chosen;
+    setTab(chosen);
+  };
   useEffect(() => {
     getJSON<{ apps: AppSound[] }>("/api/appvolumes").then(({ apps: found }) => setApps(found)).catch(() => setApps([]));
   }, []);
@@ -172,16 +199,28 @@ export function PadDrawer(props: RowsProps) {
     <aside id="pad-drawer" className="pad-drawer" aria-label="Ajouter au pavé">
       <header>
         <h3>Ajouter</h3>
-        <p>Glisse une tuile sur la grille, ou touche-la pour la poser à la première place libre.</p>
+        <div id="pad-drawer-tabs" className="segmented" role="radiogroup" aria-label="Ce que le tiroir propose" data-value={tab}>
+          {TABS.map(([id, caption]) => <button key={id} type="button" role="radio" data-option={id} aria-checked={id === tab} onClick={() => chooseTab(id)}>{caption}</button>)}
+        </div>
+        <p>{TABS.find(([id]) => id === tab)?.[2]}</p>
         <button type="button" id="pad-add-blank" onClick={() => { onClose(); editMacro(null, "pad"); }}>Autre bouton…</button>
         <button type="button" id="pad-drawer-close" className="icon-button" aria-label="Refermer le tiroir" onClick={onClose}><Glyph name="chevron-down" /></button>
       </header>
       <div className="pad-drawer-rows">
-        <Row caption="Voies" entries={CHANNEL_ENTRIES} {...props} />
-        <Row caption="Cases en direct" entries={LIVE_ENTRIES} {...props} />
-        <Row caption="Boutons" entries={BUTTON_ENTRIES} {...props} />
-        <Row caption="Scènes" entries={sceneEntries} {...props} />
-        <Row caption="Applications" entries={appEntries} {...props} />
+        {tab === "ready" ? (
+          <>
+            <Row caption="Tuiles vivantes" entries={TILE_ENTRIES} {...props} />
+            <Row caption="Boutons préfaits" entries={READY_ENTRIES} {...props} />
+            <Row caption="Scènes" entries={sceneEntries} {...props} />
+            <Row caption="Applications" entries={appEntries} {...props} />
+          </>
+        ) : (
+          <>
+            <Row caption="Voies" entries={CHANNEL_ENTRIES} {...props} />
+            <Row caption="Cases en direct" entries={LIVE_ENTRIES} {...props} />
+            <Row caption="Boutons" entries={BUTTON_ENTRIES} {...props} />
+          </>
+        )}
       </div>
     </aside>
   );

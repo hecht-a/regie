@@ -1856,6 +1856,120 @@ main {
 .live-gauge strong { font-variant-numeric: tabular-nums; text-align: right; }
 .live-bar { --share: 0; height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--accent) calc(var(--share) * 100%), var(--groove) 0); }
 
+/* ───────────── Tuiles vivantes ───────────── */
+
+/* Morceau en cours, en grand : dans une grande case, la pochette et le titre prennent la
+   place, les commandes passent dessous. */
+@container (min-width: 380px) and (min-height: 280px) {
+  .macro-cell .macro-live[data-live="playing"] { grid-template-columns: auto minmax(0, 1fr); align-content: space-evenly; gap: 12px 20px; padding: 18px 20px; }
+  .macro-cell .macro-live[data-live="playing"] .live-cover { width: min(44cqh, 36cqw); height: min(44cqh, 36cqw); border-radius: 14px; }
+  .macro-cell .macro-live[data-live="playing"] .live-text { gap: 4px; }
+  .macro-cell .macro-live[data-live="playing"] .live-text strong { display: -webkit-box; overflow: hidden; font-size: 1.55em; line-height: 1.15; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .macro-cell .macro-live[data-live="playing"] .live-text small { font-size: 1.05em; }
+  .macro-cell .macro-live[data-live="playing"] .live-keys { grid-column: 1 / -1; justify-content: center; gap: 18px; }
+  .macro-cell .macro-live[data-live="playing"] .live-keys button { width: 58px; height: 58px; font-size: 26px; }
+  .macro-cell .macro-live[data-live="playing"] .live-keys button[data-key="playPause"] { width: 68px; height: 68px; font-size: 30px; }
+}
+
+/* L'intitulé d'une tuile : discret, au-dessus de ce qu'elle montre. */
+.macro-live:is([data-live="scene"], [data-live="mixer"], [data-live="choice"]) > .live-text small { font-size: 0.8em; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* Scène active : son nom en grand, les autres à portée de doigt. */
+.macro-live[data-live="scene"] { grid-template-rows: auto minmax(0, 1fr); align-content: stretch; gap: 10px; padding: 12px 14px 14px; }
+.live-big { font-size: 1.9em; font-weight: 700; line-height: 1.1; }
+.live-scenes { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; min-height: 0; overflow: hidden auto; scrollbar-width: none; }
+.live-scenes button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: rgb(0 0 0 / 0.22); color: inherit; font: inherit; font-size: 0.92em; font-weight: 600; }
+.live-scenes button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.live-empty { opacity: 0.75; }
+@container (max-height: 130px) {
+  .macro-cell .macro-live[data-live="scene"] { grid-template-rows: minmax(0, 1fr); padding: 8px 10px; }
+  .macro-cell .macro-live[data-live="scene"] > .live-text { display: none; }
+}
+
+/* Mixage : une ligne par voie. Le curseur se glisse comme un fader de la console ; son
+   remplissage dit le niveau réglé, et le vumètre de la voie bouge dedans. */
+.macro-live[data-live="mixer"] { grid-auto-rows: minmax(0, 1fr); grid-template-rows: auto; align-content: stretch; gap: 8px; padding: 12px 14px 14px; }
+.mixer-row { --cap: 6px; display: grid; grid-template-columns: minmax(0, 5.6em) minmax(0, 1fr) 4.4em 44px; align-items: center; gap: 10px; min-height: 0; }
+.mixer-row[data-absent="true"] { color: var(--muted); }
+.mixer-name { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; }
+.mixer-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mixer-name .glyph { flex: none; width: 17px; height: 17px; color: var(--channel, var(--muted)); }
+.mixer-slider { --position: 0; --level: 0; position: relative; height: 100%; min-height: 28px; max-height: 46px; overflow: hidden; border-radius: 10px; background: var(--groove); cursor: ew-resize; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+.mixer-slider:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mixer-fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--position) * 100%); background: color-mix(in srgb, var(--channel, var(--accent)) 34%, transparent); }
+.mixer-level { position: absolute; inset: 0; background: var(--channel, var(--accent)); clip-path: inset(0 calc((1 - min(var(--level), var(--position))) * 100%) 0 0); transition: clip-path 70ms linear; }
+.mixer-knob { position: absolute; top: 4px; bottom: 4px; left: calc(var(--position) * (100% - var(--cap))); width: var(--cap); border-radius: 3px; background: var(--text); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25); }
+.mixer-gain { font-size: 1.05em; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.mixer-gain small { color: var(--muted); font-size: 0.7em; font-weight: 500; }
+.mixer-mute { display: grid; place-items: center; width: 44px; min-height: 40px; height: min(100%, 44px); padding: 0; }
+.mixer-mute .glyph { width: 20px; height: 20px; }
+.mixer-row[data-dragging="true"] .mixer-gain { color: var(--accent); }
+.mixer-row[data-dragging="true"] .mixer-knob { width: 8px; }
+.mixer-row[data-muted="true"] :is(.mixer-name, .mixer-gain) { color: var(--muted); }
+.mixer-row[data-muted="true"] .mixer-fill { background: var(--tick); }
+.mixer-row[data-muted="true"] .mixer-level { background: var(--tick-strong); }
+.mixer-row[data-muted="true"] .mixer-knob { opacity: 0.55; }
+@container (max-width: 340px) {
+  .macro-cell .mixer-row { grid-template-columns: minmax(0, 4.2em) minmax(0, 1fr) 40px; gap: 8px; }
+  .macro-cell .mixer-gain { display: none; }
+  .macro-cell .mixer-mute { width: 40px; }
+}
+
+/* Sélecteur d'écoute : une seule voie ouverte, celle qu'on a touchée. */
+.macro-live[data-live="choice"] { grid-template-rows: auto minmax(0, 1fr); align-content: stretch; gap: 8px; padding: 10px 12px 12px; }
+.choice-options { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 8px; min-height: 0; }
+.choice-options button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 40px; padding: 4px 10px; border: 0; border-radius: 12px; background: rgb(0 0 0 / 0.22); color: inherit; font: inherit; font-weight: 650; }
+.choice-options button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice-options button .glyph { flex: none; width: 20px; height: 20px; }
+.choice-options button[aria-checked="true"] { background: var(--accent); color: #fff; }
+@container (max-height: 80px) {
+  .macro-cell .macro-live[data-live="choice"] { grid-template-rows: minmax(0, 1fr); padding: 6px; }
+  .macro-cell .macro-live[data-live="choice"] > .live-text { display: none; }
+}
+
+/* Bouton de coupure « en direct » : l'état de sa voie en toutes lettres, son vumètre et
+   son niveau. Il reste un bouton : sa couleur et son voyant disent aussi s'il coupe. Hors
+   d'une case du pavé (liste, raccourcis du bandeau), il garde l'allure d'un bouton ordinaire. */
+:is(.macro-cell, .macro-preview) .toggle.macro[data-display="live"] {
+  grid-template: "icon label badge" auto "state state state" minmax(0, 1fr) "meter meter gain" auto / auto minmax(0, 1fr) auto;
+  align-content: stretch;
+  align-items: center;
+  justify-items: start;
+  gap: 4px 8px;
+  padding: 10px 14px 12px;
+  text-align: left;
+  text-transform: none;
+}
+:is(.macro-cell, .macro-preview) .macro[data-display="live"] .macro-icon { grid-area: icon; font-size: 20px; }
+:is(.macro-cell, .macro-preview) .macro[data-display="live"] .macro-label { grid-area: label; max-width: 100%; overflow: hidden; font-size: 0.85em; opacity: 0.85; text-overflow: ellipsis; white-space: nowrap; }
+.macro-state, .macro-meter, .macro-gain, .macro-badge { display: none; }
+:is(.macro-cell, .macro-preview) :is(.macro-state, .macro-meter, .macro-gain, .macro-badge) { display: revert; }
+.macro-state { grid-area: state; font-size: 1.5em; font-weight: 700; line-height: 1.05; }
+.macro-meter { grid-area: meter; justify-self: stretch; }
+.macro-meter[data-muted="true"] .live-meter-level { background: var(--tick-strong); }
+.macro-gain { grid-area: gain; font-size: 0.8em; font-variant-numeric: tabular-nums; opacity: 0.85; white-space: nowrap; }
+/* « À tenir » : à gauche du voyant du bouton, qui occupe le coin. */
+.macro-badge { grid-area: badge; margin-right: 18px; padding: 2px 8px; border-radius: 999px; background: rgb(0 0 0 / 0.22); font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+@container (max-height: 80px) {
+  .macro-cell .toggle.macro[data-display="live"] { grid-template: "icon label state" auto / auto minmax(0, 1fr) auto; padding: 4px 26px 4px 12px; }
+  .macro-cell .macro[data-display="live"] :is(.macro-meter, .macro-gain, .macro-badge) { display: none; }
+  .macro-cell .macro-state { font-size: 1.1em; }
+}
+@container (max-width: 150px) {
+  .macro-cell .toggle.macro[data-display="live"] { padding: 8px 10px 10px; }
+  .macro-cell .macro[data-display="live"] :is(.macro-gain, .macro-badge) { display: none; }
+  .macro-cell .macro-meter { grid-column: 1 / -1; }
+  .macro-cell .macro-state { font-size: 1.25em; }
+}
+@container (min-width: 240px) and (min-height: 200px) {
+  .macro-cell .toggle.macro[data-display="live"] { gap: 8px 10px; padding: 16px 18px 18px; }
+  .macro-cell .macro[data-display="live"] .macro-icon { font-size: 26px; }
+  .macro-cell .macro[data-display="live"] .macro-label { font-size: 16px; }
+  .macro-cell .macro-state { font-size: 46px; }
+  .macro-cell .macro-meter { height: 12px; border-radius: 6px; }
+  .macro-cell .macro-gain { font-size: 15px; }
+}
+
 /* Un bouton qui a une seconde action à l'appui long le dit par trois points. */
 .macro[data-long-press="true"] { -webkit-touch-callout: none; }
 .macro[data-long-press="true"]::before { content: "•••"; position: absolute; right: 8px; bottom: 3px; font-size: 9px; letter-spacing: 1px; opacity: 0.6; }
@@ -1899,7 +2013,7 @@ main {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fader-meter-level, .fader-meter-peak, .patch-meter-level, .patch-meter-peak, .apps-level::after, .live-meter-level { transition: none; }
+  .fader-meter-level, .fader-meter-peak, .patch-meter-level, .patch-meter-peak, .apps-level::after, .live-meter-level, .mixer-level { transition: none; }
   .sheet[open], .sheet[open]::backdrop, .toast, [data-settings-panel] { animation: none; }
 }
 
@@ -2297,6 +2411,9 @@ body[data-view="patch"] .tabs { display: none; }
 .pad-drawer { display: grid; flex: none; gap: 10px; max-height: 46%; margin-top: 8px; padding: 12px 16px 14px; overflow: hidden auto; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); scrollbar-width: none; }
 .pad-drawer header { display: flex; align-items: center; gap: 12px; }
 .pad-drawer h3 { margin: 0; font-size: 17px; }
+.pad-drawer .segmented { flex: none; background: var(--control); }
+.pad-drawer .segmented button { min-height: 36px; padding: 0 14px; white-space: nowrap; }
+.pad-drawer .segmented button[aria-checked="true"] { background: var(--accent); color: #fff; }
 .pad-drawer header p { flex: 1; min-width: 0; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.25; }
 .pad-drawer-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 16px; }
 .pad-drawer h4 { margin: 0; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }

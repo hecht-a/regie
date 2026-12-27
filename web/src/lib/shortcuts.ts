@@ -3,8 +3,8 @@ import type { Macro, MacroKind } from "../types";
 // Raccourcis du bandeau : quelques boutons du pavé, gardés sous la main sur toutes les
 // pages, et repris sur l'écran de repos.
 
-// Ce qui ne tient pas dans le bandeau : un titre, une case en direct, un curseur, une tuile de voie, un dossier.
-const TOO_BIG: readonly MacroKind[] = ["label", "value", "fader", "strip", "folder"];
+// Ce qui ne tient pas dans le bandeau : un titre, une case en direct, un curseur, une tuile, un dossier.
+const TOO_BIG: readonly MacroKind[] = ["label", "value", "fader", "strip", "folder", "mixer", "choice"];
 
 export const canBeShortcut = (macro: Macro) => !TOO_BIG.includes(macro.kind ?? "");
 
