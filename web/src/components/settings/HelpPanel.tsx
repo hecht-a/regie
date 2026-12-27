@@ -89,7 +89,9 @@ export function HelpPanel() {
       <dt>Icône seule, taille, couleur allumé</dt>
       <dd>À l'étape « Apparence », sous « Plus d'options » : « Affichage » cache le libellé ou l'icône, « Taille » grossit l'icône et le texte ou les ajuste à la case, et une seconde couleur peut marquer le bouton quand il est allumé.</dd>
       <dt>Savoir ce qui marche chez toi</dt>
-      <dd>Rubrique Régie, « Lancer le diagnostic » : chaque fonction est essayée sur ton Voicemeeter et ton PC, sans rien changer à ton mixage. « Voir le journal » montre ce que Régie a noté sur le PC.</dd>
+      <dd>Rubrique Régie, « Lancer le diagnostic » : chaque fonction est essayée sur ton Voicemeeter et ton PC, sans rien changer à ton mixage. « Voir le journal » montre ce que Régie a noté sur le PC, démarrage après démarrage.</dd>
+      <dt>Démarrage avec le PC</dt>
+      <dd>Rubrique Régie, l'interrupteur « Lancer Régie à l'ouverture de session Windows » : Régie démarre alors sans fenêtre, avec son icône près de l'horloge. La ligne sous l'interrupteur dit si Windows l'a désactivé de son côté (Gestionnaire des tâches, onglet Démarrage) ; le rallumer ici le réactive.</dd>
       <dt>Changer l'ordre des voies</dt>
       <dd>Rubrique Voies, « Réorganiser les voies », puis glisse chaque voie à sa place.</dd>
     </dl>

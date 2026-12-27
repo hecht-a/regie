@@ -130,6 +130,9 @@ export interface AppSound {
   peak: number;          // niveau instantané, de 0 à 1
 }
 
+// Où en est le lancement de Régie à l'ouverture de session Windows.
+export type AutostartState = "on" | "off" | "disabled" | "elsewhere" | "unknown";
+
 // Résultat d'un essai du diagnostic.
 export interface Check {
   group: string;

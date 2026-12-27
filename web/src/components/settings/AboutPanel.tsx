@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { errorMessage, getJSON, post, postForJSON } from "../../api";
 import { useSecondTap } from "../../hooks/useSecondTap";
 import { useStore } from "../../store";
-import type { Check, UpdateStatus } from "../../types";
+import type { AutostartState, Check, UpdateStatus } from "../../types";
 import { report, showToast } from "../../ui";
 
 function describeUpdate(update: UpdateStatus) {
@@ -84,7 +84,46 @@ function Diagnostic() {
   );
 }
 
-// Rubrique « Régie » : version installée, mise à jour, relance du moteur audio, diagnostic.
+const AUTOSTART_TEXTS: Record<AutostartState, string> = {
+  on: "Régie démarre avec le PC, sans fenêtre.",
+  off: "Régie ne démarre pas toute seule : il faut la lancer à la main.",
+  disabled: "Windows l'a désactivé (Gestionnaire des tâches, onglet Démarrage) : rallume l'interrupteur pour le réactiver.",
+  elsewhere: "L'inscription vise un autre fichier que celui qui tourne : rallume l'interrupteur pour la corriger.",
+  unknown: "Disponible sous Windows seulement.",
+};
+
+// Lancement à l'ouverture de session Windows : son état, relu à chaque ouverture des
+// réglages, et l'interrupteur qui l'active ou le retire.
+function Autostart() {
+  const open = useStore(state => state.settings.open);
+  const [state, setState] = useState<AutostartState | null>(null);
+  const read = useCallback(() => {
+    getJSON<{ state: AutostartState }>("/api/autostart").then(({ state: found }) => setState(found)).catch(report);
+  }, []);
+  useEffect(() => {
+    if (open) read();
+  }, [open, read]);
+  const change = (enabled: boolean) => {
+    post("/api/autostart", { enabled })
+      .then(() => showToast(enabled ? "Régie démarrera avec le PC" : "Régie ne démarrera plus avec le PC"))
+      .catch(report)
+      .finally(read);
+  };
+  return (
+    <>
+      <h3>Démarrage</h3>
+      <label className="editor-line switch-line">
+        <span className="editor-line-text">
+          <b>Lancer Régie à l'ouverture de session Windows</b>
+          <small id="autostart-status" role="status">{state === null ? "Lecture en cours…" : AUTOSTART_TEXTS[state]}</small>
+        </span>
+        <input id="autostart" type="checkbox" role="switch" checked={state === "on"} disabled={state === null || state === "unknown"} onChange={event => change(event.target.checked)} />
+      </label>
+    </>
+  );
+}
+
+// Rubrique « Régie » : version installée, mise à jour, démarrage, relance du moteur audio, diagnostic.
 export function AboutPanel() {
   const open = useStore(state => state.settings.open);
   const [status, setStatus] = useState("Vérification de la version…");
@@ -152,6 +191,7 @@ export function AboutPanel() {
           {applyArmed ? "Redémarrer Régie ?" : "Installer la mise à jour"}
         </button>
       </div>
+      <Autostart />
       <h3>Voicemeeter</h3>
       <p className="settings-hint">À utiliser quand un périphérique audio a décroché. Le son se coupe un instant.</p>
       <button

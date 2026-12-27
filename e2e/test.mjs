@@ -2873,6 +2873,29 @@ await api("/api/set", { target: "strip", index: 4, param: "gain", value: 0 });
 await sleep(500);
 check("les cases de l'essai quittent le pavé", (await cellIds()).every(id => !made.includes(id) && !mine.includes(id)), [mine, made]);
 
+// Version 0.29.1 : lancement à l'ouverture de session, réglé depuis les réglages.
+section("Démarrage avec le PC");
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='app']");
+await sleep(300);
+const autostart = () => evaluate(`({ on: document.getElementById("autostart").checked, off: document.getElementById("autostart").disabled, text: document.getElementById("autostart-status").textContent })`);
+const startupBefore = await autostart();
+check("la rubrique dit que Régie ne démarre pas toute seule", !startupBefore.on && !startupBefore.off && startupBefore.text.includes("à la main"), startupBefore);
+await tap("#autostart");
+await sleep(400);
+const startupOn = await autostart();
+check("l'interrupteur active le lancement, et la rubrique le dit", startupOn.on && startupOn.text.includes("démarre avec le PC") && (await texts("#toast"))[0] === "Régie démarrera avec le PC", startupOn);
+await tap("#diagnostic-run");
+await sleep(1500);
+const startupCheck = await evaluate(`[...document.querySelectorAll("#diagnostic-list li")].filter(line => line.textContent.includes("ouverture de session")).map(line => line.dataset.status + " " + line.textContent).join("|")`);
+check("le diagnostic confirme que Régie démarre avec le PC", startupCheck.startsWith("ok") && startupCheck.includes("actif"), startupCheck);
+await tap("#autostart");
+await sleep(400);
+const startupOff = await autostart();
+check("l'éteindre le retire", !startupOff.on && startupOff.text.includes("à la main"), startupOff);
+check("une demande ne porte ni fichier ni argument", await page.api("/api/autostart", { enabled: true, path: "C:/autre.exe" }) === 400);
+await leave("settings");
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 
