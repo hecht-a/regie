@@ -2436,6 +2436,22 @@ body[data-view="patch"] .tabs { display: none; }
 /* La pochette donne sa teinte à une lueur, en bas de l'écran. */
 .rest[data-cover] { background: radial-gradient(120% 80% at 50% 110%, color-mix(in srgb, var(--cover) 42%, #000) 0%, #000 70%); }
 .rest[open] { display: grid; place-items: center; }
+/* Le glissé qui referme l'écran appartient à la page, pas au navigateur. */
+.rest[data-exit="swipe"] { touch-action: none; }
+/* Ses boutons gardent les teintes sombres, quel que soit le thème de l'appareil. */
+.rest {
+  color-scheme: dark;
+  --bg: #0e1114; --panel: #161b21; --strip: #1b2129; --control: #1a2027; --groove: #090c0f;
+  --line: #2a323c; --text: #c6ced7; --muted: #8f99a5; --accent: #4c9aff; --accent-ink: #4c9aff;
+  --fill: #2f5f9e; --mute: #e5484d; --solo: #f5a524; --on-solo: #231a05; --meter-low: #37d67a;
+}
+.rest-pull { display: grid; place-items: center; transition: transform 220ms ease, opacity 220ms ease; }
+.rest-pull[data-pulling] { transition: none; }
+.rest-shortcuts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: min(560px, 86vw); margin-top: 22px; }
+.rest-shortcuts .toggle.macro { flex: none; width: 96px; height: 64px; min-height: 0; gap: 2px; padding: 4px 6px; border-radius: 14px; font-size: 12px; font-weight: 650; line-height: 1.15; opacity: 0.9; }
+.rest-shortcuts .macro-icon { font-size: 22px; }
+.rest-shortcuts .macro-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rest .toast { z-index: 1; }
 .rest-content { display: grid; justify-items: center; gap: 10px; padding: 24px; text-align: center; transition: transform 2s ease; }
 .rest-clock { color: #c6ced7; font-size: clamp(76px, 22vw, 230px); font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
 .rest-date { margin: 0; font-size: clamp(16px, 2.4vw, 24px); }
@@ -2449,7 +2465,15 @@ body[data-view="patch"] .tabs { display: none; }
 .rest-keys { display: flex; gap: 10px; }
 .rest-keys button { display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; background: #171c22; color: #c6ced7; font-size: 22px; }
 .rest .live-progress-bar { background: #1d232a; }
-.rest-hint { margin: 32px 0 0; font-size: 13px; opacity: 0.55; }
+.rest-hint { display: grid; justify-items: center; gap: 2px; margin: 32px 0 0; font-size: 13px; opacity: 0.55; }
+.rest-hint .glyph { width: 22px; height: 22px; }
+.rest-hint[data-nudged] { animation: rest-nudge 700ms ease; }
+@keyframes rest-nudge {
+  30% { opacity: 1; transform: translateY(-12px); }
+  60% { opacity: 1; transform: translateY(0); }
+}
+.look-choices.rest-exits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rest-exits button { min-height: 44px; }
 
 /* Choix du délai avant l'écran de repos. */
 .look-choices.rest-delays { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -2620,6 +2644,25 @@ body[data-view="patch"] .tabs { display: none; }
   .shortcuts .macro-icon { font-size: 18px; }
   .shortcuts .macro-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .shortcuts .macro::after { top: 4px; right: 4px; width: 6px; height: 6px; }
+  /* Sans le morceau en cours, les raccourcis occupent le milieu du bandeau. */
+  .player-strip[data-player="off"] { justify-content: center; }
+  .player-strip[data-player="off"] .shortcuts { padding-left: 0; border-left: 0; }
+  /* Quatre ou cinq raccourcis : le morceau cède de la place, le choix du lecteur tient en un bouton. */
+  .player-strip[data-compact] { gap: 10px; }
+  .player-strip[data-compact] .strip-text { flex-basis: 150px; }
+  .player-strip[data-compact] .shortcuts { padding-left: 10px; }
+  .strip-players[data-compact] { flex: none; }
+  .strip-players[data-compact] button { max-width: 150px; padding: 0 10px 0 12px; }
+  .strip-players[data-compact] .glyph { flex: none; width: 14px; height: 14px; }
+  /* Pendant le rangement du pavé : des emplacements, où déposer un bouton. */
+  .shortcut-slot { display: grid; place-items: center; width: 66px; height: 48px; border-radius: 12px; outline: 2px dashed var(--tick); outline-offset: -2px; color: var(--muted); touch-action: none; }
+  .shortcut-slot:not([data-empty]) { cursor: grab; }
+  .shortcut-slot .toggle.macro { pointer-events: none; }
+  .shortcut-slot[data-empty] .glyph { width: 18px; height: 18px; }
+  .shortcut-slot[data-dormant] .toggle.macro { opacity: 0.4; }
+  .shortcut-slot[data-dragging] .toggle.macro { opacity: 0.35; }
+  .shortcut-slot[data-target="ok"] { outline: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  .shortcut-slot[data-target="no"] { outline: 2px solid var(--mute); background: color-mix(in srgb, var(--mute) 18%, transparent); }
 
   /* Sur fond clair, MUTE et SOLO se détachent mal du groupe : un filet les cerne. */
   :root[data-theme="light"] .channel .toggle { box-shadow: inset 0 0 0 1px var(--tick); }

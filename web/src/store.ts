@@ -32,13 +32,31 @@ export type UiFont = "regie" | "system";
 export const UI_FONTS: readonly UiFont[] = ["regie", "system"];
 const storedFont = () => UI_FONTS.find(font => font === readStored(STORAGE_KEYS.font)) ?? "regie";
 
-// Boutons du bandeau, sur cet appareil : leurs numéros ; nul tant que rien n'a été choisi.
-export const SHORTCUT_COUNT = 3;
+// Raccourcis du bandeau, sur cet appareil : leurs numéros, dans l'ordre des emplacements ;
+// nul tant que rien n'a été choisi. Le bandeau en montre de trois à cinq.
+export const SHORTCUT_COUNTS = [3, 4, 5] as const;
+export const SHORTCUT_COUNT_MAX = 5;
 function storedShortcuts(): number[] | null {
   const stored = readStored(STORAGE_KEYS.shortcuts);
   if (stored === null) return null;
-  return stored.split(",").map(Number).filter(id => Number.isInteger(id) && id > 0).slice(0, SHORTCUT_COUNT);
+  return stored.split(",").map(Number).filter(id => Number.isInteger(id) && id > 0).slice(0, SHORTCUT_COUNT_MAX);
 }
+function storedShortcutCount(): number {
+  const count = Number(readStored(STORAGE_KEYS.shortcutCount));
+  return SHORTCUT_COUNTS.find(choice => choice === count) ?? SHORTCUT_COUNTS[0];
+}
+
+// Emplacement du bandeau que vise un bouton tenu au-dessus, pendant le rangement du pavé.
+// `fits` : ce bouton peut devenir un raccourci.
+export interface ShortcutDrop {
+  slot: number;
+  fits: boolean;
+}
+
+// Façon de quitter l'écran de repos : un glissé vers le haut, ou un simple appui.
+export type RestExit = "swipe" | "tap";
+export const REST_EXITS: readonly RestExit[] = ["swipe", "tap"];
+const storedRestExit = () => REST_EXITS.find(exit => exit === readStored(STORAGE_KEYS.restExit)) ?? "swipe";
 
 // Voie épinglée au bord gauche de la console, sur cet appareil.
 export interface PinnedChannel {
@@ -90,7 +108,11 @@ export interface AppState {
   resting: boolean;                   // l'écran de repos est affiché
   theme: Theme;                       // sur cet appareil
   font: UiFont;                       // sur cet appareil
-  shortcuts: number[] | null;         // boutons du bandeau, sur cet appareil ; nul : les premiers
+  shortcuts: number[] | null;         // raccourcis du bandeau, sur cet appareil ; nul : les premiers
+  shortcutCount: number;              // emplacements de raccourci du bandeau, sur cet appareil
+  shortcutDrop: ShortcutDrop | null;  // emplacement visé par un bouton tenu au-dessus du bandeau
+  stripPlayer: boolean;               // sur cet appareil, le bandeau montre le morceau en cours
+  restExit: RestExit;                 // sur cet appareil, le geste qui quitte l'écran de repos
   consoleMacros: boolean;             // sur cet appareil, la colonne de boutons à droite de la console
 }
 
@@ -147,6 +169,10 @@ let state: AppState = {
   theme: storedTheme(),
   font: storedFont(),
   shortcuts: storedShortcuts(),
+  shortcutCount: storedShortcutCount(),
+  shortcutDrop: null,
+  stripPlayer: readStored(STORAGE_KEYS.stripPlayer) !== "0",
+  restExit: storedRestExit(),
   consoleMacros: readFlag(STORAGE_KEYS.consoleMacros),
 };
 

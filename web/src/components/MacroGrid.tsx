@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
-import ReactGridLayout, { noCompactor, type Compactor, type Layout } from "react-grid-layout";
+import { createPortal } from "react-dom";
+import ReactGridLayout, { noCompactor, type Compactor, type EventCallback, type Layout } from "react-grid-layout";
 import { GridBackground } from "react-grid-layout/extras";
 import { post } from "../api";
 import { useElementSize } from "../hooks/useElementSize";
@@ -11,9 +12,10 @@ import { PALETTES } from "../lib/look";
 import { MACRO_GRID_COLUMNS, MACRO_GRID_ROWS, STRIP_MIN_HEIGHT, cellsOverlap, pageOf, placeMacros, placementKey, unfoldFolder } from "../lib/macroGrid";
 import { arrangeMacros, saveMacro } from "../macros";
 import { folderItems, placedMacros } from "../lib/folders";
+import { canBeShortcut, shortcutSlotAt } from "../lib/shortcuts";
 import { useStore } from "../store";
 import type { Macro, MacroCell, PadPalette } from "../types";
-import { editMacro, notify, report, setArranging, setPadPage, showToast } from "../ui";
+import { editMacro, notify, placeShortcut, report, setArranging, setPadPage, setShortcutDrop, showToast } from "../ui";
 import { MacroButton, MacroFace } from "./MacroButton";
 import { PadDrawer, type DropSpot, type Size } from "./PadDrawer";
 import { StripTile } from "./StripTile";
@@ -286,6 +288,20 @@ interface ArrangedProps {
   onToggle: (id: number) => void;
 }
 
+// Où est le doigt, ou le pointeur, d'après l'événement que la grille transmet.
+function pointOf(event: Event) {
+  const source = (event as TouchEvent).changedTouches?.[0] ?? (event as MouseEvent);
+  return { x: source.clientX, y: source.clientY };
+}
+
+// Un bouton tenu au-dessus du bandeau : son étiquette suit le doigt, la grille le retient chez elle.
+interface Carried {
+  x: number;
+  y: number;
+  label: string;
+  fits: boolean;
+}
+
 // Pendant le rangement, un bouton se déplace mais n'agit pas : le toucher sans le glisser
 // ouvre son éditeur, ou le sélectionne quand la sélection est en cours.
 function ArrangedMacro({ macro, selecting, selected, onToggle }: ArrangedProps) {
@@ -314,6 +330,8 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
   const [adding, setAdding] = useState(false);
   const board = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<DropSpot | null>(null);   // case visée par une tuile glissée du tiroir
+  const [carried, setCarried] = useState<Carried | null>(null);
+  const [resets, setResets] = useState(0);   // dépôts sur le bandeau : la grille reprend son rangement
 
   // Ni case pour un bouton masqué, ni pour un bouton rangé dans un dossier. Un bouton en
   // sommeil garde la sienne pendant le rangement, pour rester à portée.
@@ -381,6 +399,36 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
   };
 
   const saveLayout = (next: Layout) => arrangeMacros(page, members, next.map(({ i, x, y, w, h }) => ({ id: Number(i), x, y, w, h })));
+
+  // Glissé jusqu'au bandeau du bas, un bouton devient un raccourci : il ne bouge pas sur le pavé.
+  const shortcutAt = (event: Event, id: string | undefined) => {
+    const point = pointOf(event);
+    const slot = shortcutSlotAt(point.x, point.y);
+    const macro = slot === null ? undefined : macros.find(candidate => String(candidate.id) === id);
+    return slot !== null && macro ? { ...point, slot, macro } : null;
+  };
+  const followDrag: EventCallback = (_layout, _from, item, _placeholder, event) => {
+    const over = shortcutAt(event, item?.i);
+    const fits = over !== null && canBeShortcut(over.macro);
+    setCarried(over && { x: over.x, y: over.y, label: over.macro.label, fits });
+    setShortcutDrop(over && { slot: over.slot, fits });
+  };
+  const endDrag: EventCallback = (next, _from, item, _placeholder, event) => {
+    const over = shortcutAt(event, item?.i);
+    setCarried(null);
+    setShortcutDrop(null);
+    if (!over) {
+      saveLayout(next);
+      return;
+    }
+    setResets(count => count + 1);
+    if (!canBeShortcut(over.macro)) {
+      showToast("Cette case ne tient pas dans le bandeau", "error");
+      return;
+    }
+    placeShortcut(over.macro.id, over.slot);
+    showToast(`« ${over.macro.label} » est dans le bandeau`);
+  };
   const toggle = (id: number) => setSelection(current => (current.includes(id) ? current.filter(other => other !== id) : [...current, id]));
 
   const children = useMemo(() => [
@@ -433,7 +481,7 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
             {spot && <div id="pad-drop" className="pad-drop" data-free={spot.free} style={cellStyle(spot.cell, size.width, rowHeight)} />}
             {band && <div id="folder-band" className="folder-band" style={bandStyle(band.cell, band.folder, size.width, rowHeight)} />}
             <ReactGridLayout
-              key={page}
+              key={`${page}:${resets}`}
               width={size.width}
               layout={layout}
               gridConfig={grid}
@@ -441,7 +489,8 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
               dragConfig={{ enabled: editable, bounded: true, threshold: DRAG_THRESHOLD_PX }}
               resizeConfig={{ enabled: editable, handles: ["se"] }}
               style={arranging ? { minHeight: gridHeight(rows, rowHeight) } : undefined}
-              onDragStop={saveLayout}
+              onDrag={followDrag}
+              onDragStop={endDrag}
               onResizeStop={saveLayout}
             >
               {children}
@@ -449,6 +498,10 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
           </div>
         )}
       </div>
+      {carried && createPortal(
+        <span id="shortcut-ghost" className="pad-drawer-ghost" data-free={carried.fits} style={{ left: carried.x, top: carried.y }} aria-hidden="true">{carried.label}</span>,
+        document.body,
+      )}
       {editable && !selecting && adding && <PadDrawer page={page} onClose={() => setAdding(false)} spotAt={spotAt} onSpot={setSpot} />}
     </section>
   );

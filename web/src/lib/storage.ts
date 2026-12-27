@@ -15,6 +15,9 @@ export const STORAGE_KEYS = {
   theme: "regie-theme",
   font: "regie-font",
   shortcuts: "regie-shortcuts",
+  shortcutCount: "regie-shortcut-count",
+  stripPlayer: "regie-strip-player",
+  restExit: "regie-rest-exit",
   consoleMacros: "regie-console-macros",
 } as const;
 

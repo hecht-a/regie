@@ -90,6 +90,7 @@ export const ICONS: Record<string, Icon> = {
   "trash": { label: "Supprimer", body: '<path d="M4.5 7h15"/><path d="M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2"/><path d="M6.5 7l.8 11a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-11"/><path d="M10.2 11v5M13.8 11v5"/>' },
   "plus": { label: "Plus", body: '<path d="M12 5v14M5 12h14"/>' },
   "chevron-down": { label: "Déplier", body: '<path d="M6 9.5l6 6 6-6"/>' },
+  "chevron-up": { label: "Replier", body: '<path d="M6 14.5l6-6 6 6"/>' },
   "chevron-left": { label: "Retour", body: '<path d="M14.5 6l-6 6 6 6"/>' },
   "image": { label: "Image", body: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3.5 17l5-5 4 4 3-3 5 5"/><circle cx="15.5" cy="9" r="1.5" fill="currentColor"/>' },
 };

@@ -1,8 +1,8 @@
 import { BUTTON_SHAPES, BUTTON_STYLES } from "../../lib/look";
-import { canBeShortcut, shortcutMacros, toggledShortcuts } from "../../lib/shortcuts";
-import { SHORTCUT_COUNT, useStore, type IconStroke, type Theme, type UiFont } from "../../store";
+import { canBeShortcut, shortcutSlots, toggledShortcuts } from "../../lib/shortcuts";
+import { SHORTCUT_COUNTS, useStore, type IconStroke, type RestExit, type Theme, type UiFont } from "../../store";
 import type { Macro, MacroShape } from "../../types";
-import { setConsoleMacros, setFont, setIconStroke, setLayoutLock, setPadShape, setPadStyle, setRestDelay, setResting, setShortcuts, setTheme } from "../../ui";
+import { setConsoleMacros, setFont, setIconStroke, setLayoutLock, setPadShape, setPadStyle, setRestDelay, setRestExit, setResting, setShortcutCount, setShortcuts, setStripPlayer, setTheme } from "../../ui";
 import { Glyph } from "../Glyph";
 import { MacroFace } from "../MacroButton";
 
@@ -45,11 +45,17 @@ const SAMPLES: readonly (MacroShape & { on?: boolean })[] = [
 
 const NO_MACROS: Macro[] = [];
 
-// Les boutons du bandeau du bas : trois au plus, pris parmi ceux du pavé.
+const REST_EXITS: readonly (readonly [exit: RestExit, caption: string])[] = [
+  ["swipe", "Un glissé vers le haut"],
+  ["tap", "Un simple appui"],
+];
+
+// Les raccourcis du bandeau du bas, pris parmi les boutons du pavé.
 function ShortcutChoices() {
   const macros = useStore(state => state.server?.macros) ?? NO_MACROS;
   const chosen = useStore(state => state.shortcuts);
-  const shown = shortcutMacros(macros, chosen).map(macro => macro.id);
+  const count = useStore(state => state.shortcutCount);
+  const shown = shortcutSlots(macros, chosen, count).map(macro => macro.id);
   const choices = macros.filter(canBeShortcut);
   if (choices.length === 0) return <p className="settings-hint">Aucun bouton pour l'instant : ils se créent dans la rubrique « Macros ».</p>;
   return (
@@ -57,7 +63,7 @@ function ShortcutChoices() {
       {choices.map(macro => {
         const on = shown.includes(macro.id);
         return (
-          <button key={macro.id} type="button" data-id={macro.id} aria-pressed={on} disabled={!on && shown.length >= SHORTCUT_COUNT} onClick={() => setShortcuts(toggledShortcuts(macros, chosen, macro.id))}>
+          <button key={macro.id} type="button" data-id={macro.id} aria-pressed={on} disabled={!on && shown.length >= count} onClick={() => setShortcuts(toggledShortcuts(macros, chosen, macro.id, count))}>
             {macro.label}
           </button>
         );
@@ -75,6 +81,9 @@ export function InterfacePanel() {
   const theme = useStore(state => state.theme);
   const font = useStore(state => state.font);
   const consoleMacros = useStore(state => state.consoleMacros);
+  const shortcutCount = useStore(state => state.shortcutCount);
+  const stripPlayer = useStore(state => state.stripPlayer);
+  const restExit = useStore(state => state.restExit);
   return (
     <div className="interface-panel">
       <p className="settings-hint">Ces réglages valent pour cet appareil seulement.</p>
@@ -138,10 +147,26 @@ export function InterfacePanel() {
           ))}
         </div>
       </div>
+      <label className="editor-line switch-line">
+        <span className="editor-line-text">
+          <b>Morceau en cours dans le bandeau du bas</b>
+          <small>Sur tablette ; sans lui, le bandeau ne garde que les raccourcis</small>
+        </span>
+        <input id="strip-player" type="checkbox" role="switch" checked={stripPlayer} onChange={event => setStripPlayer(event.target.checked)} />
+      </label>
       <div className="field">
-        <span id="shortcut-caption">Boutons du bandeau du bas, sur tablette ({SHORTCUT_COUNT} au plus)</span>
+        <span id="shortcut-count-caption">Raccourcis du bandeau</span>
+        <div id="shortcut-counts" className="look-choices" role="radiogroup" aria-labelledby="shortcut-count-caption">
+          {SHORTCUT_COUNTS.map(count => (
+            <button key={count} type="button" role="radio" data-count={count} aria-checked={count === shortcutCount} onClick={() => setShortcutCount(count)}>{count}</button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span id="shortcut-caption">Boutons en raccourci ({shortcutCount} au plus)</span>
         <ShortcutChoices />
       </div>
+      <p className="settings-hint">Les raccourcis se choisissent aussi sur le pavé : pendant « Organiser », glisse un bouton sur un emplacement du bandeau, ou un raccourci hors du bandeau pour le retirer. Ils sont repris sur l'écran de repos. Au-delà de trois, le choix du lecteur tient en un seul bouton.</p>
       <label className="editor-line switch-line">
         <span className="editor-line-text">
           <b>Colonne de boutons dans la console</b>
@@ -165,7 +190,15 @@ export function InterfacePanel() {
           <button type="button" id="rest-now" className="rest-now" onClick={() => setResting(true)}>Afficher maintenant</button>
         </div>
       </div>
-      <p className="settings-hint">L'écran de repos s'assombrit et montre l'heure et le morceau en cours ; un appui le referme. Il ne peut pas empêcher la tablette de se mettre en veille : pour qu'il reste affiché, règle son verrouillage automatique sur « Jamais ». Un bouton du pavé peut aussi l'afficher (action « Écran de repos »).</p>
+      <div className="field">
+        <span id="rest-exit-caption">Quitter l'écran de repos</span>
+        <div id="rest-exits" className="look-choices rest-exits" role="radiogroup" aria-labelledby="rest-exit-caption">
+          {REST_EXITS.map(([exit, caption]) => (
+            <button key={exit} type="button" role="radio" data-exit={exit} aria-checked={exit === restExit} onClick={() => setRestExit(exit)}>{caption}</button>
+          ))}
+        </div>
+      </div>
+      <p className="settings-hint">L'écran de repos s'assombrit et montre l'heure, le morceau en cours et les raccourcis du bandeau, qui agissent sans le quitter. Un glissé vers le haut le referme : un appui égaré n'y fait rien. Il ne peut pas empêcher la tablette de se mettre en veille : pour qu'il reste affiché, règle son verrouillage automatique sur « Jamais ». Un bouton du pavé peut aussi l'afficher (action « Écran de repos »).</p>
       <p className="settings-hint">Un bouton peut garder son propre style ou sa propre forme : dans son éditeur, à l'étape « Apparence », sous « Plus d'options ». La palette de couleurs se choisit page par page, sur le pavé, depuis « Organiser ».</p>
       <p className="settings-hint">Plus le trait est épais, mieux une icône se lit de loin ; trop épais, les petites se bouchent. Un émoji choisi à la place d'une icône ne change pas.</p>
     </div>

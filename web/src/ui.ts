@@ -1,8 +1,9 @@
 import { errorMessage } from "./api";
 import { folderItems } from "./lib/folders";
 import type { PadShape, PadStyle } from "./lib/look";
+import { placedShortcut, shortcutSlots } from "./lib/shortcuts";
 import { STORAGE_KEYS, store, storeFlag } from "./lib/storage";
-import { getState, setState, SHORTCUT_COUNT, type AppState, type IconStroke, type MacroPreset, type PinnedChannel, type Screen, type SettingsTab, type ShownTab, type Theme, type UiFont } from "./store";
+import { getState, setState, SHORTCUT_COUNT_MAX, type RestExit, type ShortcutDrop, type AppState, type IconStroke, type MacroPreset, type PinnedChannel, type Screen, type SettingsTab, type ShownTab, type Theme, type UiFont } from "./store";
 import type { Bank, LinkSelection, MacroCell } from "./types";
 
 // Actions sur l'interface elle-même : messages, vues, fenêtres, verrou.
@@ -146,6 +147,10 @@ export function setRestDelay(restDelay: number) {
   setState({ restDelay });
 }
 export const setResting = (resting: boolean) => setState({ resting });
+export function setRestExit(restExit: RestExit) {
+  store(STORAGE_KEYS.restExit, restExit);
+  setState({ restExit });
+}
 
 export function setTheme(theme: Theme) {
   store(STORAGE_KEYS.theme, theme);
@@ -157,11 +162,36 @@ export function setFont(font: UiFont) {
   setState({ font });
 }
 
-// Boutons du bandeau : trois au plus, dans l'ordre où ils ont été choisis.
+// Raccourcis du bandeau, dans l'ordre de leurs emplacements.
 export function setShortcuts(shortcuts: number[]) {
-  const kept = shortcuts.slice(0, SHORTCUT_COUNT);
+  const kept = shortcuts.slice(0, SHORTCUT_COUNT_MAX);
   store(STORAGE_KEYS.shortcuts, kept.join(","));
   setState({ shortcuts: kept });
+}
+
+const shortcutIds = () => {
+  const { server, shortcuts, shortcutCount } = getState();
+  return shortcutSlots(server?.macros ?? [], shortcuts, shortcutCount).map(macro => macro.id);
+};
+// Un bouton déposé sur un emplacement du bandeau, ou un raccourci glissé hors du bandeau.
+export const placeShortcut = (id: number, slot: number) => setShortcuts(placedShortcut(shortcutIds(), id, slot));
+export const removeShortcut = (id: number) => setShortcuts(shortcutIds().filter(other => other !== id));
+
+// L'emplacement visé pendant un glissé ; rien ne change tant que le doigt reste sur le même.
+export function setShortcutDrop(shortcutDrop: ShortcutDrop | null) {
+  const current = getState().shortcutDrop;
+  if (current?.slot === shortcutDrop?.slot && current?.fits === shortcutDrop?.fits) return;
+  setState({ shortcutDrop });
+}
+
+// Bandeau au choix : le nombre de raccourcis, et le morceau en cours ou non.
+export function setShortcutCount(shortcutCount: number) {
+  store(STORAGE_KEYS.shortcutCount, String(shortcutCount));
+  setState({ shortcutCount });
+}
+export function setStripPlayer(stripPlayer: boolean) {
+  storeFlag(STORAGE_KEYS.stripPlayer, stripPlayer);
+  setState({ stripPlayer });
 }
 
 // Colonne de boutons à droite de la console : en plus du bandeau, pour qui la préfère.

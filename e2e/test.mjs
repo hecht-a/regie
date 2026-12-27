@@ -2177,6 +2177,8 @@ check("désépinglée, elle retrouve sa banque", await pinnedIndex() === -1 && a
 const restOpen = () => evaluate(`document.getElementById("rest").open`);
 const restDelay = () => evaluate(`document.querySelector('#rest-delays [aria-checked="true"]')?.dataset.minutes ?? ""`);
 const restPlaying = () => evaluate(`document.querySelector('#rest [data-key="playPause"]').getAttribute("aria-pressed")`);
+// On le quitte d'un glissé vers le haut, parti d'un bord où rien ne se touche.
+const leaveRest = async () => { await page.drag(12, 420, 12, 160, 6); await sleep(200); };
 await tap("#settings-open");
 await tap("#settings [data-settings-tab='interface']");
 check("l'écran de repos est d'origine sur « Jamais »", await restDelay() === "0" && !(await restOpen()), await restDelay());
@@ -2192,8 +2194,10 @@ check("ses commandes agissent sur le lecteur sans le refermer", await restOpen()
 await tap('#rest [data-key="playPause"]');
 await sleep(1200);
 await tap("#rest-clock");
-await sleep(400);
-check("un appui ailleurs le referme, et l'on retrouve les réglages", !(await restOpen()) && await page.visible("#rest-delays"));
+await sleep(300);
+check("un appui ailleurs ne le referme plus", await restOpen());
+await leaveRest();
+check("un glissé vers le haut le referme, et l'on retrouve les réglages", !(await restOpen()) && await page.visible("#rest-delays"));
 await tap('#rest-delays [data-minutes="5"]');
 check("le délai choisi est retenu sur cet appareil", await restDelay() === "5" && await evaluate(`localStorage.getItem("regie-rest-delay")`) === "5", await restDelay());
 await leave("settings");
@@ -2204,8 +2208,7 @@ await sleep(1500);
 const restedEarly = await restOpen();
 await sleep(2600);
 check("sans appui pendant le délai, l'écran de repos s'affiche de lui-même", !restedEarly && await restOpen(), restedEarly);
-await tap("#rest-clock");
-await sleep(500);
+await leaveRest();
 const restedAgainEarly = await restOpen();
 await sleep(3600);
 check("refermé, il revient après un nouveau délai sans appui", !restedAgainEarly && await restOpen(), restedAgainEarly);
@@ -2222,9 +2225,8 @@ check("le bouton d'écran de repos porte une icône de lune sans qu'on la choisi
 await tapMacro("Repos e2e");
 await sleep(600);
 check("un bouton « Écran de repos » l'affiche depuis le pavé", await restOpen());
-await tap("#rest-clock");
-await sleep(400);
-check("et un appui rend le pavé", !(await restOpen()) && (await padLabels()).includes("Repos e2e"));
+await leaveRest();
+check("et un glissé rend le pavé", !(await restOpen()) && (await padLabels()).includes("Repos e2e"));
 
 section("Coquille de la tablette : rail, bandeau, groupes de voies, thème");
 await page.device(1180, 820);
@@ -2693,8 +2695,7 @@ await sleep(400);
 await tap("#rest-open");
 await sleep(500);
 check("la lune de la barre affiche l'écran de repos", await evaluate(`document.getElementById("rest").open`) === true);
-await tap("#rest-clock");
-await sleep(400);
+await leaveRest();
 
 // Téléphone : rien de la coquille.
 await page.device(390, 844);
@@ -2783,8 +2784,7 @@ await pressNamed("Repos 29");
 await sleep(1500);
 const restLook = await evaluate(`(rest => ({ open: rest.open, cover: rest.hasAttribute("data-cover"), glow: getComputedStyle(rest).backgroundImage.startsWith("radial-gradient") }))(document.getElementById("rest"))`);
 check("l'écran de repos s'éclaire d'une lueur de la même teinte", restLook.open && restLook.cover && restLook.glow, restLook);
-await tap("#rest-clock");
-await sleep(400);
+await leaveRest();
 
 // Bouton « un cran ».
 await pressNamed("Cran 29");
@@ -2907,6 +2907,138 @@ check("la page ouverte sur « #appairage » montre le QR code et le lien en gran
 await tap("#pairing-large-close");
 await sleep(300);
 check("refermé, il ne revient pas au rechargement", await largePairing() === null && await evaluate(`location.hash`) === "");
+
+// Version 0.30.0 : bandeau au choix, bouton glissé sur le bandeau, raccourcis et glissé sur l'écran de repos.
+section("Bandeau au choix et écran de repos");
+const STRIP_KEYS = ["regie-shortcuts", "regie-shortcut-count", "regie-strip-player", "regie-rest-exit", "regie-rest-delay"];
+await page.device(1180, 820);
+await evaluate(`${JSON.stringify(STRIP_KEYS)}.forEach(key => localStorage.removeItem(key))`);
+await api("/api/macros/save", { index: 74, label: "Bandeau A", mode: "pulse" });
+await api("/api/macros/save", { index: 75, label: "Bandeau B", mode: "pulse" });
+await api("/api/macros/save", { index: 76, label: "Bandeau C", mode: "toggle" });
+await api("/api/macros/save", { index: 77, label: "Bandeau D", mode: "pulse" });
+await api("/api/macros/save", { label: "Bandeau large", kind: "value", value: "system" });
+await page.reload();
+await sleep(900);
+await hidePairing();
+// Le pavé, sur sa première page, en cours de rangement. Un second appui sur le rail le quitterait.
+const arrangePad = async () => {
+  if (!(await visible("#pad-arrange"))) await tap("#pad-toggle");
+  await sleep(700);
+  if (await count(".macro-pad [role='tab']")) await tap(".macro-pad [role='tab']");
+  await tap("#pad-arrange");
+  await sleep(500);
+};
+await arrangePad();
+const stripIds = await evaluate(`Object.fromEntries(["A", "B", "C", "D", "large"].map(name => [name, Number([...document.querySelectorAll("#macro-list .macro-cell")].find(cell => cell.textContent.includes("Bandeau " + name))?.dataset.id)]))`);
+check("les boutons de l'essai sont sur le pavé", Object.values(stripIds).every(Number.isInteger), stripIds);
+await evaluate(`localStorage.setItem("regie-shortcuts", "${stripIds.A},${stripIds.B}")`);
+await page.reload();
+await sleep(900);
+await hidePairing();
+
+// Le bandeau au choix, dans Réglages › Interface.
+const strip = () => evaluate(`(band => ({
+  shown: band !== null,
+  compact: band?.hasAttribute("data-compact") ?? false,
+  player: document.getElementById("strip-title") !== null,
+  pills: document.querySelectorAll("#strip-players button").length,
+  shortcuts: [...document.querySelectorAll("#shortcuts .macro-label")].map(label => label.textContent).join("|"),
+  fits: band ? band.scrollWidth <= band.clientWidth : true,
+}))(document.getElementById("player-strip"))`);
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='interface']");
+const stripAtFirst = await strip();
+check("d'origine : trois raccourcis au plus, le morceau en cours, un bouton par lecteur", await evaluate(`document.querySelector('#shortcut-counts [aria-checked="true"]').dataset.count`) === "3"
+  && await evaluate(`document.getElementById("strip-player").checked`) && stripAtFirst.player && !stripAtFirst.compact && stripAtFirst.pills === 2 && stripAtFirst.shortcuts === "Bandeau A|Bandeau B", stripAtFirst);
+await tap('#shortcut-counts [data-count="5"]');
+await sleep(300);
+for (const name of ["C", "D"]) await evaluate(`document.querySelector('#shortcut-choices button[data-id="${stripIds[name]}"]').click()`);
+await sleep(300);
+const stripAtFive = await strip();
+check("à cinq, le bandeau porte quatre raccourcis sans déborder, et le choix du lecteur tient en un bouton", stripAtFive.compact && stripAtFive.pills === 1 && stripAtFive.fits
+  && stripAtFive.shortcuts === "Bandeau A|Bandeau B|Bandeau C|Bandeau D" && await evaluate(`localStorage.getItem("regie-shortcut-count")`) === "5", stripAtFive);
+const titleBefore = (await texts("#strip-title"))[0];
+await tap("#strip-players button");
+await sleep(1500);
+check("ce bouton passe au lecteur suivant", (await texts("#strip-title"))[0] !== titleBefore, [titleBefore, await texts("#strip-title")]);
+await tap("#strip-players button");
+await sleep(1200);
+await tap("#strip-player");
+await sleep(300);
+const stripAlone = await strip();
+check("sans le morceau en cours, le bandeau ne garde que les raccourcis", stripAlone.shown && !stripAlone.player && stripAlone.shortcuts.split("|").length === 4 && await evaluate(`localStorage.getItem("regie-strip-player")`) === "0", stripAlone);
+await tap("#strip-player");
+await tap('#shortcut-counts [data-count="4"]');
+await sleep(300);
+check("la rubrique Interface ne glisse pas de côté avec ces réglages", (await slidesSideways()).length === 0, await slidesSideways());
+await evaluate(`localStorage.setItem("regie-shortcuts", "${stripIds.A},${stripIds.B}")`);
+await page.reload();
+await sleep(900);
+await hidePairing();
+
+// Un bouton du pavé glissé sur le bandeau, pendant « Organiser ».
+await arrangePad();
+const slots = () => evaluate(`[...document.querySelectorAll("#shortcuts [data-slot]")].map(slot => slot.dataset.id ?? "-").join(",")`);
+const slotBox = slot => box(`#shortcuts [data-slot="${slot}"]`);
+const padFace = name => `#macro-list .macro-cell[data-id="${stripIds[name]}"]`;
+const dragToSlot = async (from, slot) => {
+  const to = await slotBox(slot);
+  await page.drag(from.x, from.y, to.x, to.y, 20);
+  await sleep(300);
+};
+check("pendant le rangement, le bandeau montre ses quatre emplacements, vides compris", await slots() === `${stripIds.A},${stripIds.B},-,-`, await slots());
+const placeD = await box(padFace("D"));
+await dragToSlot(placeD, 0);
+const placeDAfter = await box(padFace("D"));
+check("un bouton glissé sur un emplacement pris le remplace", await slots() === `${stripIds.D},${stripIds.B},-,-` && await lastToast() === "« Bandeau D » est dans le bandeau", [await slots(), await lastToast()]);
+check("il garde sa place sur le pavé", Math.abs(placeDAfter.x - placeD.x) < 2 && Math.abs(placeDAfter.y - placeD.y) < 2, [placeD, placeDAfter]);
+await dragToSlot(await box(padFace("C")), 3);
+check("sur un emplacement vide, il s'ajoute à la suite", await slots() === `${stripIds.D},${stripIds.B},${stripIds.C},-`, await slots());
+await dragToSlot(await box(padFace("large")), 1);
+check("une case trop grande pour le bandeau est refusée", await slots() === `${stripIds.D},${stripIds.B},${stripIds.C},-` && await lastToast() === "Cette case ne tient pas dans le bandeau", [await slots(), await lastToast()]);
+await dragToSlot(await slotBox(0), 2);
+check("deux raccourcis échangent leur place d'un glissé", await slots() === `${stripIds.C},${stripIds.B},${stripIds.D},-`, await slots());
+const leaving = await slotBox(1);
+await page.drag(leaving.x, leaving.y, leaving.x, leaving.y - 320, 16);
+await sleep(300);
+check("glissé hors du bandeau, un raccourci le quitte", await slots() === `${stripIds.C},${stripIds.D},-,-` && await lastToast() === "« Bandeau B » quitte le bandeau", [await slots(), await lastToast()]);
+check("le choix est retenu sur l'appareil, dans l'ordre", await evaluate(`localStorage.getItem("regie-shortcuts")`) === `${stripIds.C},${stripIds.D}`);
+await tap("#pad-arrange-done");
+await sleep(400);
+check("le rangement terminé, le bandeau montre ces raccourcis", (await strip()).shortcuts === "Bandeau C|Bandeau D", await strip());
+
+// Écran de repos : les raccourcis agissent, un glissé vers le haut le referme.
+const resting = () => evaluate(`document.getElementById("rest").open`);
+const swipeUp = async distance => { await page.drag(12, 420, 12, 420 - distance, 6); await sleep(200); };
+await tap("#rest-open");
+await sleep(600);
+const restFaces = await evaluate(`[...document.querySelectorAll("#rest-shortcuts .macro-label")].map(label => label.textContent).join("|")`);
+check("l'écran de repos reprend les raccourcis du bandeau", await resting() && restFaces === "Bandeau C|Bandeau D" && (await texts("#rest-hint"))[0].includes("Glisse vers le haut"), [restFaces, await texts("#rest-hint")]);
+const restToggle = "#rest-shortcuts .macro";   // « Bandeau C », le premier
+await tap(restToggle);
+await sleep(900);
+check("un raccourci agit sans quitter l'écran de repos", await resting() && await pressed(restToggle), await pressed(restToggle));
+await tap(restToggle);
+await sleep(600);
+await tap("#rest-clock");
+check("un appui ailleurs ne le referme pas, et l'indication se rappelle", await resting() && await evaluate(`document.getElementById("rest-hint").hasAttribute("data-nudged")`));
+await swipeUp(30);
+check("un glissé trop court non plus", await resting());
+await swipeUp(240);
+check("un glissé vers le haut le referme", !(await resting()));
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='interface']");
+await tap('#rest-exits [data-exit="tap"]');
+await tap("#rest-now");
+await sleep(600);
+check("au choix, le simple appui revient, et l'indication le dit", await resting() && (await texts("#rest-hint"))[0].includes("Touche l'écran") && await evaluate(`localStorage.getItem("regie-rest-exit")`) === "tap", await texts("#rest-hint"));
+await tap("#rest-clock");
+await sleep(400);
+check("il referme alors l'écran de repos", !(await resting()));
+await tap('#rest-exits [data-exit="swipe"]');
+await leave("settings");
+await evaluate(`${JSON.stringify(STRIP_KEYS)}.forEach(key => localStorage.removeItem(key))`);
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
