@@ -356,7 +356,18 @@ l'empêcher de se mettre en veille, les navigateurs réservent cette fonction au
    tourne.
 
 Régie tourne sans fenêtre, avec une icône dans la zone de notification (près de
-l'horloge) : un clic ouvre la télécommande sur le PC, un clic droit propose de quitter.
+l'horloge). Le navigateur ne s'ouvre qu'au tout premier lancement, pour relier un
+appareil ; ensuite Régie démarre en silence, et une bulle le signale quand on l'a lancée
+à la main. Un clic sur l'icône ouvre la télécommande sur le PC. Un clic droit propose :
+
+- **Ouvrir dans le navigateur** ;
+- **Afficher le QR code** : la page s'ouvre sur le QR code en grand, à scanner ;
+- **Afficher et copier le lien** : le lien à ouvrir sur la tablette, copié au passage ;
+- **Lancer à l'ouverture de session**, coché quand c'est actif ;
+- **Vérifier les mises à jour**, qui propose d'installer la nouvelle version s'il y en a une ;
+- **Quitter**.
+
+Relancer `regie.exe` alors qu'elle tourne déjà ouvre simplement la télécommande.
 
 Si une ancienne version nommée `voicemeeter-remote-web.exe` était installée, ses réglages
 (code d'accès, scènes, voies masquées) sont repris au premier lancement de `regie.exe`.
@@ -391,7 +402,7 @@ jour » lui repose la question tout de suite.
 | Option | Effet |
 | --- | --- |
 | `--listen :8787` | Adresse et port d'écoute |
-| `--background` | Démarre sans ouvrir le navigateur (utilisé par le lancement automatique) |
+| `--background` | Démarre sans bulle ni navigateur (utilisé par le lancement automatique) |
 | `--demo` | Simule un Voicemeeter Potato, pour essayer l'interface sans Voicemeeter |
 | `--dll <chemin>` | Chemin de `VoicemeeterRemote64.dll` si la détection échoue |
 | `--ip-links` | Affiche les liens par adresse IP, pour un appareil qui ne résout pas les noms en `.local` (certains Android anciens) |

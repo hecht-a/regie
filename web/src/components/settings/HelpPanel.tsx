@@ -92,6 +92,8 @@ export function HelpPanel() {
       <dd>Rubrique Régie, « Lancer le diagnostic » : chaque fonction est essayée sur ton Voicemeeter et ton PC, sans rien changer à ton mixage. « Voir le journal » montre ce que Régie a noté sur le PC, démarrage après démarrage.</dd>
       <dt>Démarrage avec le PC</dt>
       <dd>Rubrique Régie, l'interrupteur « Lancer Régie à l'ouverture de session Windows » : Régie démarre alors sans fenêtre, avec son icône près de l'horloge. La ligne sous l'interrupteur dit si Windows l'a désactivé de son côté (Gestionnaire des tâches, onglet Démarrage) ; le rallumer ici le réactive.</dd>
+      <dt>L'icône de Régie, sur le PC</dt>
+      <dd>Régie démarre sans ouvrir le navigateur. Près de l'horloge de Windows, un clic sur son icône ouvre la télécommande ; un clic droit propose le QR code en grand, le lien (copié au passage), le lancement à l'ouverture de session, la vérification des mises à jour et « Quitter ».</dd>
       <dt>Changer l'ordre des voies</dt>
       <dd>Rubrique Voies, « Réorganiser les voies », puis glisse chaque voie à sa place.</dd>
     </dl>
