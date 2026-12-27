@@ -285,7 +285,9 @@ runtime à installer.
   en vue console, retenue par appareil.
 - **Écran de repos** : après un délai sans appui réglé par appareil (Réglages › Interface),
   ou à la demande (« Afficher maintenant », bouton d'action « Écran de repos »), l'écran
-  passe au noir avec l'heure, le morceau en cours et ses commandes. La page étant servie
+  passe au noir avec l'heure, le morceau en cours, ses commandes et les raccourcis du
+  bandeau, qui agissent sans le quitter. On en sort d'un glissé vers le haut : un appui
+  égaré ne le referme pas (le simple appui reste au choix, par appareil). La page étant servie
   en HTTP simple, elle ne peut pas retenir la veille de l'appareil : c'est son
   verrouillage automatique qu'il faut régler sur « Jamais ».
 - **Image d'un bouton** : une photo ou un logo de l'appareil à la place de l'icône, dans
@@ -303,8 +305,15 @@ runtime à installer.
   entrées matérielles, entrées virtuelles, sorties. Le téléphone garde sa barre et ses
   onglets.
 - **Bandeau du bas** (tablette) : le morceau en cours, ses commandes, le choix du lecteur,
-  et trois boutons du pavé gardés sous la main sur toutes les pages. Ils se choisissent
-  par appareil dans Réglages › Interface ; sans choix, ce sont les trois premiers.
+  et quelques boutons du pavé gardés en raccourci sur toutes les pages. Il se règle par
+  appareil, dans Réglages › Interface : trois à cinq raccourcis (au-delà de trois, le choix
+  du lecteur tient en un bouton qui passe au suivant), avec ou sans le morceau en cours.
+  Les raccourcis se choisissent dans la même rubrique, ou sur le pavé : pendant
+  « Organiser », le bandeau montre ses emplacements, un bouton glissé dessus devient un
+  raccourci (sans bouger du pavé), deux raccourcis s'échangent d'un glissé, et un
+  raccourci glissé hors du bandeau le quitte. Un titre, une case en direct, un curseur,
+  une tuile de voie ou un dossier n'y tiennent pas. Sans choix, ce sont les premiers boutons du
+  pavé.
 - **Colonne de boutons et poignée** : sur tablette, la console laisse toute la largeur aux
   voies. « Colonne de boutons dans la console » (Réglages › Interface, par appareil)
   ramène tous les boutons à droite des voies ; une poignée se glisse alors entre les deux
