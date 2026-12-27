@@ -61,6 +61,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/eq", s.protect(s.setEQ))
 	mux.HandleFunc("POST /api/diagnostic", s.protect(s.diagnostic))
 	mux.HandleFunc("GET /api/log", s.protect(s.log))
+	mux.HandleFunc("GET /api/autostart", s.protect(s.autostartState))
+	mux.HandleFunc("POST /api/autostart", s.protect(s.setAutostart))
 	mux.HandleFunc("GET /api/appvolumes", s.protect(s.appVolumes))
 	mux.HandleFunc("GET /api/appvolumes/icon", s.protect(s.appVolumeIcon))
 	mux.HandleFunc("POST /api/appvolume", s.protect(s.appVolume))
@@ -364,6 +366,29 @@ func (s *Server) log(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write([]byte(text))
+}
+
+// autostartState dit si Régie démarrera à la prochaine ouverture de session.
+func (s *Server) autostartState(w http.ResponseWriter, _ *http.Request) {
+	state, err := s.hub.autostart.State()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]AutostartState{"state": state})
+}
+
+// setAutostart active ou retire le lancement à l'ouverture de session. Le programme
+// inscrit est celui qui tourne : la demande ne porte qu'un oui ou un non.
+func (s *Server) setAutostart(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Enabled bool `json:"enabled"`
+	}
+	if decode(w, r, &request) {
+		reply(w, s.hub.autostart.Set(request.Enabled))
+	}
 }
 
 // appVolumes donne les applications du mélangeur de volume de Windows, détectées à

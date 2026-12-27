@@ -13,6 +13,8 @@ var errWindowsOnly = errors.New("disponible uniquement sous Windows (utiliser --
 func openRemote(string) (Remote, error) { return nil, errWindowsOnly }
 func installAutostart() error           { return errWindowsOnly }
 func uninstallAutostart() error         { return errWindowsOnly }
+func newAutostart(string) Autostart     { return noAutostart{} }
+func repairAutostart(string)            {}
 func openBrowser(url string)            { fmt.Println("Ouvrir :", url) }
 func showMessage(title, text string)    { fmt.Printf("%s : %s\n", title, text) }
 func runTray(string, func())            {}

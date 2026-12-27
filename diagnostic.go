@@ -83,6 +83,9 @@ func (h *Hub) Diagnose(ctx context.Context) ([]Check, error) {
 	} else {
 		checks = append(checks, passed(groupPC, "Mélangeur de volume de Windows", plural(len(apps), "application y joue du son", "applications y jouent du son")))
 	}
+	if check, known := diagnoseAutostart(h.autostart); known {
+		checks = append(checks, check)
+	}
 	return checks, nil
 }
 

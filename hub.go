@@ -69,6 +69,7 @@ type Hub struct {
 	monitor       SystemMonitor             // mesure la charge du PC ; fixé avant Run
 	lastSystem    time.Time                 // dernière mesure envoyée aux interfaces
 	appMixer      AppMixer                  // règle le volume des applications du PC ; fixé avant Run
+	autostart     Autostart                 // lancement à l'ouverture de session ; fixé avant Run
 	dropped       []string                  // réglages que ce Voicemeeter n'a pas voulu lire, à la connexion
 	player        NowPlaying                // lit le morceau en cours sur le PC ; fixé avant Run
 	track         Track                     // dernier morceau diffusé
@@ -120,6 +121,7 @@ func NewHub(remote Remote, store ConfigStore) (*Hub, error) {
 		media:         noMediaKeys{},
 		monitor:       noMonitor{},
 		appMixer:      noAppMixer{},
+		autostart:     noAutostart{},
 		player:        noPlayer{},
 		images:        newImageStore(store.directory()),
 		muteHolds:     map[int]muteHold{},

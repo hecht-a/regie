@@ -68,16 +68,16 @@ func run() error {
 		return err
 	}
 	logPath := filepath.Join(directory, "server.log")
-	if logFile, err := os.Create(logPath); err == nil {
+	if logFile, err := openLog(logPath); err == nil {
 		defer logFile.Close()
-		log.SetOutput(logFile)
+		startLog(logFile, *background, *afterUpdate)
 	}
 	token, err := loadToken(filepath.Join(directory, "token"))
 	if err != nil {
 		return err
 	}
 
-	_, port, err := net.SplitHostPort(*listen)
+	host, port, err := net.SplitHostPort(*listen)
 	if err != nil {
 		return fmt.Errorf("adresse d'écoute invalide : %w", err)
 	}
@@ -96,7 +96,13 @@ func run() error {
 		listener, err = net.Listen("tcp", *listen)
 	}
 	if err != nil {
+		// Rien ne répond sur ce port : il n'est pas pris par une autre copie, Windows le
+		// refuse. Le dire, plutôt que de s'arrêter sans un mot au démarrage du PC.
+		if !alreadyServing(host, port) {
+			return fmt.Errorf("écoute impossible sur le port %s : %w", port, err)
+		}
 		// Port occupé : la télécommande tourne déjà, on se contente de l'afficher.
+		log.Print("Régie tourne déjà : cette copie s'arrête")
 		if !*background {
 			openBrowser(localURL)
 		}
@@ -125,7 +131,12 @@ func run() error {
 	}
 	// La démo n'ouvre aucune application : elle fait semblant, avec un faux menu Démarrer.
 	hub.launcher, hub.media, hub.monitor, hub.appMixer, hub.player = newLauncher(), newMediaKeys(), newSystemMonitor(), newAppMixer(), newPlayer()
+	hub.autostart = newAutostart(executable)
+	if !*demo {
+		repairAutostart(executable)
+	}
 	if *demo {
+		hub.autostart = &demoAutostart{}
 		player := newDemoPlayer()
 		hub.launcher, hub.media, hub.monitor, hub.appMixer = &demoLauncher{}, &demoMediaKeys{onPress: player.press}, &demoMonitor{started: time.Now()}, newDemoAppMixer()
 		hub.player = player
