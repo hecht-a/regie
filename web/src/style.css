@@ -1316,43 +1316,6 @@ main {
 .editor-line[aria-expanded="true"] > .glyph { transform: rotate(180deg); }
 .editor-line-action { flex: none; min-height: 40px; padding: 0 8px; border: 0; background: transparent; color: var(--accent); font-size: 13px; font-weight: 650; }
 .switch-line { padding-left: 12px; }
-.switch-line input {
-  position: relative;
-  flex: none;
-  width: 46px;
-  height: 28px;
-  margin: 0;
-  border-radius: 14px;
-  background: var(--control);
-  appearance: none;
-  -webkit-appearance: none;
-}
-.switch-line input::before {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--muted);
-  content: "";
-  transition: transform 0.12s;
-}
-.switch-line input:checked { background: var(--accent); }
-.switch-line input:checked::before { background: #fff; transform: translateX(18px); }
-.segmented { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); }
-.segmented button {
-  min-width: 0;
-  min-height: 40px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13.5px;
-  font-weight: 600;
-}
-.segmented button[aria-checked="true"] { background: var(--control); color: var(--text); }
 .editor-recap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px; border-radius: 14px; background: var(--bg); }
 /* L'aperçu prend la largeur de ses boutons, un ou deux ; le résumé, ce qui reste. */
 /* Une liste de boutons se mesure d'habitude sur sa propre largeur (double largeur des
@@ -2411,9 +2374,6 @@ body[data-view="patch"] .tabs { display: none; }
 .pad-drawer { display: grid; flex: none; gap: 10px; max-height: 46%; margin-top: 8px; padding: 12px 16px 14px; overflow: hidden auto; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); scrollbar-width: none; }
 .pad-drawer header { display: flex; align-items: center; gap: 12px; }
 .pad-drawer h3 { margin: 0; font-size: 17px; }
-.pad-drawer .segmented { flex: none; background: var(--control); }
-.pad-drawer .segmented button { min-height: 36px; padding: 0 14px; white-space: nowrap; }
-.pad-drawer .segmented button[aria-checked="true"] { background: var(--accent); color: #fff; }
 .pad-drawer header p { flex: 1; min-width: 0; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.25; }
 .pad-drawer-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 16px; }
 .pad-drawer h4 { margin: 0; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
@@ -3035,3 +2995,26 @@ body[data-view="patch"] .tabs { display: none; }
   /* La colonne de boutons de la console cède sa place au panneau. */
   .stage-body:has(> .side:not([hidden])) main:not(.is-pad) > :is(.splitter, #macros) { display: none; }
 }
+
+/* ───────────── Animations (composants React Bits, dossier bits) ───────────── */
+
+/* Étincelles au toucher : chaque bouton annonce la couleur des siennes. */
+.macro, .live-scenes button, .choice-options button { --spark: var(--accent); }
+.macro[data-color] { --spark: var(--channel); }
+
+/* La lumière d'un bouton allumé passe sous son contenu, au-dessus de son fond. */
+:is(.macro, .live-scenes button):has(> .star-light) { position: relative; isolation: isolate; }
+
+/* Interrupteur et bande de choix : les tailles et la graisse de Régie. */
+.switch-line .squish-switch-root { flex: none; }
+div.rubber-segment { display: grid; --rs-idle: 1; }
+.rubber-segment .rubber-segment__item { min-width: 0; height: 40px; padding: 0 4px; font-size: 13.5px; font-weight: 600; letter-spacing: 0; }
+.pad-drawer div.rubber-segment { flex: none; }
+.pad-drawer .rubber-segment .rubber-segment__item { height: 36px; padding: 0 14px; }
+
+/* Écran de repos : l'aurore sous le contenu ; l'horloge garde sa police et sa graisse. */
+.rest .rest-aurora { position: absolute; inset: 0; }
+.rest-pull { position: relative; z-index: 1; }
+
+/* Chiffres roulants : la taille et la graisse de ce qui les porte. */
+:is(.strip-tile-gain, .mixer-gain, .rest-clock) .counter { font: inherit; }

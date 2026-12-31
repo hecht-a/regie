@@ -11,6 +11,7 @@ import { appIconUrl, holdMacro, MEDIA_KEYS, pulseMacro, releaseMacro, switchMacr
 import { useStore } from "../store";
 import type { Macro, MacroShape } from "../types";
 import { setResting, showToast, toggleFolder } from "../ui";
+import { ActiveLight } from "./ActiveLight";
 import { Glyph, IconMark } from "./Glyph";
 import { FaderCell, ValueCell } from "./LiveCells";
 import { ChoiceTile, MixerTile, MuteLive, SceneCell } from "./LivingTiles";
@@ -108,6 +109,7 @@ export function MacroFace({ macro, label, active, ...attributes }: FaceProps) {
       <span className="macro-icon"><MacroIcon macro={macro} active={active} /></span>
       <span className="macro-label">{label ?? macro.label}</span>
       {display === "live" && <MuteLive macro={macro} />}
+      {active && <ActiveLight />}
     </button>
   );
 }

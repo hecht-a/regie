@@ -20,6 +20,10 @@ interface Meter {
 }
 
 const meters: Record<Bank, Set<Meter>> = { strips: new Set(), buses: new Set() };
+let loudestBus = METER_FLOOR_DB;   // la sortie la plus forte, au dernier relevé
+
+// Le niveau de la sortie la plus forte, de 0 à 1 : de quoi faire suivre le son à un décor.
+export const outputLevel = () => toFraction(loudestBus);
 
 // À poser en `ref` sur l'élément qui montre le niveau d'une voie : il reçoit --level
 // (niveau instantané) et --peak (crête tenue), de 0 à 1, et dit s'il y a du signal.
@@ -51,6 +55,7 @@ function showLevel(meter: Meter, tenths: number) {
 }
 
 export function applyLevels(levels: Levels) {
+  loudestBus = levels.b.reduce((loudest, tenths) => Math.max(loudest, tenths / 10), METER_FLOOR_DB);
   for (const meter of meters.strips) showLevel(meter, levels.s[meter.index] ?? METER_FLOOR_DB * 10);
   for (const meter of meters.buses) showLevel(meter, levels.b[meter.index] ?? METER_FLOOR_DB * 10);
 }

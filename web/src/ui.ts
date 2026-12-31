@@ -135,6 +135,17 @@ export function setLayoutLock(layoutLock: boolean) {
   setState(current => ({ layoutLock, arranging: current.arranging && !layoutLock, reordering: current.reordering && !layoutLock }));
 }
 
+// Les effets animés, et le fond de l'écran de repos : au choix de chaque appareil.
+export function setAnimations(animations: boolean) {
+  storeFlag(STORAGE_KEYS.animations, animations);
+  setState({ animations });
+}
+
+export function setRestAurora(restAurora: boolean) {
+  storeFlag(STORAGE_KEYS.restAurora, restAurora);
+  setState({ restAurora });
+}
+
 // Voie épinglée : elle sort de sa banque et reste au bord gauche de la console pendant que
 // les autres défilent. Une seule à la fois, retenue sur cet appareil.
 export function setPinned(pinned: PinnedChannel | null) {

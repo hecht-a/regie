@@ -4,6 +4,7 @@ import { useSecondTap } from "../../hooks/useSecondTap";
 import { useStore } from "../../store";
 import type { AutostartState, Check, UpdateStatus } from "../../types";
 import { report, showToast } from "../../ui";
+import { Toggle } from "../Controls";
 
 function describeUpdate(update: UpdateStatus) {
   const current = `Version ${update.current}`;
@@ -117,7 +118,7 @@ function Autostart() {
           <b>Lancer Régie à l'ouverture de session Windows</b>
           <small id="autostart-status" role="status">{state === null ? "Lecture en cours…" : AUTOSTART_TEXTS[state]}</small>
         </span>
-        <input id="autostart" type="checkbox" role="switch" checked={state === "on"} disabled={state === null || state === "unknown"} onChange={event => change(event.target.checked)} />
+        <Toggle id="autostart" label="Lancer Régie à l'ouverture de session Windows" checked={state === "on"} disabled={state === null || state === "unknown"} onChange={change} />
       </label>
     </>
   );

@@ -2,13 +2,15 @@ import { useMemo, type CSSProperties } from "react";
 import { post } from "../api";
 import { useFaderDrag } from "../hooks/useFaderDrag";
 import { colorProps } from "../lib/color";
-import { displayName, formatGain, formatNumber, GAIN_MAX, GAIN_MIN, toFraction } from "../lib/format";
+import { displayName, formatGain, GAIN_MAX, GAIN_MIN, toFraction } from "../lib/format";
 import { iconName } from "../lib/icons";
 import { meterRef } from "../meters";
 import { toggle } from "../mixer";
 import { getState, useStore } from "../store";
 import type { Bank, ChannelRef, Macro, MacroShape } from "../types";
 import { notify, openSheet, report } from "../ui";
+import { ActiveLight } from "./ActiveLight";
+import { GainReadout } from "./GainReadout";
 import { Glyph } from "./Glyph";
 import { Shell } from "./LiveCells";
 
@@ -31,7 +33,7 @@ export function SceneCell({ macro }: { macro: Macro }) {
       <span className="live-text"><small>{macro.label}</small><strong className="live-big">{active || "Aucune"}</strong></span>
       {scenes.length > 0 ? (
         <span className="live-scenes" role="group" aria-label="Rappeler une scène">
-          {scenes.map(scene => <button key={scene} type="button" data-scene={scene} aria-pressed={scene === active} onClick={() => recall(scene)}>{scene}</button>)}
+          {scenes.map(scene => <button key={scene} type="button" data-scene={scene} aria-pressed={scene === active} onClick={() => recall(scene)}>{scene}{scene === active && <ActiveLight />}</button>)}
         </span>
       ) : <small className="live-empty">Aucune scène enregistrée : crées-en une dans la rubrique Scènes.</small>}
     </Shell>
@@ -77,7 +79,7 @@ function MixerRow({ target }: { target: ChannelRef }) {
         <span className="mixer-level" />
         <span className="mixer-knob" />
       </div>
-      <output className="mixer-gain">{formatNumber(channel.gain)}<small> dB</small></output>
+      <GainReadout className="mixer-gain" gain={channel.gain} still={fader.dragging} />
       <button type="button" className="toggle mute mixer-mute" aria-pressed={channel.mute} aria-label={`Couper ${name}`} onClick={() => toggle(bank, index, "mute")}>
         <Glyph name={channel.mute ? "mute" : "volume"} />
       </button>

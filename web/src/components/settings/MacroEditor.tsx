@@ -18,6 +18,7 @@ import {
 import { usePagePalette } from "../../hooks/usePagePalette";
 import { useSecondTap } from "../../hooks/useSecondTap";
 import { notify, report, showToast } from "../../ui";
+import { Segmented, SwitchLine as Switch } from "../Controls";
 import { ChannelName, Glyph } from "../Glyph";
 import { IconPicker } from "../IconPicker";
 import { AppIcon, MacroFace, MacroIcon } from "../MacroButton";
@@ -407,35 +408,6 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
       <span>{label}</span>
       {children}
     </div>
-  );
-}
-
-// Quelques choix courts, tous visibles : une bande de boutons plutôt qu'une liste déroulante.
-function Segmented<T extends string>({ id, label, value, options, onChange }: SelectProps<T> & { label: string }) {
-  return (
-    <div id={id} className="segmented" role="radiogroup" aria-label={label} data-value={value}>
-      {options.map(([key, caption]) => (
-        <button key={key} type="button" role="radio" data-option={key} aria-checked={key === value} onClick={() => onChange(key)}>{caption}</button>
-      ))}
-    </div>
-  );
-}
-
-interface SwitchProps {
-  id: string;
-  title: string;
-  detail: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}
-
-// Un réglage qu'on allume ou qu'on éteint, avec ce qu'il change en une ligne.
-function Switch({ id, title, detail, checked, onChange }: SwitchProps) {
-  return (
-    <label className="editor-line switch-line">
-      <span className="editor-line-text"><b>{title}</b><small>{detail}</small></span>
-      <input id={id} type="checkbox" role="switch" checked={checked} onChange={event => onChange(event.target.checked)} />
-    </label>
   );
 }
 

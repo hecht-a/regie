@@ -6,6 +6,7 @@ import { LIVING_TILES, READY_BUTTONS, type Prefab } from "../lib/presets";
 import { getState, useStore, type MacroPreset } from "../store";
 import type { AppSound, LiveValue, MacroCell, MacroKind } from "../types";
 import { editMacro, notify, report, showToast } from "../ui";
+import { Segmented } from "./Controls";
 import { Glyph } from "./Glyph";
 
 // Tiroir « Ajouter » du pavé, pendant le rangement : ce qu'on peut y poser, rangé par
@@ -73,6 +74,7 @@ const TABS: readonly (readonly [id: Tab, caption: string, hint: string])[] = [
   ["ready", "Prêts à poser", "Déjà réglés : touche pour poser à la première place libre, ou glisse sur la grille."],
   ["custom", "À régler", "Touche ou glisse sur la grille : la plupart ouvrent l'éditeur sur leurs réglages."],
 ];
+const TAB_OPTIONS = TABS.map(([id, caption]) => [id, caption] as const);
 let lastTab: Tab = "ready";   // le tiroir se rouvre sur l'onglet où on l'a laissé
 
 const prefabEntry = (prefab: Prefab): Entry => ({ id: prefab.id, icon: prefab.icon, title: prefab.title, prefab });
@@ -199,9 +201,7 @@ export function PadDrawer(props: RowsProps) {
     <aside id="pad-drawer" className="pad-drawer" aria-label="Ajouter au pavé">
       <header>
         <h3>Ajouter</h3>
-        <div id="pad-drawer-tabs" className="segmented" role="radiogroup" aria-label="Ce que le tiroir propose" data-value={tab}>
-          {TABS.map(([id, caption]) => <button key={id} type="button" role="radio" data-option={id} aria-checked={id === tab} onClick={() => chooseTab(id)}>{caption}</button>)}
-        </div>
+        <Segmented id="pad-drawer-tabs" label="Ce que le tiroir propose" value={tab} options={TAB_OPTIONS} onChange={chooseTab} accent />
         <p>{TABS.find(([id]) => id === tab)?.[2]}</p>
         <button type="button" id="pad-add-blank" onClick={() => { onClose(); editMacro(null, "pad"); }}>Autre bouton…</button>
         <button type="button" id="pad-drawer-close" className="icon-button" aria-label="Refermer le tiroir" onClick={onClose}><Glyph name="chevron-down" /></button>

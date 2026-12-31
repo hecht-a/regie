@@ -2,7 +2,8 @@ import { BUTTON_SHAPES, BUTTON_STYLES } from "../../lib/look";
 import { canBeShortcut, shortcutSlots, toggledShortcuts } from "../../lib/shortcuts";
 import { SHORTCUT_COUNTS, useStore, type IconStroke, type RestExit, type Theme, type UiFont } from "../../store";
 import type { Macro, MacroShape } from "../../types";
-import { setConsoleMacros, setFont, setIconStroke, setLayoutLock, setPadShape, setPadStyle, setRestDelay, setRestExit, setResting, setShortcutCount, setShortcuts, setStripPlayer, setTheme } from "../../ui";
+import { setAnimations, setConsoleMacros, setFont, setIconStroke, setLayoutLock, setPadShape, setPadStyle, setRestAurora, setRestDelay, setRestExit, setResting, setShortcutCount, setShortcuts, setStripPlayer, setTheme } from "../../ui";
+import { SwitchLine } from "../Controls";
 import { Glyph } from "../Glyph";
 import { MacroFace } from "../MacroButton";
 
@@ -84,6 +85,8 @@ export function InterfacePanel() {
   const shortcutCount = useStore(state => state.shortcutCount);
   const stripPlayer = useStore(state => state.stripPlayer);
   const restExit = useStore(state => state.restExit);
+  const animations = useStore(state => state.animations);
+  const restAurora = useStore(state => state.restAurora);
   return (
     <div className="interface-panel">
       <p className="settings-hint">Ces réglages valent pour cet appareil seulement.</p>
@@ -147,13 +150,8 @@ export function InterfacePanel() {
           ))}
         </div>
       </div>
-      <label className="editor-line switch-line">
-        <span className="editor-line-text">
-          <b>Morceau en cours dans le bandeau du bas</b>
-          <small>Sur tablette ; sans lui, le bandeau ne garde que les raccourcis</small>
-        </span>
-        <input id="strip-player" type="checkbox" role="switch" checked={stripPlayer} onChange={event => setStripPlayer(event.target.checked)} />
-      </label>
+      <SwitchLine id="animations" title="Animations" detail="Étincelles au toucher, lumière autour des boutons allumés, chiffres et titres animés, réglages élastiques" checked={animations} onChange={setAnimations} />
+      <SwitchLine id="strip-player" title="Morceau en cours dans le bandeau du bas" detail="Sur tablette ; sans lui, le bandeau ne garde que les raccourcis" checked={stripPlayer} onChange={setStripPlayer} />
       <div className="field">
         <span id="shortcut-count-caption">Raccourcis du bandeau</span>
         <div id="shortcut-counts" className="look-choices" role="radiogroup" aria-labelledby="shortcut-count-caption">
@@ -167,20 +165,8 @@ export function InterfacePanel() {
         <ShortcutChoices />
       </div>
       <p className="settings-hint">Les raccourcis se choisissent aussi sur le pavé : pendant « Organiser », glisse un bouton sur un emplacement du bandeau, ou un raccourci hors du bandeau pour le retirer. Ils sont repris sur l'écran de repos. Au-delà de trois, le choix du lecteur tient en un seul bouton.</p>
-      <label className="editor-line switch-line">
-        <span className="editor-line-text">
-          <b>Colonne de boutons dans la console</b>
-          <small>Sur tablette, tous les boutons à droite des voies, en plus du bandeau ; les voies ont alors moins de place</small>
-        </span>
-        <input id="console-macros" type="checkbox" role="switch" checked={consoleMacros} onChange={event => setConsoleMacros(event.target.checked)} />
-      </label>
-      <label className="editor-line switch-line">
-        <span className="editor-line-text">
-          <b>Verrouiller la disposition</b>
-          <small>Retire « Organiser » du pavé et « Réorganiser les voies » : rien ne se déplace par erreur</small>
-        </span>
-        <input id="layout-lock" type="checkbox" role="switch" checked={layoutLock} onChange={event => setLayoutLock(event.target.checked)} />
-      </label>
+      <SwitchLine id="console-macros" title="Colonne de boutons dans la console" detail="Sur tablette, tous les boutons à droite des voies, en plus du bandeau ; les voies ont alors moins de place" checked={consoleMacros} onChange={setConsoleMacros} />
+      <SwitchLine id="layout-lock" title="Verrouiller la disposition" detail="Retire « Organiser » du pavé et « Réorganiser les voies » : rien ne se déplace par erreur" checked={layoutLock} onChange={setLayoutLock} />
       <div className="field">
         <span id="rest-delay-caption">Écran de repos, sans appui depuis</span>
         <div id="rest-delays" className="look-choices rest-delays" role="radiogroup" aria-labelledby="rest-delay-caption">
@@ -198,6 +184,7 @@ export function InterfacePanel() {
           ))}
         </div>
       </div>
+      <SwitchLine id="rest-aurora" title="Fond animé de l'écran de repos" detail="Une aurore à la teinte de la pochette, qui s'avive avec le son ; elle suit le réglage « Animations »" checked={restAurora} disabled={!animations} onChange={setRestAurora} />
       <p className="settings-hint">L'écran de repos s'assombrit et montre l'heure, le morceau en cours et les raccourcis du bandeau, qui agissent sans le quitter. Un glissé vers le haut le referme : un appui égaré n'y fait rien. Il ne peut pas empêcher la tablette de se mettre en veille : pour qu'il reste affiché, règle son verrouillage automatique sur « Jamais ». Un bouton du pavé peut aussi l'afficher (action « Écran de repos »).</p>
       <p className="settings-hint">Un bouton peut garder son propre style ou sa propre forme : dans son éditeur, à l'étape « Apparence », sous « Plus d'options ». La palette de couleurs se choisit page par page, sur le pavé, depuis « Organiser ».</p>
       <p className="settings-hint">Plus le trait est épais, mieux une icône se lit de loin ; trop épais, les petites se bouchent. Un émoji choisi à la place d'une icône ne change pas.</p>

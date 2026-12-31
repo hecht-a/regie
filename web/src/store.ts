@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { BUTTON_SHAPES, BUTTON_STYLES, DEFAULT_PAD_SHAPE, DEFAULT_PAD_STYLE, TABLET_PAD_STYLE, type PadShape, type PadStyle } from "./lib/look";
 import { CONSOLE_LAYOUT } from "./hooks/useMediaQuery";
-import { readFlag, readStored, STORAGE_KEYS } from "./lib/storage";
+import { readFlag, readFlagOn, readStored, STORAGE_KEYS } from "./lib/storage";
 import type { Bank, Channel, LinkSelection, LiveValue, MacroCell, MacroKind, MixerState, SystemUsage, Track } from "./types";
 
 // État de l'interface, partagé par tous les composants. Il se modifie par setState,
@@ -113,6 +113,8 @@ export interface AppState {
   padStyle: PadStyle;                 // style et forme des boutons du pavé, sur cet appareil
   padShape: PadShape;
   layoutLock: boolean;                // sur cet appareil, ni rangement du pavé ni réorganisation des voies
+  animations: boolean;                // sur cet appareil, les effets animés : étincelles, lumières, textes, réglages élastiques
+  restAurora: boolean;                // sur cet appareil, le fond animé de l'écran de repos
   openFolders: number[];              // dossiers ouverts sur cet appareil : chacun montre ses boutons dans un cadre
   pinned: PinnedChannel | null;       // voie qui reste au bord gauche de la console, sur cet appareil
   restDelay: number;                  // minutes sans appui avant l'écran de repos, sur cet appareil ; 0 : jamais
@@ -174,6 +176,8 @@ let state: AppState = {
   padStyle: storedPadStyle(),
   padShape: storedPadShape(),
   layoutLock: readFlag(STORAGE_KEYS.layoutLock),
+  animations: readFlagOn(STORAGE_KEYS.animations),
+  restAurora: readFlagOn(STORAGE_KEYS.restAurora),
   openFolders: storedIds(STORAGE_KEYS.openFolders) ?? [],
   pinned: storedPinned(),
   restDelay: storedRestDelay(),

@@ -59,6 +59,9 @@ const typeLabel = async text => {
 // Un choix dans une bande de boutons (type, façon de couper, affichage, taille).
 const pick = (group, value) => tap(`#${group} [data-option="${value}"]`);
 const picked = group => evaluate(`document.getElementById(${JSON.stringify(group)})?.dataset.value`);
+// Le texte tel qu'il est lu : sans les morceaux d'animation, masqués aux lecteurs d'écran.
+const spoken = selector => evaluate(`(node => { if (!node) return ""; const copy = node.cloneNode(true); copy.querySelectorAll('[aria-hidden="true"]').forEach(piece => piece.remove()); return copy.textContent.replace(/\\s+/g, " ").trim(); })(document.querySelector(${JSON.stringify(selector)}))`);
+const label = selector => evaluate(`document.querySelector(${JSON.stringify(selector)})?.getAttribute("aria-label") ?? ""`);
 const openMore = async () => {
   await goStep("look");
   if (await evaluate(`document.getElementById("macro-more-toggle").getAttribute("aria-expanded")`) !== "true") await tap("#macro-more-toggle");
@@ -559,7 +562,7 @@ check("un nouveau bouton commence par son action, « Bouton de MacroButtons » c
   await editorStep() === "action" && await evaluate(`document.querySelector('#macro-actions [aria-checked="true"]').dataset.kind`) === ""
   && await count("#macro-submit") === 0 && await count("#macro-back") === 0, await editorStep());
 check("les actions sont rangées en trois familles", (await texts("#macro-actions .editor-caption")).join("|") === "Sur les voies du mixeur|Sur le PC|Sur le pavé lui-même"
-  && await count("#macro-actions .action-card") === 12, await texts("#macro-actions .editor-caption"));
+  && await count("#macro-actions .action-card") === 16, await texts("#macro-actions .editor-caption"));
 await tap("#macro-next");
 check("« Suivant » mène aux réglages de l'action", await editorStep() === "settings" && (await texts("#macro-action-line b"))[0] === "Bouton de MacroButtons", await editorStep());
 await tap("#macro-next");
@@ -686,7 +689,7 @@ await tap("#settings [data-settings-tab='macros']");
 await tap("#macro-add");
 await chooseAction("mute");
 const shownFields = () => evaluate(`[...document.querySelectorAll("#macro-form [data-action-fields]")].filter(f => !f.hidden).map(f => f.dataset.actionFields).join("|")`);
-check("l'éditeur ne montre que les champs de l'action choisie", await shownFields() === "mute gain|mute", await shownFields());
+check("l'éditeur ne montre que les champs de l'action choisie", await shownFields() === "mute gain step mixer choice|mute", await shownFields());
 await tap("#macro-next");
 await sleep(300);
 check("une action sur les voies exige au moins une voie", (await texts("#toast"))[0] === "Choisis au moins une voie" && await editorStep() === "settings", await texts("#toast"));
@@ -711,7 +714,7 @@ await sleep(400);
 check("scène et niveau aussi", (await texts("#settings-macros li small")).slice(-2).join("|") === "Rappelle la scène « Jeu » · Régie|Met 1 voie à −30,0 dB · Régie", await texts("#settings-macros li small"));
 await tap("#settings-macros [data-action='edit']", 6);   // Fond, dernier déclaré
 check("l'éditeur rouvre une action avec ses réglages",
-  await shownFields() === "mute gain|gain" && await evaluate(`document.getElementById("macro-gain").value + "|" + document.querySelectorAll('#macro-channels .visibility[aria-pressed="true"]').length`) === "-30|1");
+  await shownFields() === "mute gain step mixer choice|gain" && await evaluate(`document.getElementById("macro-gain").value + "|" + document.querySelectorAll('#macro-channels .visibility[aria-pressed="true"]').length`) === "-30|1");
 await tap("#macro-cancel");
 await leave("settings");
 
@@ -792,8 +795,8 @@ check("sans déranger ses voisins", JSON.stringify(await padCell(0)) === JSON.st
 await page.drag(padMoved.left + padMoved.width - 8, padMoved.top + padMoved.height - 8, padMoved.left + padMoved.width + 160, padMoved.top + padMoved.height + 54, 20);
 const padGrown = await padCell(1);
 check("un bouton s'agrandit par son coin", padGrown.width > padMoved.width + 120 && padGrown.height > padMoved.height + 40 && padGrown.left === padMoved.left && padGrown.top === padMoved.top, { padMoved, padGrown });
-// Lâché sur un autre bouton, il ne prend pas sa place.
-await page.drag(padNeighbour.x, padNeighbour.y, padGrown.x, padGrown.y, 20);
+// Depuis la v0.31.0, lâcher un bouton sur un autre crée un dossier : ce geste est essayé plus bas
+// (« Console au doigt et dossiers par glissé »). Ici, on s'assure seulement que rien ne se chevauche.
 check("deux boutons ne se chevauchent jamais", !(await padLayout()).overlap, await padCell(0));
 await tap("#pad-arrange-done");
 check("« Terminé » referme le rangement", await arranging() === "false" && await count("#macro-list .macro-grid-cells") === 0);
@@ -1107,7 +1110,7 @@ check("le bouton est décrit par sa touche", await lastDescription() === "Touche
 await tap("#macro-add");
 await typeLabel("Tousser");
 await chooseAction("mute");
-check("une coupure propose sa façon de couper", await shownFields() === "mute gain|mute", await shownFields());
+check("une coupure propose sa façon de couper", await shownFields() === "mute gain step mixer choice|mute", await shownFields());
 await pick("macro-mute-style", "cough");
 check("tousser agit dès l'appui : rien à confirmer", await evaluate(`document.getElementById("macro-confirm") === null`)
   && /tant que le doigt reste posé/.test((await texts("#macro-form [data-action-hint='mute']"))[0]), await texts("#macro-form [data-action-hint='mute']"));
@@ -1452,9 +1455,9 @@ await tap("#settings [data-settings-tab='app']");
 await tap("#diagnostic-run");
 await sleep(1800);
 const diagnosticSummary = (await texts("#diagnostic-summary"))[0] ?? "";
-check("le diagnostic essaie chaque fonction sur le PC", await count("#diagnostic-list li") >= 18 && /^\d+ réussis, 0 à savoir, 0 en échec\.$/.test(diagnosticSummary), [await count("#diagnostic-list li"), diagnosticSummary]);
+check("le diagnostic essaie chaque fonction sur le PC", await count("#diagnostic-list li") >= 18 && /^\d+ réussis, 1 à savoir, 0 en échec\.$/.test(diagnosticSummary), [await count("#diagnostic-list li"), diagnosticSummary]);
 check("chaque essai dit ce qu'il a trouvé", (await texts('#diagnostic-list li[data-status="ok"] .diagnostic-detail')).includes("Voicemeeter Potato")
-  && (await texts("#diagnostic-list h4")).join("|") === "Voicemeeter|Réglages réécrits à l'identique|Le PC", await texts("#diagnostic-list h4"));
+  && (await texts("#diagnostic-list h4")).join("|") === "Voicemeeter|Réglages réécrits à l'identique|Le PC|Démarrage", await texts("#diagnostic-list h4"));
 await tap("#log-show");
 await sleep(600);
 const logText = (await texts("#log-text"))[0] ?? "";
@@ -1646,7 +1649,7 @@ const liveCell = label => evaluate(`(() => {
   return cell ? '#macro-list .macro-cell[data-id="' + cell.dataset.id + '"] .macro-live' : null;
 })()`);
 const playingCell = '#macro-list .macro-live[data-live="playing"]';
-const playingText = async () => (await texts(`${playingCell} .live-text`))[0] ?? "";
+const playingText = () => spoken(`${playingCell} .live-text`);
 check("la case du morceau en cours montre le titre, l'artiste et la pochette", /^Nuit blanche ?Les Démonstrateurs/.test(await playingText())
   && await evaluate(`(() => { const cover = document.querySelector(${JSON.stringify(playingCell + " img.live-cover")}); return Boolean(cover) && cover.complete && cover.naturalWidth > 0; })()`), await playingText());
 const playingKeys = await evaluate(`[...document.querySelectorAll(${JSON.stringify(playingCell + " .live-keys button")})].map(key => (key.querySelector("svg.glyph")?.dataset.icon ?? "?") + key.textContent).join("|")`);
@@ -1867,7 +1870,7 @@ await tap("#settings-open");
 await tap("#settings [data-settings-tab='macros']");
 await tap("#settings-macros [data-action='edit']", (await texts("#settings-macros li strong")).indexOf("Parole"));
 await openMore();
-check("un bouton suit le pavé tant qu'on ne lui choisit rien", await picked("macro-style") === "" && await picked("macro-shape") === "" && await count("#macro-style [role='radio']") === 4);
+check("un bouton suit le pavé tant qu'on ne lui choisit rien", await picked("macro-style") === "" && await picked("macro-shape") === "" && await count("#macro-style [role='radio']") === 5);
 await pick("macro-style", "subtle");
 await pick("macro-shape", "square");
 const previewStyle = await evaluate(`[...document.querySelectorAll("#macro-preview .macro")].map(face => face.dataset.style + ":" + face.dataset.shape).join("|")`);
@@ -2121,9 +2124,9 @@ await tap("#macro-cancel");
 
 // Verrou de disposition, par appareil.
 await tap("#settings [data-settings-tab='interface']");
-check("la disposition n'est pas verrouillée d'origine", await evaluate(`document.getElementById("layout-lock").checked`) === false);
+check("la disposition n'est pas verrouillée d'origine", await evaluate(`document.getElementById("layout-lock").getAttribute("aria-checked") === "true"`) === false);
 await tap("#layout-lock");
-check("verrouillée, la rubrique Interface ne glisse pas de côté", await evaluate(`document.getElementById("layout-lock").checked`) === true && (await slidesSideways()).length === 0);
+check("verrouillée, la rubrique Interface ne glisse pas de côté", await evaluate(`document.getElementById("layout-lock").getAttribute("aria-checked") === "true"`) === true && (await slidesSideways()).length === 0);
 await tap("#settings [data-settings-tab='channels']");
 check("verrouillée : « Réorganiser les voies » laisse place à une explication", await count("#reorder-start") === 0 && await count("#reorder-locked") === 1);
 await leave("settings");
@@ -2205,8 +2208,8 @@ check("l'écran de repos est d'origine sur « Jamais »", await restDelay() === 
 check("avec l'écran de repos, la rubrique Interface ne glisse pas de côté", (await slidesSideways()).length === 0, await slidesSideways());
 await tap("#rest-now");
 await sleep(600);
-check("« Afficher maintenant » montre l'heure et le morceau en cours, par-dessus les réglages", await restOpen() && /^\d{2}:\d{2}$/.test((await texts("#rest-clock"))[0])
-  && (await texts("#rest-title"))[0].length > 0 && await evaluate(`document.elementFromPoint(20, 20).closest("#rest") !== null`), await texts("#rest-clock"));
+check("« Afficher maintenant » montre l'heure et le morceau en cours, par-dessus les réglages", await restOpen() && /^\d{2}:\d{2}$/.test(await label("#rest-clock"))
+  && (await spoken("#rest-title")).length > 0 && await evaluate(`document.elementFromPoint(20, 20).closest("#rest") !== null`), await label("#rest-clock"));
 const wasPlaying = await restPlaying();
 await tap('#rest [data-key="playPause"]');
 await sleep(1500);
@@ -2533,7 +2536,7 @@ const tile = () => evaluate(`(() => {
     course: Math.round(course.height), x: course.left + course.width * 0.6, y: course.top + course.height / 2,
     orientation: fader.getAttribute("aria-orientation"), gain: Number(fader.getAttribute("aria-valuenow")),
     title: tile.querySelector(".strip-tile-title strong").textContent, about: tile.querySelector(".strip-tile-about small").textContent,
-    shown: tile.querySelector(".strip-tile-gain").textContent, mute: tile.querySelector(".mute").getAttribute("aria-pressed"),
+    shown: tile.querySelector(".strip-tile-gain").getAttribute("aria-label"), mute: tile.querySelector(".mute").getAttribute("aria-pressed"),
     marks: tile.querySelectorAll(".strip-tile-scale span").length,
   };
 })()`);
@@ -2900,7 +2903,7 @@ section("Démarrage avec le PC");
 await tap("#settings-open");
 await tap("#settings [data-settings-tab='app']");
 await sleep(300);
-const autostart = () => evaluate(`({ on: document.getElementById("autostart").checked, off: document.getElementById("autostart").disabled, text: document.getElementById("autostart-status").textContent })`);
+const autostart = () => evaluate(`({ on: document.getElementById("autostart").getAttribute("aria-checked") === "true", off: document.getElementById("autostart").disabled, text: document.getElementById("autostart-status").textContent })`);
 const startupBefore = await autostart();
 check("la rubrique dit que Régie ne démarre pas toute seule", !startupBefore.on && !startupBefore.off && startupBefore.text.includes("à la main"), startupBefore);
 await tap("#autostart");
@@ -2972,7 +2975,7 @@ await tap("#settings-open");
 await tap("#settings [data-settings-tab='interface']");
 const stripAtFirst = await strip();
 check("d'origine : trois raccourcis au plus, le morceau en cours, un bouton par lecteur", await evaluate(`document.querySelector('#shortcut-counts [aria-checked="true"]').dataset.count`) === "3"
-  && await evaluate(`document.getElementById("strip-player").checked`) && stripAtFirst.player && !stripAtFirst.compact && stripAtFirst.pills === 2 && stripAtFirst.shortcuts === "Bandeau A|Bandeau B", stripAtFirst);
+  && await evaluate(`document.getElementById("strip-player").getAttribute("aria-checked") === "true"`) && stripAtFirst.player && !stripAtFirst.compact && stripAtFirst.pills === 2 && stripAtFirst.shortcuts === "Bandeau A|Bandeau B", stripAtFirst);
 await tap('#shortcut-counts [data-count="5"]');
 await sleep(300);
 for (const name of ["C", "D"]) await evaluate(`document.querySelector('#shortcut-choices button[data-id="${stripIds[name]}"]').click()`);
@@ -3310,6 +3313,104 @@ check("l'éditeur d'une tuile de mixage propose ses voies, pas d'affichage de bo
   mixerEditor.recap === "Tuile de mixage · 3 voies" && mixerEditor.display === 0 && await count('#macro-channels [aria-pressed="true"]') === 3 && await visible('[data-action-hint="mixer"]'), mixerEditor);
 await tap("#macro-cancel");
 await sleep(400);
+await tap("#pad-arrange-done");
+await sleep(400);
+
+// Version 0.34.0 : animations (étincelles, lumière, chiffres roulants, écran de repos vivant).
+section("Animations");
+const animated = () => evaluate(`({
+  lights: document.querySelectorAll("#macro-list .star-light").length,
+  counters: document.querySelectorAll("#macro-list .mixer-gain .counter").length,
+  gains: [...document.querySelectorAll("#macro-list .mixer-gain")].map(gain => gain.getAttribute("aria-label")).join("|"),
+  sparks: document.querySelectorAll("span.sparks").length,
+  stored: localStorage.getItem("regie-animations"),
+})`);
+// Un doigt qui se pose, sans le relâcher : rien n'est déclenché, seules les étincelles partent.
+const sparksAt = selector => evaluate(`(target => {
+  const box = target.getBoundingClientRect();
+  target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
+  return document.querySelectorAll("span.sparks canvas").length;
+})(document.querySelector(${JSON.stringify(selector)}))`);
+const toPad = async () => {
+  if (await evaluate(isOpen("settings"))) await leave("settings");
+  await sleep(300);
+  if (!(await evaluate(`document.querySelector("main").classList.contains("is-pad")`))) await tap("#pad-toggle");
+  await sleep(500);
+};
+const switchOn = id => evaluate(`document.getElementById(${JSON.stringify(id)}).getAttribute("aria-checked")`);
+const lively = await animated();
+check("d'origine, les animations sont en marche : lumière sur ce qui est allumé, chiffres roulants, couche d'étincelles",
+  lively.lights >= 1 && lively.counters === 3 && /^[−+]?\d+,\d dB(\|[−+]?\d+,\d dB){2}$/.test(lively.gains) && lively.sparks === 1 && lively.stored === null, lively);
+const sceneTile = '#macro-list .macro-live[data-live="scene"]';
+const sparkTarget = "#macro-list button.macro:not(.macro-title)";
+const flying = [await sparksAt("#pad-arrange"), await sparksAt(sparkTarget)];
+await sleep(900);
+check("un doigt posé sur un bouton du pavé fait partir des étincelles, qui retombent ; ailleurs, rien",
+  flying[0] === 0 && flying[1] === 1 && await count("span.sparks canvas") === 0, [flying, await count("span.sparks canvas")]);
+check("la scène en cours porte la lumière, les autres non", await count(`${sceneTile} .live-scenes button[aria-pressed="true"] .star-light`) === 1
+  && await count(`${sceneTile} .live-scenes button .star-light`) === 1, await count(`${sceneTile} .live-scenes button .star-light`));
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='interface']");
+await sleep(300);
+check("la rubrique Interface a deux interrupteurs d'animation, tous deux en marche", await switchOn("animations") === "true" && await switchOn("rest-aurora") === "true"
+  && await evaluate(`document.getElementById("animations").tagName + "|" + document.getElementById("animations").getAttribute("role")`) === "BUTTON|switch"
+  && (await slidesSideways()).length === 0, [await switchOn("animations"), await switchOn("rest-aurora")]);
+await evaluate(`document.getElementById("rest-now").scrollIntoView({ block: "center" })`);
+await tap("#rest-now");
+await sleep(900);
+const livelyRest = await evaluate(`({ aurora: document.querySelectorAll("#rest .rest-aurora canvas").length, digits: document.querySelectorAll("#rest-clock .counter").length })`);
+check("l'écran de repos a son fond animé et une horloge dont les chiffres roulent", await restOpen() && livelyRest.aurora === 1 && livelyRest.digits === 2
+  && /^\d{2}:\d{2}$/.test(await label("#rest-clock")) && (await spoken("#rest-title")).length > 0, livelyRest);
+await leaveRest();
+await sleep(400);
+await evaluate(`document.getElementById("rest-aurora").scrollIntoView({ block: "center" })`);
+await tap("#rest-aurora");
+check("le fond animé se coupe à part, et le réglage est retenu", !(await restOpen()) && await switchOn("rest-aurora") === "false" && await evaluate(`localStorage.getItem("regie-rest-aurora")`) === "0");
+await tap("#rest-now");
+await sleep(700);
+check("sans son fond, l'écran de repos garde l'horloge animée", await restOpen() && await count("#rest .rest-aurora") === 0 && await count("#rest-clock .counter") === 2);
+await leaveRest();
+await sleep(400);
+await tap("#rest-aurora");
+await evaluate(`document.getElementById("animations").scrollIntoView({ block: "center" })`);
+await tap("#animations");
+await sleep(300);
+check("couper les animations est retenu et grise le fond de l'écran de repos", await switchOn("animations") === "false" && await evaluate(`localStorage.getItem("regie-animations")`) === "0"
+  && await evaluate(`document.getElementById("rest-aurora").disabled`), await switchOn("animations"));
+await evaluate(`document.getElementById("rest-now").scrollIntoView({ block: "center" })`);
+await tap("#rest-now");
+await sleep(700);
+check("animations coupées, l'écran de repos est fixe : heure en texte, pas de fond", await restOpen() && await count("#rest .rest-aurora") === 0 && await count("#rest-clock .counter") === 0
+  && /^\d{2}:\d{2}$/.test((await texts("#rest-clock"))[0]), await texts("#rest-clock"));
+await leaveRest();
+await sleep(400);
+await toPad();
+const still = await animated();
+check("animations coupées, le pavé est fixe : ni lumière, ni chiffre roulant, ni étincelle, et les niveaux restent lisibles",
+  still.lights === 0 && still.counters === 0 && still.sparks === 0 && await sparksAt(sparkTarget) === 0 && still.gains === lively.gains
+  && (await texts("#macro-list .mixer-gain")).every(text => /^[−+]?\d+,\d dB$/.test(text)), [still, await texts("#macro-list .mixer-gain")]);
+await tap("#settings-open");
+await tap("#settings [data-settings-tab='interface']");
+await evaluate(`document.getElementById("animations").scrollIntoView({ block: "center" })`);
+await tap("#animations");
+await sleep(300);
+await toPad();
+const back = await animated();
+check("les rallumer remet la lumière et les chiffres roulants", back.lights === lively.lights && back.counters === 3 && back.sparks === 1 && back.stored === "1", back);
+// Les sélecteurs élastiques : un appui choisit, et ne valide qu'au clic (rien ne part deux fois).
+await tap("#pad-arrange");
+await sleep(300);
+await tap("#pad-add");
+await sleep(500);
+const tilesBefore = await count("#macro-list .react-grid-item");
+await pick("pad-drawer-tabs", "custom");
+await sleep(300);
+const onCustom = await picked("pad-drawer-tabs");
+await pick("pad-drawer-tabs", "ready");
+await sleep(300);
+check("le tiroir change d'onglet d'un appui, sans rien poser sur la grille", onCustom === "custom" && await picked("pad-drawer-tabs") === "ready" && await count("#macro-list .react-grid-item") === tilesBefore,
+  [onCustom, await picked("pad-drawer-tabs"), tilesBefore, await count("#macro-list .react-grid-item")]);
+await tap("#pad-drawer-close");
 await tap("#pad-arrange-done");
 await sleep(400);
 

@@ -20,6 +20,8 @@ export const STORAGE_KEYS = {
   restExit: "regie-rest-exit",
   consoleMacros: "regie-console-macros",
   openFolders: "regie-open-folders",
+  animations: "regie-animations",
+  restAurora: "regie-rest-aurora",
 } as const;
 
 type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
@@ -41,4 +43,6 @@ export function store(key: StorageKey, value: string) {
 }
 
 export const readFlag = (key: StorageKey) => readStored(key) === "1";
+// Un réglage allumé d'origine : seul un refus retenu l'éteint.
+export const readFlagOn = (key: StorageKey) => readStored(key) !== "0";
 export const storeFlag = (key: StorageKey, value: boolean) => store(key, value ? "1" : "0");

@@ -15,6 +15,8 @@ import { Settings } from "./components/settings/Settings";
 import { Splitter } from "./components/Splitter";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
+import ClickSpark from "./bits/ClickSpark";
+import { useCalm } from "./hooks/useCalm";
 import { useConsoleLayout, useMediaQuery } from "./hooks/useMediaQuery";
 import { classes } from "./lib/format";
 import { releaseHeldMacros } from "./macros";
@@ -22,6 +24,10 @@ import { currentPage, getState, useStore } from "./store";
 import { selectTab, setScreen } from "./ui";
 
 const SCALE_MARKS = [["+12", 1], ["0", 0.8333], ["−12", 0.6667], ["−24", 0.5], ["−36", 0.3333], ["−48", 0.1667], ["−60", 0]] as const;
+
+// Ce qui lance des étincelles sous le doigt : les boutons du pavé, où qu'ils soient montrés,
+// et les choix des tuiles vivantes. Chacun annonce sa couleur dans la feuille de style.
+const SPARK_TARGETS = "button.macro:not(.macro-title), .live-scenes button, .choice-options button";
 
 // Graduations en décibels, à gauche des faders de la console.
 function Scale() {
@@ -75,6 +81,8 @@ export function App() {
   const blocked = useStore(state => state.stale || state.locked);
   const macroCount = useStore(state => state.server?.macros.length);
   const main = useRef<HTMLElement>(null);
+  const calm = useCalm();
+  const arranging = useStore(state => state.arranging);
   const iconStroke = useStore(state => state.iconStroke);
   // Sur tablette : un rail de navigation, un bandeau pour le lecteur. La colonne de boutons
   // à droite de la console ne s'affiche plus que sur demande ; sur téléphone, rien ne change.
@@ -130,6 +138,7 @@ export function App() {
         {wide && <PlayerStrip />}
       </div>
       <ChannelMenu />
+      {!calm && <ClickSpark page className="sparks" match={SPARK_TARGETS} disabled={arranging || blocked} sparkSize={12} sparkRadius={30} sparkCount={8} sparkWidth={2.5} duration={450} />}
       <RestScreen />
     </>
   );

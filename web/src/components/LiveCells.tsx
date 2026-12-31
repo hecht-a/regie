@@ -14,6 +14,7 @@ import type { AppSound, Bank, Macro } from "../types";
 import { Glyph } from "./Glyph";
 import { openSheet, report } from "../ui";
 import { TrackProgress } from "./TrackProgress";
+import { TrackTitle } from "./TrackTitle";
 
 // Cases du pavé qui ne sont pas des boutons : elles montrent une valeur en direct (le
 // morceau en cours, le niveau d'une voie, la charge du PC) ou portent un curseur (le
@@ -68,7 +69,7 @@ function PlayingCell({ macro }: { macro: Macro }) {
         ? <img className="live-cover" alt="" draggable={false} src={`/api/nowplaying/picture?v=${track.picture}`} />
         : <span className="live-cover" aria-hidden="true"><Glyph name="music" /></span>}
       <span className="live-text">
-        <strong id={`playing-title-${macro.id}`}>{track.title || "Sans titre"}</strong>
+        <strong id={`playing-title-${macro.id}`}><TrackTitle title={track.title || "Sans titre"} /></strong>
         <small>{[track.artist, track.playing ? "" : "en pause"].filter(Boolean).join(" · ")}</small>
       </span>
       <span className="live-keys" role="group" aria-label="Commandes de lecture">

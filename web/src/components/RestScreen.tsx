@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { post } from "../api";
+import SoftAurora from "../bits/SoftAurora";
+import Counter from "../bits/Counter";
+import { useCalm } from "../hooks/useCalm";
 import { useCoverTint } from "../hooks/useCoverTint";
 import { useTrackPosition } from "../hooks/useTrackPosition";
 import { formatClock } from "../lib/format";
 import { shortcutMacros } from "../lib/shortcuts";
+import { outputLevel } from "../meters";
 import { useStore } from "../store";
 import type { Macro } from "../types";
 import { report, setResting } from "../ui";
 import { Glyph } from "./Glyph";
 import { MacroButton } from "./MacroButton";
+import { TrackTitle } from "./TrackTitle";
 
 // Écran de repos : l'heure en grand, le morceau en cours et les raccourcis du bandeau, sur
 // fond noir, avec une lueur de la teinte de la pochette. Il s'affiche à la demande, ou
@@ -57,6 +62,24 @@ function useIdleRest() {
 
 const NO_MACROS: Macro[] = [];
 
+// L'aurore du fond suit le son : immobile ou presque dans le silence, vive quand la sortie
+// est forte. Les bornes sont sur l'échelle du vumètre, de 0 à 1.
+const AURORA_QUIET = 0.35;
+const AURORA_SPAN = 0.45;
+const AURORA_BLUE = "#4c9aff";
+const AURORA_VIOLET = "#7a5cff";
+const auroraDrive = () => (outputLevel() - AURORA_QUIET) / AURORA_SPAN;
+
+// Deux chiffres de l'heure, qui roulent quand ils changent.
+function ClockDigits({ value }: { value: number }) {
+  return <Counter value={value} minDigits={2} duration={0.8} bounce={0.1} motionBlur={false} intro={false} fontSize="inherit" />;
+}
+
+// Elle prend la teinte de la pochette quand il y en a une.
+function RestAurora({ cover }: { cover: string | null | undefined }) {
+  return <SoftAurora className="rest-aurora" drive={auroraDrive} color1={cover || AURORA_BLUE} color2={cover ? AURORA_BLUE : AURORA_VIOLET} speed={0.35} brightness={0.9} opacity={0.6} spectrum={0} enableMouseInteraction={false} />;
+}
+
 // Les raccourcis du bandeau, repris ici ; celui qui affiche l'écran de repos n'y sert à rien.
 function RestShortcuts() {
   const macros = useStore(state => state.server?.macros) ?? NO_MACROS;
@@ -82,6 +105,7 @@ function RestContent({ nudge }: { nudge: number }) {
   const track = useStore(state => state.playing);
   const bySwipe = useStore(state => state.restExit === "swipe");
   const position = useTrackPosition();
+  const calm = useCalm();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
@@ -89,10 +113,15 @@ function RestContent({ nudge }: { nudge: number }) {
   }, []);
   // Chaque minute, le contenu se déplace de quelques points.
   const step = Math.floor(now / MINUTE_MS);
+  const clock = clockFormat.format(now);
+  const time = new Date(now);
   const shift = (factor: number) => ((step * factor) % SHIFT_STEPS - (SHIFT_STEPS - 1) / 2) * SHIFT_PX;
   return (
     <div className="rest-content" style={{ transform: `translate(${shift(3)}px, ${shift(2)}px)` }}>
-      <time id="rest-clock" className="rest-clock">{clockFormat.format(now)}</time>
+      {/* L'heure : le chiffre qui change roule jusqu'au suivant, comme sur un compteur. */}
+      <time id="rest-clock" className="rest-clock" aria-label={clock}>
+        {calm ? clock : <><ClockDigits value={time.getHours()} />:<ClockDigits value={time.getMinutes()} /></>}
+      </time>
       <p className="rest-date">{dateFormat.format(now)}</p>
       {track?.found && (
         <div className="rest-track">
@@ -100,7 +129,7 @@ function RestContent({ nudge }: { nudge: number }) {
             ? <img className="rest-cover" alt="" draggable={false} src={`/api/nowplaying/picture?v=${track.picture}`} />
             : <span className="rest-cover" aria-hidden="true"><Glyph name="music" /></span>}
           <span className="rest-text">
-            <strong id="rest-title">{track.title || "Sans titre"}</strong>
+            <strong id="rest-title"><TrackTitle title={track.title || "Sans titre"} /></strong>
             <small>{[track.artist, track.playing ? "" : "en pause"].filter(Boolean).join(" · ")}</small>
           </span>
           <span className="rest-keys" role="group" aria-label="Commandes de lecture">
@@ -131,6 +160,8 @@ export function RestScreen() {
   const bySwipe = useStore(state => state.restExit === "swipe");
   const picture = useStore(state => (state.playing?.found ? state.playing.picture : undefined));
   const cover = useCoverTint(resting ? picture : undefined);
+  const aurora = useStore(state => state.restAurora);
+  const calm = useCalm();
   const ref = useRef<HTMLDialogElement>(null);
   const swipe = useRef<{ pointer: number; y: number } | null>(null);
   const [pull, setPull] = useState(0);     // course du glissé en cours, vers le haut
@@ -190,6 +221,7 @@ export function RestScreen() {
       onPointerUp={end}
       onPointerCancel={cancel}
     >
+      {resting && aurora && !calm && <RestAurora cover={cover} />}
       {resting && (
         <div className="rest-pull" data-pulling={pull > 0 || undefined} style={pullStyle}>
           <RestContent nudge={nudge} />

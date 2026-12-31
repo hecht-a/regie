@@ -2,7 +2,7 @@ import { useMemo, type CSSProperties } from "react";
 import { useFaderDrag } from "../hooks/useFaderDrag";
 import { usePagePalette } from "../hooks/usePagePalette";
 import { colorProps } from "../lib/color";
-import { formatGain, formatNumber, GAIN_MAX, GAIN_MIN, toFraction } from "../lib/format";
+import { formatGain, GAIN_MAX, GAIN_MIN, toFraction } from "../lib/format";
 import { iconName } from "../lib/icons";
 import { meterRef } from "../meters";
 import { toggle } from "../mixer";
@@ -10,6 +10,7 @@ import { useStore } from "../store";
 import type { Bank, Macro } from "../types";
 import { openSheet } from "../ui";
 import { Routes } from "./ChannelStrip";
+import { GainReadout } from "./GainReadout";
 import { Glyph } from "./Glyph";
 
 // Tuile de voie : la tranche d'une voie posée sur le pavé, avec son fader vertical, son
@@ -85,7 +86,7 @@ export function StripTile({ macro }: { macro: Macro }) {
           <span className="fader-cap" />
         </div>
       </div>
-      <output className="strip-tile-gain">{formatNumber(channel.gain)}<small> dB</small></output>
+      <GainReadout className="strip-tile-gain" gain={channel.gain} still={fader.dragging} />
       <button type="button" className="toggle mute" aria-pressed={channel.mute} aria-label={`Couper ${macro.label}`} onClick={() => toggle(bank, index, "mute")}>Mute</button>
     </div>
   );
