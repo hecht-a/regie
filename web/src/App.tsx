@@ -16,6 +16,7 @@ import { Splitter } from "./components/Splitter";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
 import ClickSpark from "./bits/ClickSpark";
+import { usePressSpread } from "./hooks/usePressSpread";
 import { useCalm } from "./hooks/useCalm";
 import { useConsoleLayout, useMediaQuery } from "./hooks/useMediaQuery";
 import { classes } from "./lib/format";
@@ -103,6 +104,7 @@ export function App() {
   useBodyFlags(screen, reordering, iconStroke);
   useTheme();
   useMotionFlag(calm);
+  usePressSpread(!calm);
   useMacroSafety(blocked);
 
   // Plus aucune macro alors que leur onglet ou leur pavé est ouvert : retour à la console.

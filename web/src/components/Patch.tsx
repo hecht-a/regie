@@ -223,6 +223,10 @@ function LinkPath({ data }: EdgeProps<LinkEdge>) {
   // Même détection d'appui que sur une carte : le « clic » du navigateur ne vient pas
   // toujours après un glissé, et rejouerait ses événements de souris sur le panneau ouvert.
   const tap = useTap(() => { if (data) openLinkSheet({ strip: data.strip, bus: data.bus }); }, PATCH_DRAG_PX);
+  // Le signal qui passe : des points suivent le lien, au niveau de la voie d'où il part.
+  const sourceStrip = data?.strip ?? 0;
+  const flow = useMemo(() => meterRef("strips", sourceStrip), [sourceStrip]);
+  const flowMore = useMemo(() => meterRef("strips", sourceStrip), [sourceStrip]);
   if (!data) return null;
   const { strip, bus, from, to, tail, color, muted, dim, bricks, compact } = data;
   const curve = linkCurve(from, to, tail);
@@ -230,6 +234,8 @@ function LinkPath({ data }: EdgeProps<LinkEdge>) {
     <>
       <g className="patch-link" data-kind="route" data-strip={strip} data-bus={bus} data-muted={muted} data-dim={dim} {...colorProps(color)}>
         <path className="patch-link-line" d={curve} />
+        <path ref={flow} className="patch-link-flow" d={curve} aria-hidden="true" />
+        <path ref={flowMore} className="patch-link-flow" data-more="true" d={curve} aria-hidden="true" />
         <circle className="patch-port" cx={from.x} cy={from.y} r={4} />
         <circle className="patch-port" cx={to.x} cy={to.y} r={4} />
         {/* Sur un écran étroit, une brique se réduit à un point posé sur le lien. */}

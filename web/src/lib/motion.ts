@@ -49,3 +49,28 @@ export async function shrinkOut(elements: readonly (HTMLElement | null)[], colla
     for (const element of present) element.style.overflow = "";
   };
 }
+
+// Un bouton vient de changer d'allure sous le doigt : son ancienne couleur se retire en
+// cercle depuis le point touché, et découvre la nouvelle. Un disque sans couleur grandit à
+// cet endroit ; son ombre, très large, porte l'ancienne couleur tout autour.
+const SPREAD_MS = 380;
+
+export function spreadFrom(host: HTMLElement, x: number, y: number, oldColor: string) {
+  if (!motionAllowed()) return;
+  const box = host.getBoundingClientRect();
+  const reach = 2 * Math.hypot(Math.max(x, box.width - x), Math.max(y, box.height - y));
+  const hole = document.createElement("span");
+  hole.className = "press-spread";
+  hole.setAttribute("aria-hidden", "true");
+  hole.style.left = `${x}px`;
+  hole.style.top = `${y}px`;
+  hole.style.boxShadow = `0 0 0 ${Math.ceil(box.width + box.height)}px ${oldColor}`;
+  host.classList.add("is-spreading");
+  host.prepend(hole);
+  const clear = () => {
+    hole.remove();
+    if (!host.querySelector(":scope > .press-spread")) host.classList.remove("is-spreading");
+  };
+  hole.animate([{ width: "0px", height: "0px" }, { width: `${reach}px`, height: `${reach}px` }], { duration: SPREAD_MS, easing: "cubic-bezier(0.3, 0, 0.2, 1)" })
+    .finished.then(clear, clear);
+}

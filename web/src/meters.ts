@@ -13,7 +13,7 @@ const PEAK_FALL_DB = 1;
 
 interface Meter {
   index: number;          // numéro de la voie dans Voicemeeter
-  element: HTMLElement;
+  element: HTMLElement | SVGElement;
   shown: number;
   peak: number;
   peakAt: number;
@@ -28,7 +28,7 @@ export const outputLevel = () => toFraction(loudestBus);
 // À poser en `ref` sur l'élément qui montre le niveau d'une voie : il reçoit --level
 // (niveau instantané) et --peak (crête tenue), de 0 à 1, et dit s'il y a du signal.
 export function meterRef(bank: Bank, index: number) {
-  return (element: HTMLElement | null) => {
+  return (element: HTMLElement | SVGElement | null) => {
     if (!element) return;
     const meter: Meter = { index, element, shown: METER_FLOOR_DB, peak: METER_FLOOR_DB, peakAt: 0 };
     meters[bank].add(meter);

@@ -3576,6 +3576,58 @@ const fan = await evaluate(`[...document.querySelectorAll("#macro-list .folder-f
 check("déplié, le dossier sort ses boutons en éventail", fanCellIds.length === 3 && fan === "fan-in:0s fan-in:0.035s fan-in:0.07s", [fanCellIds, fan]);
 await sleep(500);
 
+// Version 0.37.0 : le son qui se voit (points le long des liens, état d'un bouton qui se
+// propage depuis le doigt, barre du morceau sans à-coups, heure qui dérive au repos).
+section("Le son qui se voit");
+await api("/api/macros/save", { label: "Onde", kind: "mute", channels: [{ target: "strip", index: 1 }] });
+await sleep(800);
+// Chaque disque de propagation posé dans un bouton est noté.
+await evaluate(`(() => {
+  window.__spreads = [];
+  new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node.nodeType === 1 && node.classList.contains("press-spread")) window.__spreads.push(node.parentElement.textContent.trim() + "|" + node.parentElement.classList.contains("is-spreading"));
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+})()`);
+const waveButton = () => evaluate(`(button => button && { pressed: button.getAttribute("aria-pressed"), left: button.querySelectorAll(".press-spread").length, busy: button.classList.contains("is-spreading") })([...document.querySelectorAll("#macro-list button.macro")].find(button => button.textContent.trim() === "Onde"))`);
+await evaluate(`[...document.querySelectorAll("#macro-list button.macro")].find(button => button.textContent.trim() === "Onde").scrollIntoView({ block: "center" })`);
+const waveAt = (await padLabels()).indexOf("Onde");
+await tap("#macro-list .macro", waveAt);
+await sleep(700);
+const spreadOn = await evaluate(`window.__spreads.splice(0)`);
+check("couper une voie depuis un bouton propage la couleur depuis le doigt, puis tout est rangé",
+  (await waveButton())?.pressed === "true" && spreadOn.length === 1 && spreadOn[0] === "Onde|true" && (await waveButton()).left === 0 && !(await waveButton()).busy, [await waveButton(), spreadOn]);
+await tap("#macro-list .macro", waveAt);
+await sleep(700);
+const spreadOff = await evaluate(`window.__spreads.splice(0)`);
+check("la rouvrir aussi", (await waveButton())?.pressed === "false" && spreadOff.length === 1, [await waveButton(), spreadOff]);
+check("la barre du bandeau avance sans à-coups", await evaluate(`getComputedStyle(document.querySelector(".strip-progress-bar span")).transitionDuration`) === "0.5s");
+await tap("#patch-toggle");
+await sleep(900);
+const flows = await evaluate(`(() => {
+  const paths = [...document.querySelectorAll("#patch .patch-link-flow")];
+  const look = path => { const style = getComputedStyle(path); return style.display + ":" + style.animationName + ":" + (path.style.getPropertyValue("--level") !== ""); };
+  return { links: document.querySelectorAll("#patch .patch-link").length, flows: paths.length, first: paths[0] && look(paths[0]), second: paths[1] && look(paths[1]),
+    muted: [...document.querySelectorAll('#patch .patch-link[data-muted="true"] .patch-link-flow')].every(path => getComputedStyle(path).display === "none") };
+})()`);
+check("sur la page des liens, deux files de points suivent chaque lien, au niveau de sa voie", flows.links > 0 && flows.flows === flows.links * 2
+  && flows.first === "inline:link-flow:true" && flows.second === "inline:link-flow-more:true" && flows.muted, flows);
+await evaluate(`document.documentElement.dataset.motion = "off"`);
+const flowsOff = await evaluate(`[...document.querySelectorAll("#patch .patch-link-flow")].every(path => getComputedStyle(path).display === "none")`);
+await evaluate(`document.documentElement.dataset.motion = "on"`);
+check("sans animations, les liens restent de simples traits", flowsOff);
+await tap("#settings-open");
+await sleep(500);
+await tap("#settings [data-settings-tab='interface']");
+await sleep(300);
+await evaluate(`document.getElementById("rest-now").scrollIntoView({ block: "center" })`);
+await tap("#rest-now");
+await sleep(700);
+check("sur l'écran de repos, l'heure dérive lentement", await restOpen() && await evaluate(`getComputedStyle(document.getElementById("rest-clock")).animationName + ":" + getComputedStyle(document.getElementById("rest-clock")).animationDuration`) === "clock-drift:180s");
+await leaveRest();
+await sleep(400);
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

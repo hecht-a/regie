@@ -2826,7 +2826,7 @@ body[data-view="patch"] .tabs { display: none; }
   .strip-progress { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 60px; }
   .strip-progress small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .strip-progress-bar { flex: 1; height: 4px; overflow: hidden; border-radius: 2px; background: var(--control); }
-  .strip-progress-bar span { display: block; height: 100%; background: var(--muted); transform-origin: left center; }
+  .strip-progress-bar span { display: block; height: 100%; background: var(--muted); transform-origin: left center; transition: transform 500ms linear; }
   .strip-progress .seek { color: var(--text); }
   .strip-progress .seek .strip-progress-bar span { background: var(--text); }
   .strip-space, .strip-idle { flex: 1; }
@@ -3140,3 +3140,40 @@ html[data-motion="on"] .folder-frame-items > .macro-cell:nth-child(n+5) { animat
 html[data-motion="on"] .folder-frame-items > .macro-cell:nth-child(n+6) { animation-delay: 175ms; }
 html[data-motion="on"] .folder-frame-items > .macro-cell:nth-child(n+7) { animation-delay: 210ms; }
 html[data-motion="on"] .folder-frame-items > .macro-cell:nth-child(n+8) { animation-delay: 245ms; }
+
+/* Le son qui se voit (v0.37.0). */
+
+/* Des points suivent chaque lien, de l'entrée vers la sortie : ils s'éclairent avec le
+   niveau de la voie, et une seconde file les double quand le signal est fort. */
+.patch-link-flow { display: none; }
+html[data-motion="on"] .patch-link:not([data-muted="true"]) .patch-link-flow {
+  display: inline;
+  fill: none;
+  stroke: var(--text);
+  stroke-linecap: round;
+  stroke-width: 3;
+  stroke-dasharray: 0.1 26;
+  opacity: calc(var(--level, 0) * 1.6);
+  pointer-events: none;
+  animation: link-flow 1.1s linear infinite;
+}
+html[data-motion="on"] .patch-link:not([data-muted="true"]) .patch-link-flow[data-more] {
+  opacity: calc((var(--level, 0) - 0.5) * 4);
+  animation-name: link-flow-more;
+}
+@keyframes link-flow { to { stroke-dashoffset: -26.1; } }
+@keyframes link-flow-more { from { stroke-dashoffset: -13.05; } to { stroke-dashoffset: -39.15; } }
+
+/* L'ancienne couleur d'un bouton se retire en cercle depuis le point touché (lib/motion.ts). */
+.is-spreading { position: relative; overflow: hidden; isolation: isolate; }
+.press-spread { position: absolute; z-index: -1; border-radius: 50%; translate: -50% -50%; pointer-events: none; }
+
+/* Sur l'écran de repos, l'heure dérive très lentement : elle ne reste jamais au même endroit. */
+@keyframes clock-drift {
+  0% { translate: -16px -8px; }
+  25% { translate: 12px -12px; }
+  50% { translate: 16px 8px; }
+  75% { translate: -10px 12px; }
+  100% { translate: -16px -8px; }
+}
+html[data-motion="on"] .rest-clock { animation: clock-drift 180s ease-in-out infinite; }
