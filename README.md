@@ -270,6 +270,15 @@ runtime à installer.
   mixeur (le micro : la première entrée qui en porte le nom ou l'icône ; le son : la
   première sortie visible ; le mixage : les trois dernières entrées visibles) et annoncées
   à la pose ; le bouton se retouche ensuite comme un autre.
+- **Animations** : des étincelles partent du doigt sur les boutons du pavé, les scènes
+  et le sélecteur d'écoute ; une lumière tourne autour de ce qui est allumé (bouton,
+  scène en cours) ; les niveaux en dB roulent d'une valeur à l'autre, sauf sous le doigt ;
+  le titre d'un morceau qui change arrive mot à mot ; les interrupteurs et les sélecteurs
+  des réglages sont élastiques. L'écran de repos a un fond animé, teinté par la pochette
+  et plus vif quand le son monte, et une horloge dont les chiffres roulent. Réglages →
+  Interface : « Animations » coupe tout (retenu par appareil), « Fond animé de l'écran de
+  repos » ne coupe que le fond. Le réglage « Réduire les animations » de l'appareil les
+  coupe aussi, sans rien toucher dans Régie.
 - **Icônes de Régie** : un jeu d'icônes sobres dessiné pour l'application (son, musique,
   jeu et discussion, PC et écran, divers, et les gestes propres à Régie), à choisir dans
   un sélecteur rangé par thème, avec une recherche. Elles prennent la couleur du texte du
@@ -506,7 +515,7 @@ npm --prefix web run dev
 Ouvrir une première fois le lien de la démo (port 8787, avec son code d'accès) pour
 recevoir le cookie, puis l'adresse affichée par Vite, qui relaie `/api` vers Régie.
 
-Quatre bibliothèques, et pas plus :
+Cinq bibliothèques, et pas plus :
 
 | Bibliothèque | Rôle |
 | --- | --- |
@@ -514,6 +523,18 @@ Quatre bibliothèques, et pas plus :
 | `@dnd-kit/react` | Réorganisation par glisser-déposer : voies, lignes des boutons macro |
 | `@xyflow/react` (React Flow) | Vue des liens entre entrées et sorties |
 | `react-grid-layout` | Grille libre du pavé de boutons : déplacement et agrandissement |
+| `motion` | Ressorts des animations : interrupteurs, sélecteurs, titres |
+
+Les animations viennent de [React Bits](https://reactbits.dev) : sept composants copiés
+dans `web/src/bits/` (ClickSpark, StarBorder devenu `StarLight`, SoftAurora, Counter,
+BlurText, SquishSwitch, RubberSegment), et non installés comme dépendance. Leur licence,
+MIT avec la « Commons Clause », est recopiée dans ce dossier : elle permet de s'en servir
+dans une application, pas de revendre ni de redistribuer les composants seuls. L'en-tête
+de chaque fichier dit ce qui a été adapté (étincelles réservées à certains boutons,
+lumière qui suit la forme et la couleur du bouton, aurore pilotée par le niveau de sortie,
+sélecteur qui valide au clic). Trois d'entre eux (BlurText, SquishSwitch, RubberSegment)
+s'appuient sur `motion` (licence MIT, maintenue) : c'est la seule dépendance ajoutée, et
+elle évite de réécrire des ressorts à la main. Les quatre autres n'ont besoin de rien.
 
 Les faders et les VU-mètres restent écrits à la main : le glissé relatif, le réglage fin,
 l'aimant à 0 dB et l'affichage des niveaux 25 fois par seconde ne correspondent à aucun
