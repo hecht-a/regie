@@ -275,7 +275,8 @@ runtime à installer.
   scène en cours) ; les niveaux en dB roulent d'une valeur à l'autre, sauf sous le doigt ;
   le titre d'un morceau qui change arrive mot à mot ; les interrupteurs et les sélecteurs
   des réglages sont élastiques. L'écran de repos a un fond animé, teinté par la pochette
-  et plus vif quand le son monte, et une horloge dont les chiffres roulent. Réglages →
+  qui suit le son (plus clair et plus haut quand le niveau monte, avec un sursaut sur les
+  temps forts), et une horloge dont les chiffres roulent. Réglages →
   Interface : « Animations » coupe tout (retenu par appareil), « Fond animé de l'écran de
   repos » ne coupe que le fond. Le réglage « Réduire les animations » de l'appareil les
   coupe aussi, sans rien toucher dans Régie.
@@ -301,6 +302,10 @@ runtime à installer.
   depuis le point touché. La barre du morceau avance sans à-coups dans le bandeau comme
   dans les cases. Sur l'écran de repos, l'heure dérive très lentement, ce qui évite aussi
   de marquer l'écran.
+- **Appui repris** : un doigt posé par erreur sur un bouton du pavé, une scène ou une
+  coupure peut se reprendre. Glissé hors du bouton puis relâché, il ne déclenche rien ;
+  le bouton se relâche à l'écran dès que le doigt en sort. Les boutons qu'on maintient
+  (appuyer pour parler) agissent dès l'appui et ne sont pas concernés.
 - **Icônes de Régie** : un jeu d'icônes sobres dessiné pour l'application (son, musique,
   jeu et discussion, PC et écran, divers, et les gestes propres à Régie), à choisir dans
   un sélecteur rangé par thème, avec une recherche. Elles prennent la couleur du texte du
