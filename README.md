@@ -287,6 +287,13 @@ runtime à installer.
   s'efface quand le PC répond. Ces passages s'appuient sur les transitions de vue du
   navigateur (`document.startViewTransition`) : là où elles manquent, comme avec les
   animations coupées, tout change d'un coup. Aucune bibliothèque de plus.
+- **Le pavé en mouvement** : un bouton s'enfonce sous le doigt et revient avec un léger
+  rebond ; un bouton posé pousse à sa place, un bouton supprimé rétrécit avant de partir
+  (dans la liste des réglages, sa ligne se referme et les suivantes remontent) ; un
+  dossier qui se déplie sort ses boutons l'un après l'autre.
+- **Messages brefs** : ils s'empilent en bas de l'écran, trois au plus, le plus récent en
+  bas. Chacun part seul au bout de deux secondes et demie, ou tout de suite si on le
+  touche ou si on le chasse d'un glissé de côté.
 - **Icônes de Régie** : un jeu d'icônes sobres dessiné pour l'application (son, musique,
   jeu et discussion, PC et écran, divers, et les gestes propres à Régie), à choisir dans
   un sélecteur rangé par thème, avec une recherche. Elles prennent la couleur du texte du
