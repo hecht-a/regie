@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { post } from "../api";
 import { useTrackPosition } from "../hooks/useTrackPosition";
 import { formatClock } from "../lib/format";
@@ -10,6 +10,20 @@ import { report } from "../ui";
 // glisser la barre place la lecture à cet endroit ; sinon elle ne fait que montrer.
 
 const KEY_STEP_MS = 5000;   // une flèche du clavier avance ou recule d'autant
+const FRESH_TRACK_MS = 1500;
+
+// Un morceau vient de changer : le lecteur du PC redit sa position en plusieurs fois (celle
+// de l'ancien, puis zéro). Pendant ce court moment la barre se place d'un coup, sans glisser
+// à reculons.
+function useFreshTrack(identity: string): boolean {
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    setFresh(true);
+    const timer = setTimeout(() => setFresh(false), FRESH_TRACK_MS);
+    return () => clearTimeout(timer);
+  }, [identity]);
+  return fresh;
+}
 
 // La barre suit le doigt tout de suite ; le PC redit ensuite la vraie position. S'il
 // refuse, elle revient où elle était.
@@ -27,6 +41,7 @@ function seekTo(position: number) {
 export function TrackProgress({ track, layout }: { track: Track; layout: "cell" | "strip" }) {
   const played = useTrackPosition();
   const [preview, setPreview] = useState<number | null>(null);   // position sous le doigt, pendant le glissé
+  const fresh = useFreshTrack(`${track.title}\n${track.duration}`);
   const position = preview ?? played;
   const seekable = Boolean(track.seekable);
   const at = (event: PointerEvent<HTMLElement>) => {
@@ -77,14 +92,14 @@ export function TrackProgress({ track, layout }: { track: Track; layout: "cell" 
   };
   return layout === "strip"
     ? (
-      <div className="strip-progress" data-seekable={seekable || undefined} {...values}>
+      <div className="strip-progress" data-seekable={seekable || undefined} data-fresh={fresh || undefined} {...values}>
         <small>{formatClock(position)}</small>
         {bar}
         <small>{formatClock(track.duration)}</small>
       </div>
     )
     : (
-      <span className="live-progress" data-seekable={seekable || undefined} {...values}>
+      <span className="live-progress" data-seekable={seekable || undefined} data-fresh={fresh || undefined} {...values}>
         {bar}
         <small>{formatClock(position)} / {formatClock(track.duration)}</small>
       </span>

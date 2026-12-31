@@ -172,6 +172,10 @@ export function RestScreen() {
     // Ouverte en dernier, la fenêtre passe devant toutes les autres, réglages compris.
     if (resting && !dialog.open) dialog.showModal();
     else if (!resting && dialog.open) dialog.close();
+    // Sous l'écran de repos, la page elle-même devient noire : en thème clair, son fond se
+    // voyait dans la bande du bas, que l'iPad laisse hors de la fenêtre.
+    if (resting) document.documentElement.dataset.resting = "true";
+    else delete document.documentElement.dataset.resting;
     swipe.current = null;
     setPull(0);
     setNudge(0);

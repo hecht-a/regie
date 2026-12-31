@@ -3177,3 +3177,14 @@ html[data-motion="on"] .patch-link:not([data-muted="true"]) .patch-link-flow[dat
   100% { translate: -16px -8px; }
 }
 html[data-motion="on"] .rest-clock { animation: clock-drift 180s ease-in-out infinite; }
+
+/* Corrections de la v0.37.1. */
+
+/* Sous l'écran de repos, la page entière est noire, bande du bas comprise. */
+html[data-resting], html[data-resting] body { background: #000; }
+
+/* Le doigt a glissé hors du bouton : il n'est plus enfoncé, et le relâcher ne fera rien. */
+html[data-motion="on"] :is(button.macro, .live-scenes button, .choice-options button, .folder-frame-head)[data-slipped]:active { scale: 1; }
+
+/* Un morceau qui vient de changer place sa barre d'un coup. */
+[data-fresh] :is(.live-progress-bar, .strip-progress-bar) span, [data-fresh] .seek-knob { transition: none; }

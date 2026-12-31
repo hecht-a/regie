@@ -66,6 +66,8 @@ export function HelpPanel() {
       <dd>Les pages glissent dans le sens du rail, et leurs éléments arrivent l'un après l'autre. Pendant « Organiser », le bouton touché grandit jusqu'à devenir son aperçu dans l'éditeur, puis y retourne. Un changement de thème s'étend en cercle depuis le choix touché. Tout cela suit l'interrupteur « Animations » ; sur un navigateur trop ancien, les pages changent simplement d'un coup.</dd>
       <dt>Le son qui se voit</dt>
       <dd>Sur la page des liens, des points suivent chaque lien, plus lumineux et plus serrés quand le signal monte. Un bouton qui s'allume ou s'éteint change de couleur depuis l'endroit touché. Sur l'écran de repos, l'heure se déplace très lentement. Tout cela suit l'interrupteur « Animations ».</dd>
+      <dt>Appui par erreur</dt>
+      <dd>Le doigt posé sur le mauvais bouton ? Fais-le glisser hors du bouton avant de le lever : rien n'est déclenché. Les boutons à maintenir, eux, agissent dès l'appui.</dd>
       <dt>Messages brefs</dt>
       <dd>Les messages du bas de l'écran s'empilent, le plus récent en bas. Ils partent seuls ; pour en chasser un plus tôt, touche-le ou fais-le glisser de côté.</dd>
       <dt>Icône d'un bouton</dt>

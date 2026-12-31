@@ -58,6 +58,8 @@ interface Opened {
 const NO_OPENED: Opened[] = [];
 
 // Où se dessine une case de la grille, en points depuis le coin de la planche.
+const FRAME_SETTLE_MS = 280;   // la grille anime la taille d'une case en 200 ms
+
 function cellStyle(cell: MacroCell, width: number, rowHeight: number): CSSProperties {
   const column = (width - 2 * PADDING - (MACRO_GRID_COLUMNS - 1) * GAP) / MACRO_GRID_COLUMNS;
   return {
@@ -406,12 +408,17 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
       if (!before.has(id)) popIn(() => board.current?.querySelector(`.macro-cell[data-id="${id}"]`));
     }
   }, [macros]);
-  // Un dossier qu'on vient d'ouvrir en bas de l'écran amène son cadre à la vue.
+  // Un dossier qu'on vient d'ouvrir en bas de l'écran amène son cadre à la vue ; refermé, sa pile aussi.
   const wasOpen = useRef(openFolders);
   useEffect(() => {
-    const fresh = openFolders.find(id => !wasOpen.current.includes(id));
+    const changed = openFolders.find(id => !wasOpen.current.includes(id)) ?? wasOpen.current.find(id => !openFolders.includes(id));
     wasOpen.current = openFolders;
-    if (fresh !== undefined) board.current?.querySelector(`.macro-cell[data-id="${fresh}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (changed === undefined) return;
+    // La grille met un instant à donner sa nouvelle taille à la case : on attend qu'elle l'ait.
+    const timer = setTimeout(() => {
+      board.current?.querySelector(`.macro-cell[data-id="${changed}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }, FRAME_SETTLE_MS);
+    return () => clearTimeout(timer);
   }, [openFolders]);
   const usedRows = layout.reduce((bottom, item) => Math.max(bottom, item.y + item.h), 0);
   // Pendant le rangement, le quadrillage couvre l'écran et dépasse le dernier bouton.

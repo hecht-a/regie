@@ -387,6 +387,8 @@ const SoftAurora = ({
     const pulseData = new Float32Array(MAX_PULSES * 4);
     let flow = 0;
     let lift = 0;
+    let mean = 0;
+    let punch = 0;
     let hue = 0;
     let opening = settingsRef.current.intro && !reduced && generation === 0 ? 0 : 1;
     let raf = 0;
@@ -429,8 +431,12 @@ const SoftAurora = ({
       last = Math.max(last, now);
       const pace = reduced ? 0.35 : 1;
       const heard = s.drive ? clamp(s.drive(), 0, 1) : 0;
-      lift += (heard - lift) * (1 - Math.exp(-dt / (heard > lift ? 0.12 : 0.7)));
-      flow += dt * s.speed * pace * (1 + 1.6 * lift);
+      lift += (heard - lift) * (1 - Math.exp(-dt / (heard > lift ? 0.06 : 0.35)));
+      // Le niveau moyen des dernières secondes : ce qui le dépasse est un temps fort.
+      mean += (heard - mean) * (1 - Math.exp(-dt / 1.5));
+      const beat = clamp((heard - mean) * 6, 0, 1);
+      punch += (beat - punch) * (1 - Math.exp(-dt / (beat > punch ? 0.03 : 0.22)));
+      flow += dt * s.speed * pace * (1 + 1.2 * lift + 2.5 * punch);
       hue += dt * s.speed * s.colorSpeed * pace;
       if (opening < 1) opening = Math.min(1, opening + dt / 2);
 
@@ -465,12 +471,12 @@ const SoftAurora = ({
       gl.uniform1f(u.uFlow, flow);
       gl.uniform1f(u.uHue, hue);
       gl.uniform1f(u.uScale, s.scale);
-      gl.uniform1f(u.uBrightness, s.brightness * (s.drive ? 0.55 + 0.75 * lift : 1));
+      gl.uniform1f(u.uBrightness, s.brightness * (s.drive ? 0.3 + 0.7 * lift + 0.9 * punch : 1));
       gl.uniform3f(u.uColor1, s.color1[0], s.color1[1], s.color1[2]);
       gl.uniform3f(u.uColor2, s.color2[0], s.color2[1], s.color2[2]);
       gl.uniform1f(u.uNoiseFreq, s.noiseFrequency);
-      gl.uniform1f(u.uNoiseAmp, s.noiseAmplitude);
-      gl.uniform1f(u.uBandHeight, s.bandHeight);
+      gl.uniform1f(u.uNoiseAmp, s.noiseAmplitude * (s.drive ? 0.45 + 0.8 * lift + 1.3 * punch : 1));
+      gl.uniform1f(u.uBandHeight, s.bandHeight + (s.drive ? 0.05 * lift + 0.09 * punch : 0));
       gl.uniform1f(u.uBandSpread, s.bandSpread);
       gl.uniform1f(u.uOctaveDecay, s.octaveDecay);
       gl.uniform1f(u.uLayerOffset, s.layerOffset);

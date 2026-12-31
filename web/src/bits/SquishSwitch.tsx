@@ -51,6 +51,7 @@ const FLOW_SPRING = { stiffness: 320, damping: 40, mass: 0.6 };
 const SWELL_SPRING = { stiffness: 520, damping: 34, mass: 0.6 };
 const MAX_STRETCH = 0.4;
 const STRETCH_SPEED = 600;
+const CLICK_AFTER_GESTURE_MS = 700;
 const TAP_SLOP = { fine: 4, coarse: 8 };
 
 const SquishSwitch: React.FC<SquishSwitchProps> = ({
@@ -92,7 +93,7 @@ const SquishSwitch: React.FC<SquishSwitchProps> = ({
   const grip = useRef<Grip | null>(null);
   const onRef = useRef(on);
   onRef.current = on;
-  const skipClick = useRef(false);
+  const handledAt = useRef(-Infinity);
   const autoId = useId();
   const buttonId = id ?? autoId;
 
@@ -171,18 +172,14 @@ const SquishSwitch: React.FC<SquishSwitchProps> = ({
     } catch {}
     if (cancelled) commit(g.onAtPress);
     else if (!g.moved) commit(!onRef.current);
-    skipClick.current = true;
-    setTimeout(() => {
-      skipClick.current = false;
-    }, 0);
+    // Le geste vient d'être traité : le clic qui le suit ne doit pas rebasculer. Safari
+    // l'envoie après un délai, d'où une fenêtre de temps plutôt qu'un simple tour de boucle.
+    handledAt.current = performance.now();
     swell.set(!reduce && trackRef.current?.matches(':hover') ? hoverScale : 1);
     setDragging(false);
   };
   const click = () => {
-    if (skipClick.current) {
-      skipClick.current = false;
-      return;
-    }
+    if (performance.now() - handledAt.current < CLICK_AFTER_GESTURE_MS) return;
     if (!disabled) commit(!onRef.current);
   };
 

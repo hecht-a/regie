@@ -3628,6 +3628,86 @@ check("sur l'écran de repos, l'heure dérive lentement", await restOpen() && aw
 await leaveRest();
 await sleep(400);
 
+// Version 0.37.1 : corrections remontées de l'essai sur l'iPad.
+section("Corrections de la v0.37.1");
+// Un appui au doigt tel que Safari l'envoie : le clic arrive après le relâchement, avec retard.
+const fixLateTap = (selector, far = false) => evaluate(`new Promise(resolve => {
+  const target = [...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.offsetParent !== null);
+  const box = target.getBoundingClientRect();
+  const at = (x, y) => ({ bubbles: true, pointerId: 41, pointerType: "touch", isPrimary: true, button: 0, clientX: x, clientY: y });
+  const x = box.left + box.width / 2, y = box.top + box.height / 2;
+  target.dispatchEvent(new PointerEvent("pointerdown", at(x, y)));
+  let slipped = "";
+  if (${far}) {
+    target.dispatchEvent(new PointerEvent("pointermove", at(x + box.width, y + box.height)));
+    slipped = target.dataset.slipped ?? "";
+    target.dispatchEvent(new PointerEvent("pointerup", at(x + box.width, y + box.height)));
+  } else target.dispatchEvent(new PointerEvent("pointerup", at(x, y)));
+  setTimeout(() => { target.click(); setTimeout(() => resolve(slipped), 150); }, 140);
+})`);
+const fixWaveOn = () => evaluate(`[...document.querySelectorAll("#macro-list button.macro")].find(button => button.textContent.trim() === "Onde").getAttribute("aria-pressed")`);
+await tap("#pad-toggle");
+await sleep(600);
+await evaluate(`[...document.querySelectorAll("#macro-list button.macro")].find(button => button.textContent.trim() === "Onde").scrollIntoView({ block: "center" })`);
+await evaluate(`[...document.querySelectorAll("#macro-list button.macro")].find(button => button.textContent.trim() === "Onde").id = "wave-button"`);
+const fixWaveBefore = await fixWaveOn();
+const fixSlip = await fixLateTap("#wave-button", true);
+await sleep(400);
+check("un appui relâché hors du bouton ne l'actionne pas, et il se relâche à l'écran dès que le doigt sort", fixSlip === "true" && await fixWaveOn() === fixWaveBefore
+  && await evaluate(`document.getElementById("wave-button").dataset.slipped ?? ""`) === "", [fixSlip, fixWaveBefore, await fixWaveOn()]);
+await fixLateTap("#wave-button");
+await sleep(500);
+check("relâché dessus, il agit, une seule fois", await fixWaveOn() !== fixWaveBefore, [fixWaveBefore, await fixWaveOn()]);
+await fixLateTap("#wave-button");
+await sleep(500);
+// Un dossier tout en bas du pavé : ouvert, son cadre est amené à la vue.
+for (const label of ["Fond A", "Fond B", "Fond C", "Fond D"]) await api("/api/macros/save", { label, mode: "pulse" });
+await sleep(700);
+const fixDeepIds = await evaluate(`[...document.querySelectorAll("#macro-list .react-grid-item.macro-cell")].filter(cell => cell.textContent.includes("Fond ")).map(cell => Number(cell.dataset.id))`);
+await api("/api/macros/save", { label: "Tout en bas", kind: "folder", items: fixDeepIds, cell: { x: 0, y: 30, w: 2, h: 2 } });
+await sleep(900);
+const fixDeepFolder = `[...document.querySelectorAll("#macro-list .macro-cell")].find(cell => cell.textContent.includes("Tout en bas"))`;
+await evaluate(`${fixDeepFolder}.scrollIntoView({ block: "end" })`);
+await sleep(300);
+await evaluate(`${fixDeepFolder}.querySelector("button").click()`);
+await sleep(1300);
+const fixDeepFrame = await evaluate(`(() => {
+  const frame = ${fixDeepFolder}.getBoundingClientRect(), list = document.getElementById("macro-list").getBoundingClientRect();
+  return { open: ${fixDeepFolder}.querySelector(".folder-frame") !== null, bottom: Math.round(frame.bottom), limit: Math.round(list.bottom), height: Math.round(frame.height) };
+})()`);
+check("un dossier ouvert tout en bas du pavé est amené à la vue, sans dépasser de l'écran", fixDeepFrame.open && fixDeepFrame.height > 150 && fixDeepFrame.bottom <= fixDeepFrame.limit + 1, fixDeepFrame);
+await evaluate(`${fixDeepFolder}.querySelector(".folder-frame-head").click()`);
+await sleep(800);
+// Les interrupteurs des réglages : un appui bascule une fois, même quand le clic arrive en retard.
+await tap("#settings-open");
+await sleep(500);
+await tap("#settings [data-settings-tab='interface']");
+await sleep(300);
+await evaluate(`document.getElementById("layout-lock").scrollIntoView({ block: "center" })`);
+const fixLockBefore = await switchOn("layout-lock");
+await fixLateTap("#layout-lock");
+const fixLockAfter = await switchOn("layout-lock");
+await fixLateTap("#layout-lock");
+check("un interrupteur bascule d'un appui, même quand le navigateur envoie le clic après coup", fixLockBefore === "false" && fixLockAfter === "true" && await switchOn("layout-lock") === "false",
+  [fixLockBefore, fixLockAfter, await switchOn("layout-lock")]);
+// Écran de repos : la page entière passe au noir, pour la bande du bas de l'iPad.
+await evaluate(`document.getElementById("rest-now").scrollIntoView({ block: "center" })`);
+await tap("#rest-now");
+await sleep(700);
+const fixDarkPage = await evaluate(`document.documentElement.dataset.resting + "|" + getComputedStyle(document.documentElement).backgroundColor + "|" + getComputedStyle(document.body).backgroundColor`);
+// Changement de morceau : la barre se place d'un coup, le titre n'arrive qu'une fois.
+const fixTitleBefore = await spoken("#rest-title");
+await tap('#rest [data-key="next"]');
+const fixFreshBar = await evaluate(`document.querySelector("#rest .live-progress")?.dataset.fresh ?? ""`);
+await sleep(1900);
+const fixTitleAfter = await spoken("#rest-title");
+check("au changement de morceau, la barre se place d'un coup puis reprend son glissement, et le titre suit", fixTitleAfter !== fixTitleBefore && fixTitleAfter.length > 0
+  && (fixFreshBar === "true" || fixFreshBar === "") && await evaluate(`document.querySelector("#rest .live-progress")?.dataset.fresh ?? ""`) === "", [fixTitleBefore, fixTitleAfter, fixFreshBar]);
+await leaveRest();
+await sleep(400);
+check("sous l'écran de repos la page est noire, puis retrouve son fond", fixDarkPage === "true|rgb(0, 0, 0)|rgb(0, 0, 0)"
+  && await evaluate(`document.documentElement.dataset.resting ?? ""`) === "", fixDarkPage);
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 
