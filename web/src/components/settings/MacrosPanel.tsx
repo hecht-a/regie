@@ -1,13 +1,14 @@
 import { RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers";
 import { DragDropProvider } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState, type MouseEvent } from "react";
 import { post } from "../../api";
 import { useInk } from "../../hooks/useInk";
 import { usePagePalette } from "../../hooks/usePagePalette";
 import { colorProps } from "../../lib/color";
 import { foldersOf } from "../../lib/folders";
 import { moveItem } from "../../lib/format";
+import { shrinkOut } from "../../lib/motion";
 import { dragSensors } from "../../lib/sortable";
 import { describeMacro } from "../../macros";
 import { patchServer } from "../../mixer";
@@ -41,8 +42,14 @@ const MacroRow = memo(function MacroRow({ macro, position, folder, onEdit }: Row
   const { ref, handleRef, isDragSource } = useSortable({ id: macro.id, index: position });
   const palette = usePagePalette(macro.page);
   const chip = useInk<HTMLSpanElement>(macro.color, palette);
-  const remove = () => {
-    post("/api/macros/delete", { id: macro.id }).then(notify(`Bouton « ${macro.label} » retiré`)).catch(report);
+  // La ligne rétrécit puis sa place se referme ; un refus du PC la fait reparaître.
+  const remove = (event: MouseEvent<HTMLButtonElement>) => {
+    void shrinkOut([event.currentTarget.closest("li")], true).then(undo => {
+      post("/api/macros/delete", { id: macro.id }).then(notify(`Bouton « ${macro.label} » retiré`)).catch(error => {
+        undo();
+        report(error);
+      });
+    });
   };
   return (
     <li ref={ref} data-id={macro.id} data-moving={isDragSource}>

@@ -1050,7 +1050,7 @@ await sleep(300);
 check("un bouton d'application exige une application", (await texts("#toast"))[0] === "Choisis une application" && await editorStep() === "settings", await texts("#toast"));
 await page.type("#macro-app-search", "echec");
 // La touche « Rechercher » du clavier : elle referme le clavier, sans enregistrer le bouton.
-await evaluate(`document.getElementById("toast").hidden = true`);
+await evaluate(`document.querySelectorAll(".toast").forEach(message => { message.hidden = true; })`);
 for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : undefined });
 await sleep(300);
 check("la touche « Rechercher » quitte le champ sans enregistrer le bouton", !(await visible("#toast")) && await evaluate(`document.activeElement?.id`) !== "macro-app-search" && await visible("#macro-form"),
@@ -1074,7 +1074,7 @@ await leave("settings");
 await sleep(400);
 const appButton = `[...document.querySelectorAll("#macro-list .macro")].find(button => button.textContent.includes("Parties"))`;
 check("le bouton porte l'icône de l'application", await evaluate(`(() => { const image = ${appButton}.querySelector("img.app-icon"); return Boolean(image) && image.complete && image.naturalWidth === 96; })()`));
-await evaluate(`document.getElementById("toast").hidden = true`);
+await evaluate(`document.querySelectorAll(".toast").forEach(message => { message.hidden = true; })`);
 await tapMacro("Parties");
 await sleep(500);
 check("l'appui ouvre l'application sans erreur", !(await visible("#toast")), await texts("#toast"));
@@ -1135,7 +1135,7 @@ await tap("#macro-cancel");
 await leave("settings");
 await sleep(400);
 
-await evaluate(`document.getElementById("toast").hidden = true`);
+await evaluate(`document.querySelectorAll(".toast").forEach(message => { message.hidden = true; })`);
 await tapMacro("Suivant");
 await sleep(500);
 check("la touche multimédia part sans erreur", !(await visible("#toast")), await texts("#toast"));
@@ -1578,7 +1578,7 @@ await sleep(300);
 
 // Appui long : le doigt reste posé, l'autre bouton est déclenché ; un appui bref garde son rôle.
 const longButton = await box(await padButtonAt("Suivant long"));
-await evaluate(`document.getElementById("toast").hidden = true`);
+await evaluate(`document.querySelectorAll(".toast").forEach(message => { message.hidden = true; })`);
 await page.touch("touchStart", longButton.x, longButton.y);
 await sleep(900);
 await page.touch("touchEnd");
@@ -3501,6 +3501,80 @@ await tap("#pad-toggle");
 await sleep(500);
 const waiting = await evaluate(`(loading => ({ hidden: loading.hidden, seen: getComputedStyle(loading).visibility, shapes: loading.querySelectorAll(".loading-shape > span, .loading-strips i").length, note: loading.querySelector(".loading-note").textContent.trim() }))(document.getElementById("loading"))`);
 check("l'écran d'attente est une silhouette de la console, effacée une fois le PC joint", waiting.hidden && waiting.seen === "hidden" && waiting.shapes === 11 && /^Régie\s*Connexion au PC…$/.test(waiting.note), waiting);
+
+// Version 0.36.0 : le pavé en mouvement (appui qui s'enfonce, naissance et disparition des
+// boutons, dossier en éventail, messages empilés qu'on chasse du doigt).
+section("Pavé en mouvement");
+// Les mouvements joués à la main sont notés : une naissance part de petit, une disparition y va.
+await evaluate(`(() => {
+  window.__moves = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (keyframes, options) {
+    if (Array.isArray(keyframes) && keyframes.length === 2 && this.classList.contains("macro-cell")) {
+      window.__moves.push((keyframes[0].scale === 0.6 ? "pop:" : keyframes[1].scale === 0.6 ? "shrink:" : "other:") + this.dataset.id);
+    }
+    return animate.call(this, keyframes, options);
+  };
+})()`);
+const handMoves = () => evaluate(`window.__moves.splice(0)`);
+const gridCellIds = () => evaluate(`[...document.querySelectorAll("#macro-list .react-grid-item.macro-cell")].map(cell => cell.dataset.id)`);
+const toastStack = () => evaluate(`({ texts: [...document.querySelectorAll(".toasts .toast")].map(message => message.textContent), newest: document.getElementById("toast")?.textContent ?? null })`);
+const pressStyle = await evaluate(`(button => getComputedStyle(button).transitionProperty + "|" + getComputedStyle(button).transitionDuration)(document.querySelector("#macro-list button.macro:not(.macro-live)"))`);
+check("un bouton du pavé s'enfonce sous le doigt et revient avec un rebond", pressStyle === "scale|0.34s", pressStyle);
+await sleep(2600);   // les messages d'avant s'en vont
+await tap("#pad-arrange");
+await sleep(300);
+await tap("#pad-add");
+await sleep(500);
+const idsBeforeBirth = await gridCellIds();
+await handMoves();
+await tap('#pad-drawer [data-add="ready-louder"]');
+await tap('#pad-drawer [data-add="ready-quieter"]');
+await sleep(300);
+const newborn = (await gridCellIds()).filter(id => !idsBeforeBirth.includes(id));
+const popMoves = await handMoves();
+check("un bouton posé pousse à sa place", newborn.length === 2 && newborn.every(id => popMoves.includes(`pop:${id}`)), [newborn, popMoves]);
+const stacked = await toastStack();
+check("deux messages s'empilent, le plus récent en bas", stacked.texts.length === 2 && stacked.texts[0] === stacked.newest && stacked.texts[0] !== stacked.texts[1], stacked);
+await tap(".toasts .toast", 1);
+await sleep(400);
+const stackAfterTouch = await toastStack();
+check("toucher un message le fait partir, l'autre reste", stackAfterTouch.texts.length === 1 && stackAfterTouch.texts[0] === stacked.newest, stackAfterTouch);
+await sleep(2600);
+await tap('#pad-drawer [data-add="ready-mic"]');
+const swipeBox = await box("#toast");
+await page.drag(swipeBox.x, swipeBox.y, swipeBox.x + 170, swipeBox.y, 8);
+const stackAfterSwipe = await toastStack();
+check("un glissé de côté chasse un message avant son heure", swipeBox !== null && stackAfterSwipe.texts.length === 0, stackAfterSwipe);
+newborn.push(...(await gridCellIds()).filter(id => !idsBeforeBirth.includes(id) && !newborn.includes(id)));
+await tap("#pad-drawer-close");
+await tap("#pad-select");
+for (const id of newborn) {
+  await evaluate(`document.querySelector('#macro-list .macro-cell[data-id="${id}"]').scrollIntoView({ block: "center" })`);
+  await tap(`#macro-list .macro-cell[data-id="${id}"]`);
+}
+await handMoves();
+await tap("#pad-selection-delete");
+await tap("#pad-selection-delete");
+await sleep(1200);
+const shrinkMoves = await handMoves();
+check("les boutons supprimés rétrécissent avant de quitter le pavé", newborn.length === 3 && newborn.every(id => shrinkMoves.includes(`shrink:${id}`)) && (await gridCellIds()).every(id => !newborn.includes(id))
+  && await lastToast() === "3 boutons supprimés", [newborn, shrinkMoves, await lastToast()]);
+if (await count("#pad-select-done")) await tap("#pad-select-done");
+await tap("#pad-arrange-done");
+await sleep(300);
+// Un dossier qui se déplie : ses boutons sortent l'un après l'autre.
+for (const label of ["Éventail A", "Éventail B", "Éventail C"]) await api("/api/macros/save", { label, mode: "pulse" });
+await sleep(700);
+const fanCellIds = await evaluate(`[...document.querySelectorAll("#macro-list .react-grid-item.macro-cell")].filter(cell => cell.textContent.includes("Éventail")).map(cell => Number(cell.dataset.id))`);
+await api("/api/macros/save", { label: "Éventail", kind: "folder", items: fanCellIds });
+await sleep(900);
+await evaluate(`[...document.querySelectorAll('#macro-list .macro-cell[data-pile="true"]')].find(cell => cell.textContent.includes("Éventail")).scrollIntoView({ block: "center" })`);
+await evaluate(`[...document.querySelectorAll('#macro-list .macro-cell[data-pile="true"]')].find(cell => cell.textContent.includes("Éventail")).querySelector("button").click()`);
+await sleep(200);
+const fan = await evaluate(`[...document.querySelectorAll("#macro-list .folder-frame-items > .macro-cell")].map(cell => getComputedStyle(cell).animationName + ":" + getComputedStyle(cell).animationDelay).join(" ")`);
+check("déplié, le dossier sort ses boutons en éventail", fanCellIds.length === 3 && fan === "fan-in:0s fan-in:0.035s fan-in:0.07s", [fanCellIds, fan]);
+await sleep(500);
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

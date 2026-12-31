@@ -1,5 +1,6 @@
 import { flushSync } from "react-dom";
 import { currentPage, getState, type Page } from "../store";
+import { motionAllowed } from "./motion";
 
 // Passages animés d'un état de l'écran à l'autre, par les transitions de vue du navigateur :
 // il photographie l'écran, laisse React le changer, puis anime de l'un à l'autre. Sans elles
@@ -8,15 +9,12 @@ import { currentPage, getState, type Page } from "../store";
 
 // Ordre des pages sur le rail : il donne le sens du glissement.
 const RAIL_ORDER: readonly Page[] = ["console", "pad", "patch", "apps", "scenes", "settings"];
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const MORPH_NAME = "morph";
 const THEME_SWEEP_MS = 450;
 // Le pavé ne redessine ses cases qu'après avoir mesuré sa largeur : on leur laisse ce délai.
 const MORPH_WAIT_MS = 30;
 const MORPH_TRIES = 5;
 const pause = (ms: number) => new Promise<void>(resolve => { window.setTimeout(resolve, ms); });
-
-const still = () => !getState().animations || window.matchMedia(REDUCED_MOTION).matches;
 
 interface Steps {
   before?: () => void;   // avant la photo de l'écran de départ
@@ -27,7 +25,7 @@ interface Steps {
 // La feuille de style lit le passage en cours sur la page entière.
 function run(kind: "page" | "theme", update: () => void, steps: Steps = {}): ViewTransition | null {
   const root = document.documentElement;
-  if (still() || !("startViewTransition" in document) || root.dataset.transition) {
+  if (!motionAllowed() || !("startViewTransition" in document) || root.dataset.transition) {
     update();
     return null;
   }

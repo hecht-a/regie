@@ -97,8 +97,8 @@ function RestShortcuts() {
 
 // Le message bref de la page est caché sous l'écran de repos : il est repris ici.
 function RestToast() {
-  const toast = useStore(state => state.toast);
-  return <p id="rest-toast" className="toast" role="status" data-kind={toast?.kind} hidden={!toast}>{toast?.text}</p>;
+  const toast = useStore(state => state.toasts.at(-1));
+  return <p id="rest-toast" className="toast rest-toast" role="status" data-kind={toast?.kind} hidden={!toast}>{toast?.text}</p>;
 }
 
 function RestContent({ nudge }: { nudge: number }) {

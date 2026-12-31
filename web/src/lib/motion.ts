@@ -1,0 +1,51 @@
+import { getState } from "../store";
+
+// Petits mouvements joués à la main sur un élément : la naissance d'un bouton, sa disparition.
+// Animations coupées dans Régie ou mouvement réduit sur l'appareil : rien ne bouge.
+
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+const POP_MS = 320;
+const POP_TRIES = 8;
+const SHRINK_MS = 180;
+const COLLAPSE_MS = 160;
+const SMALL = 0.6;
+const SPRING = "cubic-bezier(0.34, 1.56, 0.64, 1)";
+
+export const motionAllowed = () => getState().animations && !window.matchMedia(REDUCED_MOTION).matches;
+
+// Un élément qui vient d'apparaître pousse à sa place. La grille du pavé ne dessine une
+// nouvelle case qu'un instant après l'avoir reçue : on la cherche sur quelques images.
+export function popIn(find: () => Element | null | undefined, tries = POP_TRIES) {
+  if (!motionAllowed()) return;
+  const element = find();
+  if (element) element.animate([{ opacity: 0, scale: SMALL }, { opacity: 1, scale: 1 }], { duration: POP_MS, easing: SPRING });
+  else if (tries > 0) requestAnimationFrame(() => popIn(find, tries - 1));
+}
+
+// Des éléments sur le point d'être supprimés rétrécissent et s'effacent ; avec `collapse`, leur
+// place se referme ensuite, et les voisins glissent. La promesse rend de quoi tout remettre
+// en l'état si la suppression échoue : sinon, React retire lui-même les éléments.
+export async function shrinkOut(elements: readonly (HTMLElement | null)[], collapse = false): Promise<() => void> {
+  const present = elements.filter(element => element !== null);
+  if (present.length === 0 || !motionAllowed()) return () => {};
+  const animations = present.map(element => element.animate(
+    [{ opacity: 1, scale: 1 }, { opacity: 0, scale: SMALL }],
+    { duration: SHRINK_MS, easing: "ease-in", fill: "forwards" },
+  ));
+  await Promise.all(animations.map(animation => animation.finished));
+  if (collapse) {
+    const closing = present.map(element => {
+      element.style.overflow = "hidden";
+      return element.animate(
+        [{ height: `${element.offsetHeight}px` }, { height: "0px", minHeight: "0px", paddingBlock: "0px", marginBlock: "0px", borderBlockWidth: "0px" }],
+        { duration: COLLAPSE_MS, easing: "ease-out", fill: "forwards" },
+      );
+    });
+    animations.push(...closing);
+    await Promise.all(closing.map(animation => animation.finished));
+  }
+  return () => {
+    for (const animation of animations) animation.cancel();
+    for (const element of present) element.style.overflow = "";
+  };
+}

@@ -10,13 +10,24 @@ import type { Bank, LinkSelection, MacroCell } from "./types";
 // Actions sur l'interface elle-même : messages, vues, fenêtres, verrou.
 
 const TOAST_MS = 2500;
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
+const TOAST_STACK = 3;
+let toastSerial = 0;
+const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
-// Message bref en bas de l'écran.
+// Retire un message bref : sa durée écoulée, ou chassé du doigt.
+export function dismissToast(id: number) {
+  clearTimeout(toastTimers.get(id));
+  toastTimers.delete(id);
+  setState(current => ({ toasts: current.toasts.filter(toast => toast.id !== id) }));
+}
+
+// Message bref en bas de l'écran. Les messages s'empilent, le plus récent en bas ; le même
+// message redit reprend sa place au lieu de s'ajouter.
 export function showToast(text: string, kind: "info" | "error" = "info") {
-  clearTimeout(toastTimer);
-  setState({ toast: { text, kind } });
-  toastTimer = setTimeout(() => setState({ toast: null }), TOAST_MS);
+  toastSerial += 1;
+  const id = toastSerial;
+  setState(current => ({ toasts: [...current.toasts.filter(toast => toast.text !== text), { id, text, kind }].slice(-TOAST_STACK) }));
+  toastTimers.set(id, setTimeout(() => dismissToast(id), TOAST_MS));
 }
 
 // Une action refusée ou échouée se signale par un message bref ; le bandeau du haut est

@@ -64,6 +64,8 @@ export function HelpPanel() {
       <dd>Des étincelles partent du doigt sur les boutons du pavé, une lumière tourne autour de ce qui est allumé, les niveaux roulent d'une valeur à l'autre et le titre d'un morceau arrive mot à mot. L'écran de repos a un fond animé, teinté par la pochette et plus vif quand le son monte. Réglages → Interface : « Animations » coupe tout sur cet appareil, « Fond animé de l'écran de repos » ne coupe que le fond. Si l'appareil est réglé sur « Réduire les animations », Régie reste fixe sans rien changer.</dd>
       <dt>Passages d'une page à l'autre</dt>
       <dd>Les pages glissent dans le sens du rail, et leurs éléments arrivent l'un après l'autre. Pendant « Organiser », le bouton touché grandit jusqu'à devenir son aperçu dans l'éditeur, puis y retourne. Un changement de thème s'étend en cercle depuis le choix touché. Tout cela suit l'interrupteur « Animations » ; sur un navigateur trop ancien, les pages changent simplement d'un coup.</dd>
+      <dt>Messages brefs</dt>
+      <dd>Les messages du bas de l'écran s'empilent, le plus récent en bas. Ils partent seuls ; pour en chasser un plus tôt, touche-le ou fais-le glisser de côté.</dd>
       <dt>Icône d'un bouton</dt>
       <dd>Dans l'éditeur, la ligne « Icône » ouvre le sélecteur : les icônes de Régie par thème, avec une recherche. Un bouton qui s'allume a deux emplacements, « Au repos » et « Allumé » : sans second choix, la même icône passe du trait au plein. « Utiliser un émoji à la place » garde les émojis à portée.</dd>
       <dt>Image sur un bouton</dt>

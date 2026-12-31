@@ -16,6 +16,7 @@ import { canBeShortcut, shortcutSlotAt } from "../lib/shortcuts";
 import { useStore } from "../store";
 import type { Macro, MacroCell, MacroKind, PadPalette } from "../types";
 import { editMacro, notify, placeShortcut, report, setArranging, setPadPage, setShortcutDrop, showToast } from "../ui";
+import { popIn, shrinkOut } from "../lib/motion";
 import { FolderFrame } from "./FolderFrame";
 import { MacroButton, MacroFace } from "./MacroButton";
 import { PadDrawer, type DropSpot, type Size } from "./PadDrawer";
@@ -237,11 +238,19 @@ interface SelectionProps {
 // les supprimer. Les demandes partent l'une après l'autre.
 function SelectionBar({ macros, pages, page, onDone }: SelectionProps) {
   const [armed, confirm] = useSecondTap();
-  const each = (send: (macro: Macro) => Promise<void>, done: string) => {
+  const each = (send: (macro: Macro) => Promise<void>, done: string, undo?: () => void) => {
     macros.reduce((queue, macro) => queue.then(() => send(macro)), Promise.resolve()).then(() => {
       onDone();
       showToast(done);
-    }).catch(report);
+    }).catch(error => {
+      undo?.();
+      report(error);
+    });
+  };
+  // Les boutons supprimés rétrécissent d'abord ; un refus du PC les fait reparaître.
+  const remove = () => {
+    const cells = macros.map(macro => document.querySelector<HTMLElement>(`#macro-list .macro-cell[data-id="${macro.id}"]`));
+    void shrinkOut(cells).then(undo => each(macro => post("/api/macros/delete", { id: macro.id }), `${count} supprimés`, undo));
   };
   const count = `${macros.length} bouton${macros.length > 1 ? "s" : ""}`;
   // La barre est là dès le début de la sélection, inactive tant que rien n'est choisi :
@@ -267,7 +276,7 @@ function SelectionBar({ macros, pages, page, onDone }: SelectionProps) {
         type="button"
         id="pad-selection-delete"
         data-armed={armed}
-        onClick={() => { if (confirm()) each(macro => post("/api/macros/delete", { id: macro.id }), `${count} supprimés`); }}
+        onClick={() => { if (confirm()) remove(); }}
       >
         {armed ? `Supprimer ${count} ?` : "Supprimer"}
       </button>
@@ -387,6 +396,16 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` résume ce que `shown` et `opened` apportent ici
   }, [key]);
+  // Un bouton qui vient d'être créé pousse à sa place. Le premier état reçu ne compte pas.
+  const knownIds = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    const before = knownIds.current;
+    knownIds.current = new Set(macros.map(macro => macro.id));
+    if (!before || before.size === 0) return;
+    for (const { id } of macros) {
+      if (!before.has(id)) popIn(() => board.current?.querySelector(`.macro-cell[data-id="${id}"]`));
+    }
+  }, [macros]);
   // Un dossier qu'on vient d'ouvrir en bas de l'écran amène son cadre à la vue.
   const wasOpen = useRef(openFolders);
   useEffect(() => {

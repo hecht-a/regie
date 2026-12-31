@@ -11,6 +11,8 @@ import type { Bank, Channel, LinkSelection, LiveValue, MacroCell, MacroKind, Mix
 export type Screen = "console" | "patch" | "pad";
 // Ce qui est à l'écran : une des trois vues, ou une page posée par-dessus (Applications,
 // Scènes, Réglages). Sur téléphone, ces trois-là sont des fenêtres.
+export interface ToastMessage { id: number; text: string; kind: "info" | "error" }
+
 export type Page = Screen | "apps" | "scenes" | "settings";
 export type ShownTab = Bank | "macros";
 export type SettingsTab = "channels" | "scenes" | "macros" | "interface" | "help" | "app";
@@ -94,7 +96,8 @@ export interface AppState {
   playing: Track | null;              // morceau en lecture sur le PC
   playingAt: number;                  // quand il a été reçu, à l'horloge de la page : sa position date de là
   notice: string;                     // bandeau des états durables (Voicemeeter arrêté, PC injoignable)
-  toast: { text: string; kind: "info" | "error" } | null;
+  // Messages brefs en cours, du plus ancien au plus récent.
+  toasts: ToastMessage[];
   stale: boolean;                     // l'affichage n'est plus à jour : les réglages sont bloqués
   locked: boolean;
   screen: Screen;                     // console, routage par liens ou pavé de boutons macro
@@ -156,7 +159,7 @@ let state: AppState = {
   playing: null,
   playingAt: 0,
   notice: "",
-  toast: null,
+  toasts: [],
   stale: false,
   locked: readFlag(STORAGE_KEYS.locked),
   // Le pavé est retenu d'une ouverture à l'autre, pour une tablette qui ne sert qu'à cela.

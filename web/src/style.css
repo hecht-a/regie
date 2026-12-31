@@ -191,12 +191,22 @@ h1 { grid-area: title; margin: 0; overflow: hidden; font-size: 18px; font-weight
   white-space: nowrap;
 }
 
-.toast {
+/* Messages brefs : une pile en bas de l'écran, le plus récent en bas. La pile laisse passer
+   les appuis ; un message, lui, se touche ou se chasse d'un glissé de côté. */
+.toasts {
   position: fixed;
   z-index: 5;
+  right: 16px;
   bottom: calc(var(--keyboard-inset, 0px) + env(safe-area-inset-bottom) + 20px);
-  left: 50%;
-  max-width: calc(100vw - 32px);
+  left: 16px;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  max-width: 100%;
   margin: 0;
   padding: 10px 16px;
   border-radius: 12px;
@@ -204,12 +214,22 @@ h1 { grid-area: title; margin: 0; overflow: hidden; font-size: 18px; font-weight
   color: var(--bg);
   font-weight: 600;
   text-align: center;
-  transform: translateX(-50%);
-  pointer-events: none;
-  animation: toast-in 160ms ease-out;
+  pointer-events: auto;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .toast[data-kind="error"] { background: var(--mute); color: #fff; }
-@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+/* Sur l'écran de repos, un seul message, qu'on ne touche pas. */
+.rest-toast {
+  position: fixed;
+  z-index: 5;
+  bottom: calc(env(safe-area-inset-bottom) + 20px);
+  left: 50%;
+  max-width: calc(100vw - 32px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
 
 /* Affichage périmé (réveil de l'appareil, réseau coupé) : estompé jusqu'au retour du serveur. */
 body[data-stale="true"] main, body[data-stale="true"] .scenes { opacity: 0.35; }
@@ -3098,3 +3118,25 @@ html[data-motion="on"] :is(.channel, .macro-pad .react-grid-item, .apps-line, .s
 html[data-motion="on"] :is(.channel, .macro-pad .react-grid-item, .apps-line, .scene-card):nth-child(n+7) { animation-delay: 84ms; }
 html[data-motion="on"] :is(.channel, .macro-pad .react-grid-item, .apps-line, .scene-card):nth-child(n+8) { animation-delay: 98ms; }
 html[data-motion="on"] :is(.channel, .macro-pad .react-grid-item, .apps-line, .scene-card):nth-child(n+9) { animation-delay: 112ms; }
+
+/* Le pavé en mouvement (v0.36.0). */
+
+/* Un bouton s'enfonce sous le doigt, vite, et revient avec un léger rebond. */
+html[data-motion="on"] :is(button.macro, .live-scenes button, .choice-options button, .folder-frame-head) {
+  transition: scale 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+html[data-motion="on"] :is(button.macro, .live-scenes button, .choice-options button, .folder-frame-head):active {
+  scale: 0.95;
+  transition: scale 80ms ease-out;
+}
+
+/* Un dossier qui se déplie : ses boutons sortent l'un après l'autre, depuis son coin. */
+@keyframes fan-in { from { opacity: 0; scale: 0.7; translate: -16px -20px; } }
+html[data-motion="on"] .folder-frame-items > .macro-cell { animation: fan-in 300ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
+html[data-motion="on"] .folder-frame-items > .macro-cell:nth-child(n+2) { animation-delay: 35ms; }
+html[data-motion="on"] .folder-frame-items > .macro-cell:nth-child(n+3) { animation-delay: 70ms; }
+html[data-motion="on"] .folder-frame-items > .macro-cell:nth-child(n+4) { animation-delay: 105ms; }
+html[data-motion="on"] .folder-frame-items > .macro-cell:nth-child(n+5) { animation-delay: 140ms; }
+html[data-motion="on"] .folder-frame-items > .macro-cell:nth-child(n+6) { animation-delay: 175ms; }
+html[data-motion="on"] .folder-frame-items > .macro-cell:nth-child(n+7) { animation-delay: 210ms; }
+html[data-motion="on"] .folder-frame-items > .macro-cell:nth-child(n+8) { animation-delay: 245ms; }
