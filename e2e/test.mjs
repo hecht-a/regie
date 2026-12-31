@@ -3327,6 +3327,7 @@ const animated = () => evaluate(`({
 })`);
 // Un doigt qui se pose, sans le relâcher : rien n'est déclenché, seules les étincelles partent.
 const sparksAt = selector => evaluate(`(target => {
+  target.scrollIntoView({ block: "center" });   // hors de l'écran, il n'y a rien à dessiner
   const box = target.getBoundingClientRect();
   target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
   return document.querySelectorAll("span.sparks canvas").length;
@@ -3413,6 +3414,93 @@ check("le tiroir change d'onglet d'un appui, sans rien poser sur la grille", onC
 await tap("#pad-drawer-close");
 await tap("#pad-arrange-done");
 await sleep(400);
+
+// Version 0.35.0 : passages animés (pages qui glissent, bouton qui devient son éditeur, thème
+// en cercle, entrée en cascade, silhouette de chargement).
+section("Passages");
+// Chaque passage demandé au navigateur est noté : son genre, son sens, ce qui se transforme.
+await evaluate(`(() => {
+  window.__passes = [];
+  const start = document.startViewTransition.bind(document);
+  document.startViewTransition = update => {
+    const entry = { kind: document.documentElement.dataset.transition };
+    window.__passes.push(entry);
+    const transition = start(update);
+    transition.updateCallbackDone.then(() => {
+      entry.way = document.documentElement.dataset.way;
+      entry.morph = [...document.querySelectorAll("*")].some(element => element.style.viewTransitionName === "morph");
+    });
+    transition.ready.then(() => { entry.played = true; }, () => { entry.played = false; });
+    transition.finished.then(() => { entry.finished = true; });
+    return transition;
+  };
+})()`);
+const passes = () => evaluate(`window.__passes.splice(0)`);
+const shownPage = () => evaluate(`document.querySelector('.rail [aria-current="page"]')?.id + "|" + (document.documentElement.dataset.transition ?? "")`);
+const passed = (list, kind, way) => list.length === 1 && list[0].kind === kind && list[0].played === true && list[0].finished === true && (way === undefined || list[0].way === way);
+check("le pavé arrive en cascade : chaque case part un peu après la précédente", await evaluate(`[...document.querySelectorAll("#macro-list .react-grid-item")].slice(0, 3).map(item => getComputedStyle(item).animationName + ":" + getComputedStyle(item).animationDelay).join(" ")`) === "rise-in:0s rise-in:0.014s rise-in:0.028s"
+  && await evaluate(`document.documentElement.dataset.motion`) === "on");
+await tap("#scenes-open");
+await sleep(500);
+let pass = await passes();
+check("descendre le rail fait glisser la page vers le bas, puis tout se remet au repos", await shownPage() === "scenes-open|" && passed(pass, "page", "down"), [await shownPage(), pass]);
+await tap("#pad-toggle");
+await sleep(500);
+pass = await passes();
+check("le remonter la fait glisser vers le haut", await shownPage() === "pad-toggle|" && passed(pass, "page", "up"), [await shownPage(), pass]);
+await tap("#nav-console");
+await sleep(500);
+await passes();
+await tap("#nav-console");
+await sleep(400);
+pass = await passes();
+check("redemander la page affichée n'anime rien", await shownPage() === "nav-console|" && pass.length === 1 && pass[0].played === false, pass);
+await tap("#pad-toggle");
+await sleep(500);
+await passes();
+await tap("#pad-arrange");
+await sleep(300);
+await tap("#macro-list .macro-cell", 0);
+await sleep(700);
+pass = await passes();
+check("pendant le rangement, le bouton touché devient son aperçu dans l'éditeur", await evaluate(isOpen("settings")) && await visible("#macro-form") && passed(pass, "page", "down") && pass[0].morph === true, pass);
+await tap("#macro-cancel");
+await sleep(700);
+pass = await passes();
+check("« Annuler » le renvoie à sa place sur le pavé, dont les cases n'ont pas bougé", !(await evaluate(isOpen("settings"))) && passed(pass, "page", "up") && pass[0].morph === true
+  && await evaluate(`[...document.querySelectorAll("*")].every(element => element.style.viewTransitionName !== "morph")`), pass);
+await tap("#pad-arrange-done");
+await sleep(300);
+await tap("#settings-open");
+await sleep(500);
+await tap("#settings [data-settings-tab='interface']");
+await sleep(300);
+await passes();
+const themeAtFirst = await evaluate(`document.querySelector('#themes [aria-checked="true"]').dataset.themeChoice`);
+await tap('#themes [data-theme-choice="light"]');
+await sleep(800);
+pass = await passes();
+check("changer de thème étend le nouveau en cercle", await evaluate(`document.documentElement.dataset.theme`) === "light" && passed(pass, "theme"), pass);
+await tap(`#themes [data-theme-choice="${themeAtFirst}"]`);
+await sleep(800);
+await passes();
+await evaluate(`document.getElementById("animations").scrollIntoView({ block: "center" })`);
+await tap("#animations");
+await sleep(300);
+await tap("#pad-toggle");
+await sleep(400);
+pass = await passes();
+check("animations coupées, les pages changent d'un coup, sans cascade", await shownPage() === "pad-toggle|" && pass.length === 0 && await evaluate(`document.documentElement.dataset.motion`) === "off"
+  && await evaluate(`getComputedStyle(document.querySelector("#macro-list .react-grid-item")).animationName`) === "none", pass);
+await tap("#settings-open");
+await sleep(300);
+await evaluate(`document.getElementById("animations").scrollIntoView({ block: "center" })`);
+await tap("#animations");
+await sleep(300);
+await tap("#pad-toggle");
+await sleep(500);
+const waiting = await evaluate(`(loading => ({ hidden: loading.hidden, seen: getComputedStyle(loading).visibility, shapes: loading.querySelectorAll(".loading-shape > span, .loading-strips i").length, note: loading.querySelector(".loading-note").textContent.trim() }))(document.getElementById("loading"))`);
+check("l'écran d'attente est une silhouette de la console, effacée une fois le PC joint", waiting.hidden && waiting.seen === "hidden" && waiting.shapes === 11 && /^Régie\s*Connexion au PC…$/.test(waiting.note), waiting);
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

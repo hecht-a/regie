@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { currentPage, useStore, type Screen } from "../store";
 import { leavePages, openApps, openScenes, openSettings, showScreen } from "../ui";
+import { glide } from "../lib/transition";
 import { Glyph } from "./Glyph";
 
 // Rail de navigation, à gauche de l'écran sur tablette : une entrée par page. Un second
@@ -32,13 +33,14 @@ export function Rail() {
   const hasMacros = useStore(state => (state.server?.macros.length ?? 0) > 0);
   const blocked = useStore(state => state.stale || state.locked);
   // Console, Boutons et Liens se partagent l'écran ; les trois autres pages s'y posent par-dessus.
-  const show = (target: Screen) => () => showScreen(page === target ? "console" : target);
-  const toggle = (shown: boolean, open: () => void) => () => (shown ? leavePages() : open());
+  // Chaque changement de page glisse dans le sens du rail.
+  const show = (target: Screen) => () => glide(() => showScreen(page === target ? "console" : target));
+  const toggle = (shown: boolean, open: () => void) => () => glide(shown ? leavePages : open);
   return (
     <nav className="rail" aria-label="Pages">
       <p className="rail-brand">Régie <span id="title" className="edition">{title}</span></p>
       <div className="rail-items">
-        <Item id="nav-console" icon="sliders" current={page === "console"} onClick={() => showScreen("console")}>Console</Item>
+        <Item id="nav-console" icon="sliders" current={page === "console"} onClick={show("console")}>Console</Item>
         <Item id="pad-toggle" icon="grid" current={page === "pad"} pressed={page === "pad"} hidden={!hasMacros} onClick={show("pad")}>Boutons</Item>
         <Item id="patch-toggle" icon="link" current={page === "patch"} pressed={page === "patch"} onClick={show("patch")}>Liens</Item>
         <Item id="apps-open" icon="volume" current={page === "apps"} disabled={blocked} onClick={toggle(page === "apps", openApps)}>Applications</Item>

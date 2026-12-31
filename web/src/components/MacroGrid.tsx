@@ -334,7 +334,9 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
   const page = pages.includes(wantedPage) ? wantedPage : pages[0] ?? "";
   const palette = usePagePalette(page);
   const frame = useRef<HTMLDivElement>(null);
-  const size = useElementSize(frame);
+  // Masqué par une page (les réglages, le plus souvent), le pavé garde ses cases : le bouton
+  // dont on quitte l'éditeur est là pour le reprendre.
+  const size = useElementSize(frame, true);
   const [selecting, setSelecting] = useState(false);
   const [selection, setSelection] = useState<number[]>([]);
   const [naming, setNaming] = useState<PageNaming | null>(null);

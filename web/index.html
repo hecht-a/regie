@@ -17,9 +17,14 @@
 <body>
 <!-- Hors de React : l'écran d'attente s'affiche avant même que le programme soit chargé. -->
 <div id="loading" class="loading" role="status">
-  <strong>Régie</strong>
-  <span class="loading-spinner" aria-hidden="true"></span>
-  <span>Connexion au PC…</span>
+  <!-- La silhouette de la console : le rail, la barre du haut, les voies, le bandeau. -->
+  <div class="loading-shape" aria-hidden="true">
+    <span class="loading-rail"></span>
+    <span class="loading-bar"></span>
+    <div class="loading-strips"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <span class="loading-band"></span>
+  </div>
+  <p class="loading-note"><strong>Régie</strong><span>Connexion au PC…</span></p>
 </div>
 <div id="root"></div>
 <script type="module" src="/src/main.tsx"></script>

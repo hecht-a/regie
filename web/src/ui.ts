@@ -3,6 +3,7 @@ import { folderItems } from "./lib/folders";
 import type { PadShape, PadStyle } from "./lib/look";
 import { placedShortcut, shortcutSlots } from "./lib/shortcuts";
 import { STORAGE_KEYS, store, storeFlag } from "./lib/storage";
+import { glide } from "./lib/transition";
 import { getState, setState, SHORTCUT_COUNT_MAX, type RestExit, type ShortcutDrop, type AppState, type IconStroke, type MacroPreset, type PinnedChannel, type Screen, type SettingsTab, type ShownTab, type Theme, type UiFont } from "./store";
 import type { Bank, LinkSelection, MacroCell } from "./types";
 
@@ -82,18 +83,28 @@ export function showScreen(screen: Screen) {
 // d'eux-mêmes une fois le bouton enregistré.
 let macroEditorOpenings = 0;   // chaque ouverture a son numéro, même après une fermeture
 
+// Depuis le pavé, le bouton touché grandit jusqu'à devenir son aperçu dans l'éditeur, et y
+// retourne à la fermeture.
+const padButton = (id: number) => () => document.querySelector<HTMLElement>(`#macro-list .macro-cell[data-id="${id}"]`);
+const editorPreview = () => document.querySelector<HTMLElement>("#macro-preview > :first-child");
+
 export function editMacro(id: number | null, from: "settings" | "pad", preset?: MacroPreset, cell?: MacroCell) {
   macroEditorOpenings += 1;
-  setState(current => ({ ...shownPage(current, "settings", "macros"), macroEditor: { id, from, preset, cell, opening: macroEditorOpenings } }));
+  const open = () => setState(current => ({ ...shownPage(current, "settings", "macros"), macroEditor: { id, from, preset, cell, opening: macroEditorOpenings } }));
+  if (from === "pad") glide(open, id === null ? undefined : { from: padButton(id), to: editorPreview });
+  else open();
 }
 
 // Referme l'éditeur de bouton, et les réglages avec lui s'il venait du pavé.
 export function closeMacroEditor() {
-  setState(current => {
+  const editor = getState().macroEditor;
+  const close = () => setState(current => {
     if (!current.macroEditor) return {};
     const backToPad = current.macroEditor.from === "pad";
     return { macroEditor: null, ...(backToPad && { settings: { ...current.settings, open: false } }) };
   });
+  if (editor?.from === "pad") glide(close, editor.id === null ? undefined : { from: editorPreview, to: padButton(editor.id) });
+  else close();
 }
 
 export function setIconStroke(iconStroke: IconStroke) {

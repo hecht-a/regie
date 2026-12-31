@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { AppsSheet } from "./components/AppsSheet";
 import { Bank, PinnedChannel } from "./components/Bank";
 import { ChannelSheet } from "./components/ChannelSheet";
@@ -48,6 +48,11 @@ function useBodyFlags(screen: string, reordering: boolean, iconStroke: string) {
   useEffect(() => { document.documentElement.dataset.iconStroke = iconStroke; }, [iconStroke]);
 }
 
+// La feuille de style ne joue ses animations d'entrée que si elles sont permises.
+function useMotionFlag(calm: boolean) {
+  useLayoutEffect(() => { document.documentElement.dataset.motion = calm ? "off" : "on"; }, [calm]);
+}
+
 // Le thème suit l'appareil, sauf choix contraire fait sur celui-ci. La feuille de style le
 // lit sur la page entière.
 const LIGHT_DEVICE = "(prefers-color-scheme: light)";
@@ -55,7 +60,8 @@ function useTheme() {
   const chosen = useStore(state => state.theme);
   const lightDevice = useMediaQuery(LIGHT_DEVICE);
   const theme = chosen === "auto" ? (lightDevice ? "light" : "dark") : chosen;
-  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  // Posé avant l'affichage : le passage animé d'un thème à l'autre photographie l'écran juste après.
+  useLayoutEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   const font = useStore(state => state.font);
   useEffect(() => { document.documentElement.dataset.font = font; }, [font]);
 }
@@ -96,6 +102,7 @@ export function App() {
   const windowOpen = useStore(state => !wide && (state.sheet !== null || state.linkSheet !== null || state.settings.open || state.apps));
   useBodyFlags(screen, reordering, iconStroke);
   useTheme();
+  useMotionFlag(calm);
   useMacroSafety(blocked);
 
   // Plus aucune macro alors que leur onglet ou leur pavé est ouvert : retour à la console.

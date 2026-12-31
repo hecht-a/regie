@@ -2,6 +2,7 @@ import { BUTTON_SHAPES, BUTTON_STYLES } from "../../lib/look";
 import { canBeShortcut, shortcutSlots, toggledShortcuts } from "../../lib/shortcuts";
 import { SHORTCUT_COUNTS, useStore, type IconStroke, type RestExit, type Theme, type UiFont } from "../../store";
 import type { Macro, MacroShape } from "../../types";
+import { sweep } from "../../lib/transition";
 import { setAnimations, setConsoleMacros, setFont, setIconStroke, setLayoutLock, setPadShape, setPadStyle, setRestAurora, setRestDelay, setRestExit, setResting, setShortcutCount, setShortcuts, setStripPlayer, setTheme } from "../../ui";
 import { SwitchLine } from "../Controls";
 import { Glyph } from "../Glyph";
@@ -94,7 +95,7 @@ export function InterfacePanel() {
         <span id="theme-caption">Thème</span>
         <div id="themes" className="look-choices" role="radiogroup" aria-labelledby="theme-caption">
           {THEME_CHOICES.map(([id, caption]) => (
-            <button key={id} type="button" role="radio" data-theme-choice={id} aria-checked={id === theme} onClick={() => setTheme(id)}>{caption}</button>
+            <button key={id} type="button" role="radio" data-theme-choice={id} aria-checked={id === theme} onClick={event => sweep(() => setTheme(id), event.currentTarget)}>{caption}</button>
           ))}
         </div>
       </div>
