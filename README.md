@@ -279,6 +279,14 @@ runtime à installer.
   Interface : « Animations » coupe tout (retenu par appareil), « Fond animé de l'écran de
   repos » ne coupe que le fond. Le réglage « Réduire les animations » de l'appareil les
   coupe aussi, sans rien toucher dans Régie.
+- **Passages** : d'une page à l'autre, l'ancienne s'efface dans le sens du rail et la
+  nouvelle arrive d'en face ; ses éléments (voies, boutons, applications, scènes) entrent
+  l'un après l'autre. Pendant « Organiser », le bouton touché grandit jusqu'à devenir son
+  aperçu dans l'éditeur, et y retourne à la fermeture. Un changement de thème s'étend en
+  cercle depuis le choix touché. L'écran d'attente est une silhouette de la console, qui
+  s'efface quand le PC répond. Ces passages s'appuient sur les transitions de vue du
+  navigateur (`document.startViewTransition`) : là où elles manquent, comme avec les
+  animations coupées, tout change d'un coup. Aucune bibliothèque de plus.
 - **Icônes de Régie** : un jeu d'icônes sobres dessiné pour l'application (son, musique,
   jeu et discussion, PC et écran, divers, et les gestes propres à Régie), à choisir dans
   un sélecteur rangé par thème, avec une recherche. Elles prennent la couleur du texte du
