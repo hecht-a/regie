@@ -294,6 +294,13 @@ runtime à installer.
 - **Messages brefs** : ils s'empilent en bas de l'écran, trois au plus, le plus récent en
   bas. Chacun part seul au bout de deux secondes et demie, ou tout de suite si on le
   touche ou si on le chasse d'un glissé de côté.
+- **Le son qui se voit** : sur la page des liens, des points suivent chaque lien de
+  l'entrée vers la sortie ; ils s'éclairent avec le niveau de la voie, et une seconde file
+  les double quand le signal est fort (un lien coupé reste un simple trait). Un bouton qui
+  s'allume ou s'éteint sous le doigt, la coupure d'une voie par exemple, change de couleur
+  depuis le point touché. La barre du morceau avance sans à-coups dans le bandeau comme
+  dans les cases. Sur l'écran de repos, l'heure dérive très lentement, ce qui évite aussi
+  de marquer l'écran.
 - **Icônes de Régie** : un jeu d'icônes sobres dessiné pour l'application (son, musique,
   jeu et discussion, PC et écran, divers, et les gestes propres à Régie), à choisir dans
   un sélecteur rangé par thème, avec une recherche. Elles prennent la couleur du texte du
