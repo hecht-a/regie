@@ -102,6 +102,14 @@ jobs:
       - name: Publication sur GitHub
         env:
           GH_TOKEN: ${{ github.token }}
+        # Les notes sont la section de la version dans CHANGELOG.md ; sans elle, GitHub
+        # rédige les siennes.
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/regie.exe dist/regie.exe.sha256 \
-            --title "Régie $GITHUB_REF_NAME" --generate-notes
+          ./changelog.sh --notes "$GITHUB_REF_NAME" > notes.md
+          if [ -s notes.md ]; then
+            gh release create "$GITHUB_REF_NAME" dist/regie.exe dist/regie.exe.sha256 \
+              --title "Régie $GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" dist/regie.exe dist/regie.exe.sha256 \
+              --title "Régie $GITHUB_REF_NAME" --generate-notes
+          fi
