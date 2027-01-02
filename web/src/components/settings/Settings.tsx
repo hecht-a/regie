@@ -33,7 +33,7 @@ const RUBRICS: Rubric[] = [
 // bibliothèque, et les boutons, les voies et l'apparence s'ouvrent à côté de la page (SettingsSide).
 // Les lumières y ont leur rubrique ; sur téléphone, où une rubrique de plus ne tient pas, elles
 // restent dans « Régie » (AboutPanel).
-const LIGHTS_RUBRIC: Rubric = { id: "lights", caption: "Lumières", icon: "bulb", about: "Philips Hue, lampe témoin du micro", panel: <LightsPanel /> };
+const LIGHTS_RUBRIC: Rubric = { id: "lights", caption: "Lumières", icon: "bulb", about: "Philips Hue, lampe témoin", panel: <LightsPanel /> };
 const byId = (id: SettingsTab) => RUBRICS.find(rubric => rubric.id === id)!;
 const PAGE_RUBRICS = [byId("app"), LIGHTS_RUBRIC, byId("help")];
 
