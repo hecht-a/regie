@@ -75,6 +75,32 @@ export function spreadFrom(host: HTMLElement, x: number, y: number, oldColor: st
     .finished.then(clear, clear);
 }
 
+const SCROLLS = /auto|scroll/;
+
+// Amène un élément au milieu des conteneurs faits pour défiler, et d'eux seuls.
+// scrollIntoView déplacerait aussi le document lui-même, que l'iPad laisse glisser sous
+// l'appli : tout l'écran remonterait, en laissant un vide en bas.
+export function reveal(element: Element) {
+  const boxes: HTMLElement[] = [];
+  for (let box = element.parentElement; box && box !== document.body; box = box.parentElement) {
+    const style = getComputedStyle(box);
+    if ((SCROLLS.test(style.overflowY) && box.scrollHeight > box.clientHeight) || (SCROLLS.test(style.overflowX) && box.scrollWidth > box.clientWidth)) boxes.push(box);
+  }
+  // Un seul conteneur : le glissement peut être doux. Emboîtés, chacun se règle sur la
+  // place que le précédent vient de donner, donc sans attendre.
+  const behavior = boxes.length === 1 && motionAllowed() ? "smooth" : "auto";
+  for (const box of boxes) {
+    const target = element.getBoundingClientRect();
+    const frame = box.getBoundingClientRect();
+    const style = getComputedStyle(box);
+    box.scrollBy({
+      top: SCROLLS.test(style.overflowY) ? target.top + target.height / 2 - (frame.top + frame.height / 2) : 0,
+      left: SCROLLS.test(style.overflowX) ? target.left + target.width / 2 - (frame.left + frame.width / 2) : 0,
+      behavior,
+    });
+  }
+}
+
 const FOUND_MS = 1800;      // durée du repère posé sur ce que la recherche a trouvé
 const FOUND_TRIES = 60;     // la page d'arrivée se dessine en quelques images
 
@@ -86,7 +112,7 @@ export function pointAt(find: () => Element | null | undefined, tries = FOUND_TR
     if (tries > 0) requestAnimationFrame(() => pointAt(find, tries - 1));
     return;
   }
-  element.scrollIntoView({ block: "center", inline: "center", behavior: motionAllowed() ? "smooth" : "auto" });
+  reveal(element);
   element.setAttribute("data-found", "true");
   setTimeout(() => element.removeAttribute("data-found"), FOUND_MS);
 }

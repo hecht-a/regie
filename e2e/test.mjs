@@ -4101,11 +4101,29 @@ await tap("[data-preset-card='Ma voix'] [data-action='delete']");
 await sleep(800);
 check("le second appui le supprime", await count("[data-preset-card='Ma voix']") === 0);
 
-await evaluate(`document.querySelector("#scenes-page .library-view").scrollIntoView({ block: "end" })`);
+await evaluate(`document.getElementById("scenes-page").scrollTop = 99999`);
 await tap("#lib-devices");
 await sleep(500);
 lib = await libView();
 check("un volet s'ouvre par son début", await evaluate(`(title => title.getBoundingClientRect().top >= document.querySelector(".top-wide").getBoundingClientRect().bottom - 1)(document.getElementById("scenes-title"))`));
+// Sur l'iPad, un conteneur placé au-dessus de la page peut avoir un peu de marge pour glisser.
+// On lui en donne ici : changer de volet ou suivre un résultat de recherche ne doit faire
+// défiler que la page, sans quoi tout l'écran remonte et laisse un vide en bas.
+await evaluate(`document.body.append(Object.assign(document.createElement("div"), { id: "slack", style: "position:absolute;top:100%;left:0;width:1px;height:400px" }))`);
+const barTop = () => evaluate(`Math.round(document.querySelector(".top-wide").getBoundingClientRect().top)`);
+const unscroll = () => evaluate(`(() => { window.scrollTo(0, 0); for (const element of document.querySelectorAll("*")) if (element.scrollTop !== 0 && element.id !== "scenes-page") element.scrollTop = 0; })()`);
+await evaluate(`document.querySelector("#scenes-page .library-view").scrollIntoView({ block: "start" })`);
+const naive = await barTop();
+await unscroll();
+check("témoin : un défilement naïf ferait bien remonter l'écran entier", naive < 0 && await barTop() === 0, naive);
+await evaluate(`document.getElementById("scenes-page").scrollTop = 99999`);
+await tap("#lib-presets");
+await sleep(500);
+check("changer de volet ne fait défiler que la page : l'écran ne remonte pas", await barTop() === 0 && await evaluate(`document.getElementById("scenes-page").scrollTop`) === 0, await barTop());
+await tap("#lib-scenes");
+await sleep(300);
+check("un résultat de recherche est amené à l'écran sans faire remonter l'écran entier", await seekPick("peripheriques", "Périphériques") && await barTop() === 0, await barTop());
+await evaluate(`document.getElementById("slack").remove()`);
 const libDevices = await evaluate(`[...document.querySelectorAll("#scenes-page .device-card")].map(card => ({ card: card.dataset.deviceCard, name: card.querySelector("h3").textContent, device: card.querySelector(".sheet-device-current strong").textContent, plugged: card.dataset.plugged }))`);
 check("« Périphériques » liste les voies matérielles, entrées et sorties, avec ce qui y est branché", lib.shown === "devices" && lib.heading === "Périphériques" && libDevices.some(card => card.card.startsWith("strips-"))
   && libDevices.some(card => card.card.startsWith("buses-")) && libDevices.some(card => card.plugged === "true" && card.device !== "Aucun") && libDevices.every(card => (card.device === "Aucun") === (card.plugged === "false")), libDevices);

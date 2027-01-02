@@ -122,8 +122,10 @@ export function ScenesPage() {
   const view = useStore(state => state.library);
   const top = useRef<HTMLDivElement>(null);
   // Un volet s'ouvre par son début, pas là où le précédent avait défilé.
+  // Seule la page défile : scrollIntoView ferait aussi remonter le document entier, que
+  // l'iPad laisse glisser sous l'appli (l'écran monte, un vide apparaît en bas).
   useLayoutEffect(() => {
-    top.current?.scrollIntoView({ block: "start" });
+    top.current?.closest(".sheet")?.scrollTo({ top: 0 });
   }, [view]);
   return (
     <Surface id="scenes-page" className="sheet scenes-page" labelledBy="scenes-title" open={open} onClose={closeScenes} wide="page">
