@@ -123,12 +123,24 @@ runtime à installer.
   bouton du pavé, une voie, une scène, un périphérique, une page ou un réglage, sans tenir
   compte des accents. Un résultat mène à l'endroit voulu et y cercle un instant ce qu'on
   cherchait ; il ne déclenche rien. Un bouton est montré sur sa page du pavé, dossier ouvert
-  s'il y est rangé (un bouton masqué ou en sommeil ouvre son éditeur) ; une voie ou un
-  périphérique ouvre le détail de la voie dans la console ; une scène est montrée dans la
-  Bibliothèque, sans être rappelée ; un réglage s'ouvre là où il se trouve (Apparence, Voies
-  affichées, Régie). Au clavier : les flèches, Entrée, Échap. Écran verrouillé, la loupe
-  est inactive. Sur les faders, la barre du haut se resserre pour lui faire place : la
-  pastille de scène perd son intitulé et l'état, une fois connecté, se réduit à son point.
+  s'il y est rangé (un bouton masqué ou en sommeil ouvre son éditeur) ; une voie ouvre son
+  détail dans la console ; une scène, un effet préfait ou un périphérique est montré sur sa
+  carte de la Bibliothèque, sans rien rappeler ni appliquer ; un réglage s'ouvre là où il
+  se trouve (Apparence, Voies affichées, Régie). Au clavier : les flèches, Entrée, Échap.
+  Écran verrouillé, la loupe est inactive. Sur les faders et dans la Bibliothèque, la barre
+  du haut se resserre pour lui faire place : la pastille de scène perd son intitulé et
+  l'état, une fois connecté, se réduit à son point.
+- **Bibliothèque** (sur tablette) : trois volets, choisis dans la barre du haut ; l'onglet
+  y ramène sur le dernier regardé.
+  - **Scènes** : une carte par scène (rappeler, enregistrer ici, renommer, supprimer).
+  - **Effets préfaits** : tous les effets au même endroit, ceux des entrées puis ceux des
+    sorties. Chaque carte dit ce que l'effet règle ; « Appliquer à une voie… » propose les
+    voies qui s'y prêtent. « Nouvel effet » enregistre les traitements d'une voie sous un
+    nom, et un effet enregistré se supprime en deux appuis. Ce sont les mêmes effets que
+    dans le détail d'une voie.
+  - **Périphériques** : les voies matérielles, entrées puis sorties, avec ce qui y est
+    branché. « Changer » lit la liste des périphériques du PC et branche celui choisi,
+    comme dans le détail de la voie ; « Voir la voie » y mène.
 - **Messages** : chaque action des réglages est confirmée par un message bref, une
   erreur s'affiche en rouge. À la première ouverture, un message d'accueil renvoie vers
   l'aide ; il disparaît dès qu'une scène ou un bouton macro existe.
@@ -387,7 +399,7 @@ runtime à installer.
   sert.
 - **Coquille de la tablette** : à partir de 720 px de large, la navigation tient en trois
   onglets dans le bandeau du bas, à gauche du lecteur : **Pavé** (les boutons), **Mixage**
-  et **Bibliothèque** (les scènes). Mixage réunit trois vues, choisies dans la barre du
+  et **Bibliothèque** (les scènes, les effets préfaits, les périphériques). Mixage réunit trois vues, choisies dans la barre du
   haut : « Faders » (la console), « Câblage » (les liens) et « Applis » (le volume des
   applications) ; l'onglet y ramène sur la dernière regardée, et un second appui sur
   « Câblage » ou « Applis » rend les faders. Dans la barre du haut, le pinceau ouvre
