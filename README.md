@@ -105,12 +105,20 @@ runtime à installer.
   est simplement laissé de côté. Les réglages fins du compresseur et de la porte
   restent dans Voicemeeter. Les entrées virtuelles n'ont pas d'envoi vers
   les effets partagés, et les effets externes demandent un pilote ASIO sur la sortie A1.
-- **Réglages** (la roue de la barre du haut sur tablette, en haut à droite sur téléphone). Sur
-  tablette, une page à deux colonnes : la liste des rubriques à gauche (Voies, Boutons,
-  Interface, Aide, Régie), la rubrique choisie à droite. Sur téléphone, une fenêtre à
-  onglets, avec en plus les scènes. Voies règle l'affichage et l'ordre, Aide rappelle les
-  gestes, Régie donne la version, la mise à jour et le redémarrage du moteur audio. La
-  page comme la fenêtre restent au-dessus du clavier.
+- **Réglages**. Sur téléphone, une fenêtre à onglets (en haut à droite) : Voies, Scènes,
+  Macros, Interface, Aide, Régie. Sur tablette, chaque rubrique est là où l'on s'en sert :
+  - **Apparence** (le pinceau, en haut à droite) ouvre la rubrique Interface dans un
+    panneau à droite de la page, qui reste affichée : on voit le résultat à côté. Partout
+    où ce document dit « Réglages › Interface », c'est ce panneau sur tablette.
+  - **Voies affichées** (dans la barre du haut, sur la vue Faders du mixage) ouvre la
+    rubrique Voies à côté de la console : affichage et ordre.
+  - **Boutons** : pendant « Organiser », toucher un bouton ouvre son éditeur à côté du
+    pavé, et « Liste » y montre tous les boutons, y compris ceux qui sont masqués ou
+    rangés. Un pavé vide propose « Ajouter un bouton ».
+  - **Régie** (la roue) est une page à deux rubriques : Régie (appairage, version, mise à
+    jour, démarrage, moteur audio, diagnostic) et Aide.
+  Un panneau se referme par sa croix, par un second appui sur ce qui l'a ouvert, ou en
+  changeant d'onglet. Pages, panneaux et fenêtre restent au-dessus du clavier.
 - **Messages** : chaque action des réglages est confirmée par un message bref, une
   erreur s'affiche en rouge. À la première ouverture, un message d'accueil renvoie vers
   l'aide ; il disparaît dès qu'une scène ou un bouton macro existe.
@@ -372,9 +380,9 @@ runtime à installer.
   et **Bibliothèque** (les scènes). Mixage réunit trois vues, choisies dans la barre du
   haut : « Faders » (la console), « Câblage » (les liens) et « Applis » (le volume des
   applications) ; l'onglet y ramène sur la dernière regardée, et un second appui sur
-  « Câblage » ou « Applis » rend les faders. Dans la barre du haut, le pinceau mène droit
-  à l'apparence et la roue ouvre les réglages ; un second appui sur la roue rend la vue
-  quittée. Aucune page n'ouvre de fenêtre ni de voile : la barre du haut et le bandeau
+  « Câblage » ou « Applis » rend les faders. Dans la barre du haut, le pinceau ouvre
+  l'apparence à côté de la page et la roue ouvre la page « Régie » ; un second appui sur
+  la roue rend la vue quittée. Aucune page n'ouvre de fenêtre ni de voile : la barre du haut et le bandeau
   restent à portée. Le choix du lecteur montré par le bandeau tient en un bouton, qui
   passe au suivant. La barre du haut dit l'onglet affiché, la scène en cours (une
   pastille qui ouvre le menu des scènes : un appui y rappelle une scène) et l'état du PC ;
