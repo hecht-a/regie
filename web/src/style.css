@@ -3278,3 +3278,61 @@ html[data-motion="on"] :is(button.macro, .live-scenes button, .choice-options bu
   .pad-empty p { margin: 0; }
   .pad-empty button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 700; }
 }
+
+/* Recherche (v0.41.0) : la loupe de la barre du haut ouvre un champ et ses résultats. */
+@media (min-width: 720px) {
+  .search { position: relative; display: flex; }
+  .search-panel {
+    position: absolute;
+    z-index: 41;
+    top: calc(100% + 10px);
+    right: -8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: min(520px, calc(100vw - 32px));
+    max-height: calc(100dvh - var(--keyboard-inset, 0px) - 84px);
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--panel);
+    box-shadow: 0 18px 50px rgb(0 0 0 / 0.45);
+  }
+  .search-field { display: flex; flex: none; align-items: center; gap: 10px; height: 46px; padding: 0 14px; border: 1.5px solid var(--accent); border-radius: 11px; background: var(--bg); }
+  .search-field .glyph { flex: none; width: 19px; height: 19px; color: var(--muted); }
+  .search-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 16px; appearance: none; }
+  .search-field input::-webkit-search-cancel-button { display: none; }
+  .search-results { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .search-results:empty { display: none; }
+  .search-results [role="group"] { display: flex; flex-direction: column; gap: 2px; }
+  .search-caption { padding: 8px 12px 2px; color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .search-result { display: flex; flex: none; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-size: 15px; font-weight: 600; text-align: left; }
+  .search-result .glyph { flex: none; width: 19px; height: 19px; color: var(--muted); }
+  .search-result span { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .search-result small { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 13px; font-weight: 500; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+  .search-result[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-ink); }
+  .search-result[aria-selected="true"] .glyph { color: inherit; }
+  .search-note { margin: 0; padding: 8px 12px 10px; color: var(--muted); font-size: 13.5px; line-height: 1.4; }
+}
+
+/* Ce que la recherche vient de trouver est cerclé un instant. */
+[data-found] { outline: 2.5px solid var(--accent); outline-offset: 3px; animation: found 1.8s ease-out both; }
+.macro-cell[data-found], .channel[data-found], .field[data-found], .switch-line[data-found], .sheet-action[data-found] { border-radius: 14px; }
+@keyframes found {
+  0% { outline-offset: 12px; outline-color: transparent; }
+  14%, 70% { outline-offset: 3px; outline-color: var(--accent); }
+  100% { outline-offset: 3px; outline-color: transparent; }
+}
+html[data-motion="off"] [data-found] { animation: none; }
+
+/* Sur les faders, « Voies affichées » et la loupe prennent la place des mots : la pastille de
+   scène perd son intitulé et, une fois connecté, l'état se réduit à son point. Hors ligne, le
+   mot revient, et ce sont les jauges du PC qui cèdent la place. */
+@media (min-width: 720px) {
+  .top-wide[data-page="console"] .scene-pill small { display: none; }
+  .top-wide[data-page="console"] .status[data-state="online"] { width: 8px; overflow: hidden; }
+  .top-wide .status { flex: none; }
+  .top-wide .system { min-width: 0; overflow: hidden; }
+  .top-wide[data-page="console"] .status-zone { gap: 12px; }
+  .top-wide[data-page="console"] .gauge-bar { width: 24px; }
+}

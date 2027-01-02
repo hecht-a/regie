@@ -3920,6 +3920,113 @@ await tap("#settings [data-settings-tab='app']");
 await tap("#settings-open");
 await sleep(400);
 
+// Version 0.41.0 : la recherche. La loupe de la barre du haut trouve un bouton, une voie, une
+// scène, un périphérique, une page ou un réglage ; un résultat y mène, sans rien déclencher.
+section("Recherche");
+const seekType = text => evaluate(`(() => {
+  const field = document.getElementById("search-field");
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(text)});
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+})()`);
+const seekResults = () => evaluate(`[...document.querySelectorAll("#search-results [role='group']")].map(group =>
+  group.getAttribute("aria-label") + ":" + [...group.querySelectorAll(".search-result span")].map(label => label.textContent).join(",")).join(" | ")`);
+const seekFound = () => evaluate(`[...document.querySelectorAll("[data-found]")].map(element => element.dataset.id ?? element.dataset.index ?? element.dataset.scene ?? element.id ?? "").join(",")`);
+const seekOpen = async query => {
+  if (!(await visible("#search-panel"))) await tap("#search-open");
+  await sleep(250);
+  await seekType(query);
+  await sleep(250);
+};
+const seekPick = async (query, label) => {
+  await seekOpen(query);
+  const index = await evaluate(`[...document.querySelectorAll(".search-result")].findIndex(result => result.querySelector("span").textContent === ${JSON.stringify(label)})`);
+  if (index < 0) return false;
+  await tap(".search-result", index);
+  await sleep(900);
+  return true;
+};
+const seekKey = (key, code) => page.send("Input.dispatchKeyEvent", { type: "keyDown", key, windowsVirtualKeyCode: code }).then(() => page.send("Input.dispatchKeyEvent", { type: "keyUp", key, windowsVirtualKeyCode: code }));
+await api("/api/macros/save", { label: "Sifflet", mode: "toggle", color: "green" });
+await api("/api/macros/save", { label: "Caché du pavé", mode: "toggle", hidden: true });
+await api("/api/scenes/save", { name: "Soirée calme" });
+await sleep(700);
+await tap("#mix-toggle");
+await sleep(400);
+await tap("#nav-console");
+await sleep(400);
+await tap("#search-open");
+await sleep(300);
+check("la loupe ouvre un champ, prêt à écrire, sous la barre du haut", await visible("#search-panel") && await evaluate(`document.activeElement?.id`) === "search-field"
+  && await pressed("#search-open") === null && await evaluate(`document.getElementById("search-open").getAttribute("aria-expanded")`) === "true"
+  && await evaluate(`document.querySelector(".top-wide").scrollWidth <= document.querySelector(".top-wide").clientWidth`));
+check("vide, il dit ce qu'on peut y chercher", await count(".search-result") === 0 && (await texts(".search-note"))[0].includes("sans rien déclencher"));
+await seekType("siff");
+await sleep(250);
+check("quelques lettres suffisent à trouver un bouton", (await seekResults()) === "Boutons:Sifflet", await seekResults());
+await seekType("soiree");
+await sleep(250);
+check("les accents ne comptent pas", (await seekResults()).startsWith("Scènes:Soirée calme"), await seekResults());
+await seekType("verre");
+await sleep(250);
+check("un réglage se trouve par ce qu'il propose", (await seekResults()) === "Réglages:Habillage", await seekResults());
+await seekType("a");
+await sleep(250);
+check("une seule lettre ne se cherche que dans les noms", !(await seekResults()).includes("Habillage") && (await seekResults()).includes("Voies:"), await seekResults());
+await seekType("zzzz");
+await sleep(250);
+check("sans résultat, le champ le dit", await count(".search-result") === 0 && (await texts("#search-empty"))[0] === "Rien ne correspond à « zzzz ».");
+await page.touch("touchStart", 200, 400);
+await page.touch("touchEnd");
+await sleep(300);
+check("un appui ailleurs referme la recherche", !(await visible("#search-panel")));
+
+check("le résultat d'un bouton mène au pavé", await seekPick("siff", "Sifflet") && (await texts("#page-title"))[0] === "Pavé" && !(await visible("#search-panel")), await seekFound());
+const seekCell = await evaluate(`(() => {
+  const cells = [...document.querySelectorAll("#macro-list .macro-cell[data-found]")];
+  return { count: cells.length, label: cells[0]?.textContent.trim() ?? "", on: cells[0]?.querySelector("button.macro")?.getAttribute("aria-pressed") ?? "" };
+})()`);
+check("le bouton y est cerclé, sans être déclenché", seekCell.count === 1 && seekCell.label === "Sifflet" && seekCell.on === "false", seekCell);
+await sleep(1900);
+check("le repère s'efface de lui-même", (await seekFound()) === "");
+check("un bouton masqué ouvre son éditeur, seul endroit où le voir", await seekPick("cache", "Caché du pavé") && await shownSide() === "macros" && await visible("#macro-form")
+  && await evaluate(`document.getElementById("macro-label").value`) === "Caché du pavé");
+await tap("#macro-cancel");
+await sleep(400);
+check("une voie s'ouvre dans la console, avec son détail", await seekPick("enceint", "Enceintes") && (await texts("#page-title"))[0] === "Mixage" && await pressed("#nav-console") === "true"
+  && await evaluate(`document.querySelector("#buses .channel[data-found]") !== null`) && await evaluate(`document.querySelector("#buses .channel[data-found]").dataset.selected`) === "true", await seekFound());
+check("un périphérique mène à la voie où il est branché", await seekPick("microphone", "Microphone (USB Audio)") && await evaluate(`document.querySelector("#strips .channel[data-found]") !== null`), await seekFound());
+check("une scène est montrée dans la bibliothèque, sans être rappelée", await seekPick("soiree", "Soirée calme") && (await texts("#page-title"))[0] === "Bibliothèque" && (await seekFound()) === "Soirée calme");
+check("un réglage d'apparence s'ouvre à côté de la page", await seekPick("anim", "Animations") && await shownSide() === "interface" && (await texts("#page-title"))[0] === "Bibliothèque"
+  && await evaluate(`document.querySelector(".switch-line[data-found] #animations") !== null`));
+check("« Réorganiser les voies » ramène à la console, où il s'applique", await seekPick("reorg", "Réorganiser les voies") && await shownSide() === "channels" && await pressed("#nav-console") === "true" && (await seekFound()) === "reorder-start", await seekFound());
+check("un réglage de Régie ouvre sa page", await seekPick("diag", "Diagnostic") && (await texts("#page-title"))[0] === "Régie" && (await seekFound()) === "diagnostic-run", await seekFound());
+check("une page se trouve par son nom ou par ce qu'elle contient", await seekPick("routage", "Câblage") && await pressed("#patch-toggle") === "true");
+
+await seekOpen("casque");
+const seekFirst = await evaluate(`document.querySelector(".search-result[aria-selected='true'] span").textContent + "/" + document.querySelector(".search-result[aria-selected='true']").closest("[role='group']").dataset.group`);
+await seekKey("ArrowDown", 40);
+await sleep(150);
+const seekSecond = await evaluate(`document.querySelector(".search-result[aria-selected='true']").closest("[role='group']").dataset.group`);
+check("au clavier, les flèches parcourent les résultats", seekFirst !== `Casque/${seekSecond}` && await count(".search-result[aria-selected='true']") === 1, [seekFirst, seekSecond]);
+await seekKey("Enter", 13);
+await sleep(900);
+check("Entrée ouvre le résultat choisi", !(await visible("#search-panel")) && (await seekFound()) !== "", await seekFound());
+await seekOpen("x");
+await seekKey("Escape", 27);
+await sleep(300);
+check("Échap referme la recherche", !(await visible("#search-panel")));
+await tap("#settings-close").catch(() => {});
+await tap("#lock");
+await sleep(300);
+check("écran verrouillé, la loupe est inactive", await evaluate(`document.getElementById("search-open").disabled`));
+await page.hold("#lock", 1100);
+await sleep(300);
+await page.device(390, 780);
+await sleep(500);
+check("le téléphone n'a pas de loupe", await count("#search-open") === 0);
+await page.device(1180, 820);
+await sleep(500);
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

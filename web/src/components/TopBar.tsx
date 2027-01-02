@@ -6,6 +6,7 @@ import { displayName } from "../lib/format";
 import { glide } from "../lib/transition";
 import { Glyph } from "./Glyph";
 import { isMixPage } from "./NavTabs";
+import { Search } from "./Search";
 import { toggle } from "../mixer";
 import { currentPage, isSideTab, useStore, type Page, type ShownTab } from "../store";
 import { BANK_CAPTIONS } from "../types";
@@ -328,13 +329,13 @@ function SettingsButtons({ page }: { page: Page }) {
 }
 
 // Barre du haut de la tablette : l'onglet affiché, la scène en cours, les vues du mixage,
-// l'état du PC, puis l'apparence, les réglages, le verrou et l'écran de repos. La navigation
+// l'état du PC, puis la recherche, l'apparence, les réglages, le verrou et l'écran de repos. La navigation
 // est dans le bandeau du bas.
 function WideBar() {
   const page = useStore(currentPage);
   const mix = isMixPage(page);
   return (
-    <header className="top top-wide" data-mix={mix || undefined}>
+    <header className="top top-wide" data-mix={mix || undefined} data-page={page}>
       <h1 id="page-title">{PAGE_TITLES[page]}</h1>
       <SceneMenu />
       {mix && <MixViews page={page} />}
@@ -342,6 +343,7 @@ function WideBar() {
       <SoloAlert />
       <Status />
       <div className="top-actions">
+        <Search />
         <SettingsButtons page={page} />
         <LockButton />
         <button type="button" id="rest-open" className="icon-button" aria-label="Écran de repos" onClick={() => setResting(true)}>

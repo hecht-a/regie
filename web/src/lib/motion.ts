@@ -74,3 +74,19 @@ export function spreadFrom(host: HTMLElement, x: number, y: number, oldColor: st
   hole.animate([{ width: "0px", height: "0px" }, { width: `${reach}px`, height: `${reach}px` }], { duration: SPREAD_MS, easing: "cubic-bezier(0.3, 0, 0.2, 1)" })
     .finished.then(clear, clear);
 }
+
+const FOUND_MS = 1800;      // durée du repère posé sur ce que la recherche a trouvé
+const FOUND_TRIES = 60;     // la page d'arrivée se dessine en quelques images
+
+// Montre ce qu'on vient de chercher : l'élément est amené à l'écran et cerclé un instant.
+// Il peut n'apparaître qu'après un changement de page : on le cherche sur quelques images.
+export function pointAt(find: () => Element | null | undefined, tries = FOUND_TRIES) {
+  const element = find();
+  if (!element || element.getClientRects().length === 0) {
+    if (tries > 0) requestAnimationFrame(() => pointAt(find, tries - 1));
+    return;
+  }
+  element.scrollIntoView({ block: "center", inline: "center", behavior: motionAllowed() ? "smooth" : "auto" });
+  element.setAttribute("data-found", "true");
+  setTimeout(() => element.removeAttribute("data-found"), FOUND_MS);
+}
