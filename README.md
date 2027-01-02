@@ -306,6 +306,13 @@ runtime à installer.
   coupure peut se reprendre. Glissé hors du bouton puis relâché, il ne déclenche rien ;
   le bouton se relâche à l'écran dès que le doigt en sort. Les boutons qu'on maintient
   (appuyer pour parler) agissent dès l'appui et ne sont pas concernés.
+- **Habillage « Verre »** : Réglages → Interface propose un second habillage, à côté de
+  celui de Régie qui reste celui d'origine. Le fond prend les couleurs de la pochette du
+  morceau en cours (un jeu de bleus et de violets quand rien ne joue) ; le rail et le
+  bandeau flottent, détachés des bords ; rail, bandeau, boutons et tuiles sont en verre,
+  dépoli et courbé sur les bords. Les faders et les vumètres restent opaques, pour rester
+  lisibles. L'habillage se combine avec le thème clair ou sombre, et se retient par
+  appareil.
 - **Icônes de Régie** : un jeu d'icônes sobres dessiné pour l'application (son, musique,
   jeu et discussion, PC et écran, divers, et les gestes propres à Régie), à choisir dans
   un sélecteur rangé par thème, avec une recherche. Elles prennent la couleur du texte du
@@ -551,6 +558,14 @@ Cinq bibliothèques, et pas plus :
 | `@xyflow/react` (React Flow) | Vue des liens entre entrées et sorties |
 | `react-grid-layout` | Grille libre du pavé de boutons : déplacement et agrandissement |
 | `motion` | Ressorts des animations : interrupteurs, sélecteurs, titres |
+
+Le verre de l'habillage « Verre » vient de [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass)
+(licence MIT, recopiée dans le dossier) : cinq fichiers copiés tels quels dans
+`web/src/glass/`, sans dépendance. Son moteur repeint dans un canevas ce qui se trouve
+derrière chaque panneau, puis le dépolit et le courbe dans un contexte WebGL2 partagé ; il
+s'arrête complètement quand rien ne bouge. Ces fichiers ne sont chargés que si l'habillage
+« Verre » est choisi (environ 50 Ko compressés), et sans WebGL2 les panneaux gardent un
+verre dépoli ordinaire, en CSS.
 
 Les animations viennent de [React Bits](https://reactbits.dev) : sept composants copiés
 dans `web/src/bits/` (ClickSpark, StarBorder devenu `StarLight`, SoftAurora, Counter,
