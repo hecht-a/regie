@@ -14,6 +14,11 @@ export type Screen = "console" | "patch" | "pad";
 export interface ToastMessage { id: number; text: string; kind: "info" | "error" }
 
 export type Page = Screen | "apps" | "scenes" | "settings";
+
+// Sur tablette, ces rubriques des réglages s'ouvrent à côté de la page, sans la remplacer :
+// les boutons près du pavé, les voies près de la console, l'apparence partout.
+export const SIDE_TABS: readonly SettingsTab[] = ["macros", "channels", "interface"];
+export const isSideTab = (tab: SettingsTab) => SIDE_TABS.includes(tab);
 export type ShownTab = Bank | "macros";
 export type SettingsTab = "channels" | "scenes" | "macros" | "interface" | "help" | "app";
 // Épaisseur du trait des icônes de Régie.
@@ -204,7 +209,7 @@ let state: AppState = {
 
 // La page affichée : celle qui est posée sur la vue, sinon la vue elle-même.
 export function currentPage(current: AppState): Page {
-  if (current.settings.open) return "settings";
+  if (current.settings.open && !isSideTab(current.settings.tab)) return "settings";
   if (current.scenes) return "scenes";
   if (current.apps) return "apps";
   return current.screen;

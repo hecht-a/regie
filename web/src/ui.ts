@@ -3,8 +3,7 @@ import { folderItems } from "./lib/folders";
 import type { PadShape, PadStyle } from "./lib/look";
 import { placedShortcut, shortcutSlots } from "./lib/shortcuts";
 import { STORAGE_KEYS, store, storeFlag } from "./lib/storage";
-import { glide } from "./lib/transition";
-import { getState, setState, SHORTCUT_COUNT_MAX, type RestExit, type ShortcutDrop, type AppState, type IconStroke, type MacroPreset, type PinnedChannel, type Screen, type SettingsTab, type Skin, type ShownTab, type Theme, type UiFont } from "./store";
+import { getState, isSideTab, setState, SHORTCUT_COUNT_MAX, type RestExit, type ShortcutDrop, type AppState, type IconStroke, type MacroPreset, type PinnedChannel, type Screen, type SettingsTab, type Skin, type ShownTab, type Theme, type UiFont } from "./store";
 import type { Bank, LinkSelection, MacroCell } from "./types";
 
 // Actions sur l'interface elle-même : messages, vues, fenêtres, verrou.
@@ -74,7 +73,12 @@ function shownPage(current: AppState, page: "apps" | "scenes" | "settings" | nul
 
 // Affiche une rubrique des réglages, et ouvre les réglages s'ils ne le sont pas déjà.
 export function openSettings(tab?: SettingsTab) {
-  setState(current => shownPage(current, "settings", tab));
+  setState(current => {
+    const wanted = tab ?? current.settings.tab;
+    // Une rubrique qui s'ouvre à côté de la page ne fait quitter ni les applications ni la bibliothèque.
+    if (isSideTab(wanted)) return { settings: { open: true, tab: wanted }, sheet: null, linkSheet: null };
+    return shownPage(current, "settings", wanted);
+  });
 }
 export function openApps() {
   lastMix = "apps";
@@ -102,32 +106,22 @@ export function openMix() {
   else showScreen(lastMix === "patch" ? "patch" : "console");
 }
 
-// Ouvre l'éditeur de bouton, dans les réglages. Depuis le pavé, les réglages se referment
-// d'eux-mêmes une fois le bouton enregistré.
+// Ouvre l'éditeur de bouton : dans les réglages sur téléphone, à côté du pavé sur tablette.
+// Ouvert depuis le pavé, il se referme de lui-même une fois le bouton enregistré.
 let macroEditorOpenings = 0;   // chaque ouverture a son numéro, même après une fermeture
-
-// Depuis le pavé, le bouton touché grandit jusqu'à devenir son aperçu dans l'éditeur, et y
-// retourne à la fermeture.
-const padButton = (id: number) => () => document.querySelector<HTMLElement>(`#macro-list .macro-cell[data-id="${id}"]`);
-const editorPreview = () => document.querySelector<HTMLElement>("#macro-preview > :first-child");
 
 export function editMacro(id: number | null, from: "settings" | "pad", preset?: MacroPreset, cell?: MacroCell) {
   macroEditorOpenings += 1;
-  const open = () => setState(current => ({ ...shownPage(current, "settings", "macros"), macroEditor: { id, from, preset, cell, opening: macroEditorOpenings } }));
-  if (from === "pad") glide(open, id === null ? undefined : { from: padButton(id), to: editorPreview });
-  else open();
+  setState({ settings: { open: true, tab: "macros" }, sheet: null, linkSheet: null, macroEditor: { id, from, preset, cell, opening: macroEditorOpenings } });
 }
 
 // Referme l'éditeur de bouton, et les réglages avec lui s'il venait du pavé.
 export function closeMacroEditor() {
-  const editor = getState().macroEditor;
-  const close = () => setState(current => {
+  setState(current => {
     if (!current.macroEditor) return {};
     const backToPad = current.macroEditor.from === "pad";
     return { macroEditor: null, ...(backToPad && { settings: { ...current.settings, open: false } }) };
   });
-  if (editor?.from === "pad") glide(close, editor.id === null ? undefined : { from: editorPreview, to: padButton(editor.id) });
-  else close();
 }
 
 export function setIconStroke(iconStroke: IconStroke) {

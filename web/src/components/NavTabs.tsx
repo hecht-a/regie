@@ -33,11 +33,10 @@ function Tab({ id, icon, current, hidden, disabled, onClick, children }: TabProp
 
 export function NavTabs() {
   const page = useStore(currentPage);
-  const hasMacros = useStore(state => (state.server?.macros.length ?? 0) > 0);
   const blocked = useStore(state => state.stale || state.locked);
   return (
     <nav className="nav-tabs" aria-label="Pages">
-      <Tab id="pad-toggle" icon="grid" current={page === "pad"} hidden={!hasMacros} onClick={() => showScreen("pad")}>Pavé</Tab>
+      <Tab id="pad-toggle" icon="grid" current={page === "pad"} onClick={() => showScreen("pad")}>Pavé</Tab>
       <Tab id="mix-toggle" icon="sliders" current={isMixPage(page)} onClick={openMix}>Mixage</Tab>
       <Tab id="scenes-open" icon="book" current={page === "scenes"} disabled={blocked} onClick={openScenes}>Bibliothèque</Tab>
     </nav>

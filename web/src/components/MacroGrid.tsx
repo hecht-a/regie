@@ -15,7 +15,7 @@ import { NEW_FOLDER_LABEL, folderItems, nestingOf, placedMacros, type Nesting } 
 import { canBeShortcut, shortcutSlotAt } from "../lib/shortcuts";
 import { useStore } from "../store";
 import type { Macro, MacroCell, MacroKind, PadPalette } from "../types";
-import { editMacro, notify, placeShortcut, report, setArranging, setPadPage, setShortcutDrop, showToast } from "../ui";
+import { editMacro, notify, openSettings, placeShortcut, report, setArranging, setPadPage, setShortcutDrop, showToast } from "../ui";
 import { popIn, shrinkOut } from "../lib/motion";
 import { FolderFrame } from "./FolderFrame";
 import { MacroButton, MacroFace } from "./MacroButton";
@@ -123,6 +123,7 @@ function ArrangeBar({ arranging, selecting, selected, onSelecting, paletting, on
       <button type="button" id="pad-add" aria-expanded={adding} aria-controls="pad-drawer" onClick={() => onAdding(!adding)}>Ajouter</button>
       {onAddPage && <button type="button" id="pad-page-add" onClick={onAddPage}>Ajouter une page</button>}
       <button type="button" id="pad-select" onClick={() => onSelecting(true)}>Sélectionner</button>
+      <button type="button" id="pad-list" onClick={() => openSettings("macros")}>Liste</button>
       <button type="button" id="pad-palette" aria-expanded={paletting} aria-controls="pad-palettes" onClick={() => onPaletting(!paletting)}>Palette</button>
       <button type="button" id="pad-auto" data-armed={armed} onClick={() => { if (confirm()) onAuto(); }}>
         {armed ? "Tout ranger ?" : "Rangement automatique"}
@@ -556,6 +557,12 @@ export function MacroGrid({ macros }: { macros: Macro[] }) {
       {arranging && selecting && <SelectionBar macros={picked} pages={pages} page={page} onDone={() => setSelection([])} />}
       <PageTabs pages={pages} page={page} arranging={arranging && !selecting} naming={naming} setNaming={setNaming} />
       {arranging && !selecting && paletting && <PaletteRow page={page} />}
+      {macros.length === 0 && !arranging && (
+        <div id="pad-empty" className="pad-empty">
+          <p>Aucun bouton pour l'instant.</p>
+          <button type="button" id="pad-first" className="primary" onClick={() => editMacro(null, "pad")}>Ajouter un bouton</button>
+        </div>
+      )}
       <div ref={frame} id="macro-list" className="macro-grid">
         {size.width > 0 && (
           <div ref={board} className="macro-grid-board">

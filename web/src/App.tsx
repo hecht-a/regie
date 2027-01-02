@@ -12,6 +12,7 @@ import { PlayerStrip } from "./components/PlayerStrip";
 import { RestScreen } from "./components/RestScreen";
 import { ScenesPage } from "./components/ScenesPage";
 import { Settings } from "./components/settings/Settings";
+import { SettingsSide } from "./components/settings/SettingsSide";
 import { Splitter } from "./components/Splitter";
 import { Toast } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
@@ -117,8 +118,9 @@ export function App() {
   useEffect(() => {
     if (macroCount !== 0) return;
     if (getState().tab === "macros") selectTab("strips");
-    if (getState().screen === "pad") setScreen("console");
-  }, [macroCount]);
+    // Sur tablette, le pavé vide reste affichable : c'est de là qu'on crée le premier bouton.
+    if (getState().screen === "pad" && !wide) setScreen("console");
+  }, [macroCount, wide]);
 
   return (
     <>
@@ -129,6 +131,9 @@ export function App() {
         {/* Une fenêtre ouverte affiche elle-même les messages brefs, pour qu'ils restent visibles. */}
         {!windowOpen && <Toast />}
         <ReorderBar />
+        {/* La page, et à sa droite sur tablette la rubrique des réglages ouverte à côté d'elle. */}
+        <div className="stage-row">
+        <div className="stage-col">
         {/* La vue, et à sa droite sur tablette le détail de la voie choisie. */}
         <div className="stage-body" hidden={fullPage}>
           {/* Réglages bloqués : la console entière ne répond plus, macros comprises. */}
@@ -149,6 +154,9 @@ export function App() {
         <AppsSheet />
         {wide && <ScenesPage />}
         <Settings />
+        </div>
+        {wide && <SettingsSide />}
+        </div>
         {wide && <PlayerStrip />}
       </div>
       <ChannelMenu />

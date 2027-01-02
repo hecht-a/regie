@@ -7,9 +7,9 @@ import { glide } from "../lib/transition";
 import { Glyph } from "./Glyph";
 import { isMixPage } from "./NavTabs";
 import { toggle } from "../mixer";
-import { currentPage, useStore, type Page, type ShownTab } from "../store";
+import { currentPage, isSideTab, useStore, type Page, type ShownTab } from "../store";
 import { BANK_CAPTIONS } from "../types";
-import { leavePages, notify, openApps, openSettings, report, selectTab, setLocked, setResting, setScreen, showScreen, showToast } from "../ui";
+import { closeSettings, leavePages, notify, openApps, openSettings, report, selectTab, setLocked, setResting, setScreen, showScreen, showToast } from "../ui";
 
 const UNLOCK_HOLD_MS = 800;   // durée d'appui sur le cadenas pour déverrouiller
 
@@ -280,7 +280,7 @@ function Actions() {
 }
 
 // Le titre est celui de l'onglet : la console, les liens et les applications sont trois vues du mixage.
-const PAGE_TITLES: Record<Page, string> = { console: "Mixage", pad: "Pavé", patch: "Mixage", apps: "Mixage", scenes: "Bibliothèque", settings: "Réglages" };
+const PAGE_TITLES: Record<Page, string> = { console: "Mixage", pad: "Pavé", patch: "Mixage", apps: "Mixage", scenes: "Bibliothèque", settings: "Régie" };
 
 // Les trois vues du mixage. Un second appui sur « Câblage » ou « Applis » ramène aux faders,
 // comme le faisait leur bouton dans l'ancienne navigation.
@@ -296,18 +296,31 @@ function MixViews({ page }: { page: Page }) {
   );
 }
 
-// La roue ouvre les réglages et les referme ; le pinceau y mène droit à l'apparence.
+// Près de la console : quelles voies elle montre, et dans quel ordre. La rubrique s'ouvre à côté.
+function ShownChannels() {
+  const blocked = useBlocked();
+  const open = useStore(state => state.settings.open && state.settings.tab === "channels");
+  return (
+    <button type="button" id="channels-open" className="top-tool" aria-pressed={open} disabled={blocked} onClick={() => (open ? closeSettings() : openSettings("channels"))}>
+      <Glyph name="fader" outline={!open} />
+      <span>Voies affichées</span>
+    </button>
+  );
+}
+
+// Le pinceau ouvre l'apparence à côté de la page ; la roue ouvre la page « Régie » (appairage,
+// mise à jour, diagnostic, aide). Un second appui les referme.
 function SettingsButtons({ page }: { page: Page }) {
   const blocked = useBlocked();
   const tab = useStore(state => state.settings.tab);
   const open = page === "settings";
-  const look = open && tab === "interface";
+  const look = useStore(state => state.settings.open && state.settings.tab === "interface");
   return (
     <>
-      <button type="button" id="look-open" className="icon-button" aria-label="Apparence" aria-pressed={look} disabled={blocked} onClick={() => glide(look ? leavePages : () => openSettings("interface"))}>
+      <button type="button" id="look-open" className="icon-button" aria-label="Apparence" aria-pressed={look} disabled={blocked} onClick={() => (look ? closeSettings() : openSettings("interface"))}>
         <Glyph name="brush" outline />
       </button>
-      <button type="button" id="settings-open" className="icon-button" aria-label="Réglages" aria-pressed={open} disabled={blocked} onClick={() => glide(open ? leavePages : () => openSettings())}>
+      <button type="button" id="settings-open" className="icon-button" aria-label="Régie" aria-pressed={open} disabled={blocked} onClick={() => glide(open ? leavePages : () => openSettings(isSideTab(tab) ? "app" : undefined))}>
         <Glyph name="settings" outline={!open} />
       </button>
     </>
@@ -325,6 +338,7 @@ function WideBar() {
       <h1 id="page-title">{PAGE_TITLES[page]}</h1>
       <SceneMenu />
       {mix && <MixViews page={page} />}
+      {page === "console" && <ShownChannels />}
       <SoloAlert />
       <Status />
       <div className="top-actions">

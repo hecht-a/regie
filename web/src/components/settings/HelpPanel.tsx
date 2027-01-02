@@ -35,7 +35,7 @@ export function HelpPanel() {
       <dt>Boutons macro</dt>
       <dd>Un bouton maintenu reste actif tant que le doigt est posé. Sur tablette, l'onglet « Pavé » les affiche en plein écran ; sur téléphone, ils ont leur onglet.</dd>
       <dt>Tousser, s'entendre, piloter la musique</dt>
-      <dd>Dans Réglages, rubrique « Boutons » (« Macros » sur téléphone), « Ajouter un bouton » : « Couper ou rétablir des voies » avec « Tousser » coupe le micro tant que le doigt reste posé ; « Ouvrir ou fermer un lien » met ou retire ton micro du casque d'un appui ; « Presser une touche multimédia » fait lecture, pause, piste suivante ou précédente sur le PC.</dd>
+      <dd>Sur tablette, dans le pavé : « Organiser », puis « Ajouter », ou « Liste » pour les voir tous ; l'éditeur s'ouvre à côté du pavé. Sur téléphone, dans Réglages, rubrique « Macros », « Ajouter un bouton » : « Couper ou rétablir des voies » avec « Tousser » coupe le micro tant que le doigt reste posé ; « Ouvrir ou fermer un lien » met ou retire ton micro du casque d'un appui ; « Presser une touche multimédia » fait lecture, pause, piste suivante ou précédente sur le PC.</dd>
       <dt>Ranger le pavé de boutons</dt>
       <dd>En plein écran, « Organiser » : glisse un bouton où tu veux, tire son coin pour l'agrandir. Le rangement est le même sur tous les appareils.</dd>
       <dt>Ajouter ou modifier un bouton depuis le pavé</dt>
@@ -91,7 +91,7 @@ export function HelpPanel() {
       <dt>Verrouiller la disposition</dt>
       <dd>Dans Réglages › Interface, « Verrouiller la disposition » retire « Organiser » du pavé et « Réorganiser les voies » des réglages, sur cet appareil seulement : rien ne se déplace par erreur, et tout le reste continue de marcher.</dd>
       <dt>Se déplacer sur tablette</dt>
-      <dd>Trois onglets, en bas à gauche : Pavé (les boutons), Mixage et Bibliothèque (les scènes). Mixage a trois vues, en haut : Faders (la console), Câblage (les liens) et Applis (le volume des applications) ; un second appui sur Câblage ou Applis ramène aux faders. En haut à droite, le pinceau ouvre l'apparence et la roue les réglages ; un second appui sur la roue les referme. Dans les liens, le panneau d'une carte s'ouvre sous la baie : touche une autre carte pour passer à elle, ou à côté des cartes pour le refermer. La lune, en haut à droite, affiche l'écran de repos.</dd>
+      <dd>Trois onglets, en bas à gauche : Pavé (les boutons), Mixage et Bibliothèque (les scènes). Mixage a trois vues, en haut : Faders (la console), Câblage (les liens) et Applis (le volume des applications) ; un second appui sur Câblage ou Applis ramène aux faders. En haut à droite, le pinceau ouvre l'apparence à côté de la page (c'est la rubrique « Interface » dont parle cette aide) et la roue ouvre la page « Régie », avec cette aide. Sur la vue Faders, « Voies affichées » choisit les voies montrées et leur ordre. Un second appui referme. Dans les liens, le panneau d'une carte s'ouvre sous la baie : touche une autre carte pour passer à elle, ou à côté des cartes pour le refermer. La lune, en haut à droite, affiche l'écran de repos.</dd>
       <dt>Bandeau du bas</dt>
       <dd>Sur tablette, le bas de l'écran montre le morceau en cours, avec précédent, lecture ou pause et suivant, et le choix du lecteur s'il y en a plusieurs ; la barre s'y touche aussi pour avancer dans le morceau. À droite, trois boutons du pavé restent sous la main sur toutes les pages : ils se choisissent dans Réglages › Interface, sur cet appareil.</dd>
       <dt>Colonne de boutons dans la console</dt>

@@ -9,12 +9,7 @@ import { motionAllowed } from "./motion";
 
 // Ordre des pages, celui des onglets du bandeau et des vues du mixage : il donne le sens du glissement.
 const PAGE_ORDER: readonly Page[] = ["pad", "console", "patch", "apps", "scenes", "settings"];
-const MORPH_NAME = "morph";
 const THEME_SWEEP_MS = 450;
-// Le pavé ne redessine ses cases qu'après avoir mesuré sa largeur : on leur laisse ce délai.
-const MORPH_WAIT_MS = 30;
-const MORPH_TRIES = 5;
-const pause = (ms: number) => new Promise<void>(resolve => { window.setTimeout(resolve, ms); });
 
 interface Steps {
   before?: () => void;   // avant la photo de l'écran de départ
@@ -46,39 +41,16 @@ function run(kind: "page" | "theme", update: () => void, steps: Steps = {}): Vie
   return transition;
 }
 
-// Un élément de l'écran de départ qui devient un élément de l'écran d'arrivée.
-export interface Morph {
-  from: () => HTMLElement | null;
-  to: () => HTMLElement | null;
-}
-
 // Change de page : l'ancienne s'efface du côté de l'onglet quitté, la nouvelle arrive d'en face.
-export function glide(update: () => void, morph?: Morph) {
+export function glide(update: () => void) {
   const from = currentPage(getState());
-  const named: HTMLElement[] = [];
-  const name = (element: HTMLElement | null | undefined) => {
-    if (!element) return;
-    element.style.viewTransitionName = MORPH_NAME;
-    named.push(element);
-  };
-  const unname = () => { for (const element of named.splice(0)) element.style.viewTransitionName = ""; };
   let moved = true;
   const transition = run("page", update, {
-    before: () => name(morph?.from()),
-    after: async () => {
-      unname();
+    after: () => {
       const to = currentPage(getState());
       moved = to !== from;
       document.documentElement.dataset.way = PAGE_ORDER.indexOf(to) < PAGE_ORDER.indexOf(from) ? "back" : "next";
-      if (!moved || !morph) return;
-      let target = morph.to();
-      for (let tries = 0; !target && tries < MORPH_TRIES; tries += 1) {
-        await pause(MORPH_WAIT_MS);
-        target = morph.to();
-      }
-      name(target);
     },
-    done: unname,
   });
   // Rien n'a bougé (la page demandée était déjà là) : pas d'animation.
   transition?.updateCallbackDone.then(() => { if (!moved) transition.skipTransition(); }, () => {});

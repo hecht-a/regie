@@ -50,8 +50,9 @@ export function MacroPanel() {
   const wide = useConsoleLayout();
   const className = classes("bank", !active && "is-inactive", macros.length === 0 && "is-empty");
   if (pad && wide) {
+    // Le pavé vide reste affiché : c'est de là qu'on crée le premier bouton.
     return (
-      <div id="macros" className={className} role="tabpanel" aria-labelledby="tab-macros">
+      <div id="macros" className={classes("bank", !active && "is-inactive")} role="tabpanel" aria-labelledby="tab-macros">
         <MacroGrid macros={macros} />
       </div>
     );

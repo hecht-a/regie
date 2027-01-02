@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useConsoleLayout } from "../../hooks/useMediaQuery";
-import { useStore, type SettingsTab } from "../../store";
+import { isSideTab, useStore, type SettingsTab } from "../../store";
 import { closeSettings, openSettings } from "../../ui";
 import { Glyph } from "../Glyph";
 import { Surface } from "../Surface";
@@ -28,17 +28,20 @@ const RUBRICS: Rubric[] = [
   { id: "help", caption: "Aide", icon: "help", about: "Gestes et prise en main", panel: <HelpPanel /> },
   { id: "app", caption: "Régie", icon: "laptop", about: "Appairage, mise à jour, diagnostic", panel: <AboutPanel /> },
 ];
-// Sur tablette, les scènes ont leur propre page.
-const PAGE_RUBRICS = RUBRICS.filter(rubric => rubric.id !== "scenes");
+// Sur tablette, la page ne garde que ce qui concerne Régie lui-même : les scènes ont leur
+// bibliothèque, et les boutons, les voies et l'apparence s'ouvrent à côté de la page (SettingsSide).
+const PAGE_RUBRICS = ["app", "help"].map(id => RUBRICS.find(rubric => rubric.id === id)!);
 
 // Réglages : une rubrique affichée à la fois. Sur téléphone, une fenêtre à onglets ; sur
-// tablette, une page, la liste des rubriques à gauche et la rubrique choisie à droite.
+// tablette, une page « Régie », la liste des rubriques à gauche et la rubrique choisie à droite.
 export function Settings() {
   const wide = useConsoleLayout();
   const open = useStore(state => state.settings.open);
   const wanted = useStore(state => state.settings.tab);
   const rubrics = wide ? PAGE_RUBRICS : RUBRICS;
   const shown = rubrics.find(rubric => rubric.id === wanted) ?? rubrics[0];
+  // La rubrique demandée s'ouvre à côté de la page : c'est le panneau de côté qui la montre.
+  if (wide && isSideTab(wanted)) return null;
   return (
     <Surface id="settings" className="sheet settings" labelledBy="settings-title" open={open} onClose={closeSettings} wide="page">
       {!wide && (

@@ -3047,7 +3047,7 @@ div.rubber-segment { display: grid; --rs-idle: 1; }
 /* D'une page à l'autre : l'ancienne s'efface du côté de l'onglet quitté, la nouvelle arrive
    d'en face. La barre du haut et le bandeau ne bougent pas. */
 @media (min-width: 720px) {
-  html[data-transition="page"] :is(.stage-body, .stage > .sheet.page) { view-transition-name: page; }
+  html[data-transition="page"] :is(.stage-body, .stage-col > .sheet.page) { view-transition-name: page; }
 }
 html[data-transition="page"]::view-transition-old(page) { animation: page-leave-next 150ms ease-in both; }
 html[data-transition="page"]::view-transition-new(page) { animation: page-enter-next 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
@@ -3057,10 +3057,6 @@ html[data-transition="page"][data-way="back"]::view-transition-new(page) { anima
 @keyframes page-enter-next { from { opacity: 0; transform: translateX(36px); } }
 @keyframes page-leave-back { to { opacity: 0; transform: translateX(36px); } }
 @keyframes page-enter-back { from { opacity: 0; transform: translateX(-36px); } }
-
-/* Un bouton du pavé qui devient son aperçu dans l'éditeur, et l'inverse. */
-::view-transition-group(morph) { animation-duration: 320ms; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
-::view-transition-old(morph), ::view-transition-new(morph) { height: 100%; }
 
 /* D'un thème à l'autre : le nouveau s'étend en cercle, par-dessus l'ancien resté tel quel. */
 html[data-transition="theme"]::view-transition-old(root),
@@ -3259,4 +3255,26 @@ html[data-motion="on"] :is(button.macro, .live-scenes button, .choice-options bu
   .player-strip .strip-text { flex-basis: 150px; }
   .player-strip .strip-progress { min-width: 124px; }
   .nav-tab { width: 78px; }
+}
+
+/* Réglages éclatés (v0.40.0). Sur tablette, l'apparence, les voies affichées et les boutons
+   s'ouvrent dans un panneau à droite de la page, qui reste affichée ; sur téléphone, ces deux
+   enveloppes ne comptent pas. */
+.stage-row, .stage-col { display: contents; }
+@media (min-width: 720px) {
+  .stage-row { display: flex; flex: 1; min-width: 0; min-height: 0; }
+  .stage-col { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+  #settings.settings-side { width: 404px; }
+  .settings-side .settings-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .side-close { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: var(--control); color: var(--text); }
+  .side-close .glyph { width: 20px; height: 20px; }
+  /* Un outil de la barre du haut, à côté des vues du mixage. */
+  .top-tool { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 10px; border: 0; border-radius: 10px; background: var(--control); color: var(--text); font-size: 13.5px; font-weight: 650; white-space: nowrap; }
+  .top-tool .glyph { width: 18px; height: 18px; }
+  .top-tool[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-ink); }
+  .top-tool:disabled { opacity: 0.4; }
+  /* Le pavé sans bouton : de quoi créer le premier. */
+  .pad-empty { display: grid; gap: 14px; justify-items: center; align-content: center; min-height: 240px; color: var(--muted); font-size: 15px; }
+  .pad-empty p { margin: 0; }
+  .pad-empty button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 700; }
 }
