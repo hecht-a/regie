@@ -115,8 +115,9 @@ runtime à installer.
   - **Boutons** : pendant « Organiser », toucher un bouton ouvre son éditeur à côté du
     pavé, et « Liste » y montre tous les boutons, y compris ceux qui sont masqués ou
     rangés. Un pavé vide propose « Ajouter un bouton ».
-  - **Régie** (la roue) est une page à deux rubriques : Régie (appairage, version, mise à
-    jour, démarrage, moteur audio, diagnostic) et Aide.
+  - **Régie** (la roue) est une page à trois rubriques : Régie (appairage, version, mise à
+    jour, démarrage, moteur audio, diagnostic), Lumières (pont Philips Hue, lampe témoin
+    du micro) et Aide. Sur téléphone, les lumières sont dans la rubrique Régie.
   Un panneau se referme par sa croix, par un second appui sur ce qui l'a ouvert, ou en
   changeant d'onglet. Pages, panneaux et fenêtre restent au-dessus du clavier.
 - **Recherche** (la loupe de la barre du haut, sur tablette) : quelques lettres trouvent un
@@ -281,7 +282,7 @@ runtime à installer.
   de la voie. Hors de la grille (téléphone, colonne, dossier), elle se réduit à un curseur.
 - **Cases en direct et curseurs** : une case en direct peut aussi montrer le niveau d'une
   voie (son vumètre ; la toucher ouvre son panneau) ou la charge du PC. L'action
-  « Curseur de volume » pose un curseur sur le pavé, pour le niveau d'une voie ou le
+  « Curseur » pose un curseur sur le pavé, pour le niveau d'une voie ou le
   volume d'une application du mélangeur de Windows.
 - **Tuiles vivantes** : de grandes cases qui montrent l'état du mixeur en même temps
   qu'elles le règlent, posées librement sur la grille et redimensionnables comme les
@@ -469,6 +470,35 @@ certificat. Le certificat du serveur se renouvelle tout seul (il suit aussi un c
 d'adresse IP) sans rien réinstaller ; seul un changement de nom du PC refait l'autorité,
 qu'il faut alors réinstaller sur chaque appareil.
 
+## Lumières Philips Hue
+
+Régie peut commander les lumières d'un pont Philips Hue (le pont carré, deuxième
+génération) branché sur le même réseau. Dans Réglages › Lumières :
+
+1. « Chercher » demande l'adresse du pont au service de Philips
+   (`discovery.meethue.com`, la seule requête de Régie vers Internet avec la recherche de
+   mise à jour) ; on peut aussi la saisir, elle est dans l'application Hue (Réglages ›
+   Mes ponts Hue).
+2. Appuyer sur le bouton rond du pont, puis toucher « Relier » dans les 30 secondes.
+
+Ensuite, sur le pavé (« Organiser », « Ajouter », onglet « À régler ») :
+
+- **Lumière** : allume ou éteint une lampe, une pièce, une zone ou toute la maison. Le
+  bouton s'allume quand la lumière l'est, même commandée ailleurs (interrupteur,
+  application Hue) ; l'état est relu toutes les deux secondes tant qu'une tablette est
+  ouverte.
+- **Scène de lumières** : rappelle une scène créée dans l'application Hue.
+- **Curseur** : en plus d'une voie ou d'une application, il peut régler la luminosité
+  d'une lampe ou d'une pièce ; le bouger l'allume.
+
+La **lampe témoin du micro**, dans la même rubrique, fait changer une lampe de couleur
+selon que l'entrée choisie est coupée ou ouverte (rouge et vert par défaut ; « Éteinte »
+éteint la lampe dans cet état). Elle suit le mixeur, d'où que vienne la coupure : Régie,
+Voicemeeter ou un bouton « Tousser ».
+
+Ces boutons agissent même quand Voicemeeter n'est pas lancé. « Oublier le pont » efface
+le lien ; les boutons restent sur le pavé, sans effet tant qu'un pont n'est pas relié.
+
 ## Installation sur le PC de Voicemeeter
 
 1. Télécharger `regie.exe` depuis la dernière publication du dépôt GitHub (onglet
@@ -550,7 +580,7 @@ jour » lui repose la question tout de suite.
 | `--install` / `--uninstall` | Ajoute ou retire le lancement à l'ouverture de session |
 
 Les données sont dans `%APPDATA%\regie\` : `token` (code d'accès), `config.json` (voies
-masquées, ordre, couleurs, icônes, scènes, effets enregistrés et boutons macro), `images\` (images des boutons), `server.log` (journal) et les quatre fichiers `https-*`
+masquées, ordre, couleurs, icônes, scènes, effets enregistrés et boutons macro), `images\` (images des boutons), `server.log` (journal), `hue.secret` (lien avec le pont Hue) et les quatre fichiers `https-*`
 (autorité et certificat de la connexion sécurisée, avec leurs clés). Supprimer `token` en
 génère un nouveau au prochain lancement ; supprimer les fichiers `https-*` refait
 l'autorité, à réinstaller sur chaque appareil. Le mode `--demo` n'enregistre rien.
@@ -588,6 +618,12 @@ l'autorité, à réinstaller sur chaque appareil. Le mode `--demo` n'enregistre 
   si sa clé était volée sur le PC, elle ne permettrait pas de se faire passer pour un
   site d'Internet auprès d'un appareil qui s'y fie. Sa clé (`https-ca.secret`) ne quitte
   jamais le PC ; seul le certificat, public, se télécharge, sans code d'accès.
+- La clé d'accès au pont Hue reste sur le PC (`hue.secret`, lisible par le seul
+  utilisateur) : ni l'interface ni le journal ne la reçoivent. Régie ne parle au pont
+  qu'en HTTPS, à une adresse de réseau privé, et retient la clé publique de son
+  certificat au moment de l'appairage : un appareil qui prendrait ensuite son adresse
+  serait refusé avant d'avoir reçu la clé. L'interface désigne une lumière ou une scène
+  par l'identifiant que le pont lui a donné, jamais par une adresse.
 
 ## Développement
 
@@ -602,6 +638,19 @@ go test ./...            # tests (Voicemeeter et GitHub simulés)
 go run . --demo          # interface de démonstration, sur toute plateforme
 ./build.sh v1.2.3 proprietaire/depot   # interface, dist/regie.exe et son empreinte
 ```
+
+### Versions et journal des changements
+
+Les messages de commit sont en anglais, sous la forme `type: message` (`feat`, `fix`,
+`perf`, `refactor`, `docs`, `test`, `ci`). Avant de poser l'étiquette d'une version :
+
+```
+./changelog.sh 1.2.3     # écrit la section de la version en tête de CHANGELOG.md
+```
+
+La section reprend les commits `feat`, `fix`, `perf` et `refactor` faits depuis
+l'étiquette précédente ; elle se corrige à la main avant le commit. La publication
+automatique en fait les notes de la version sur GitHub.
 
 ### Interface web
 
