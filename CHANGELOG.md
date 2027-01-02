@@ -5,6 +5,12 @@ from the commit messages.
 
 <!-- releases -->
 
+## [0.45.0] - 2027-01-02
+
+### Added
+
+- More Philips Hue options on buttons (colour, white, brightness, fade, steps, effects, flashing)
+
 ## [0.44.0] - 2027-01-02
 
 ### Added
