@@ -76,7 +76,10 @@ function shownPage(current: AppState, page: "apps" | "scenes" | "settings" | nul
 export function openSettings(tab?: SettingsTab) {
   setState(current => shownPage(current, "settings", tab));
 }
-export const openApps = () => setState(current => ({ ...shownPage(current, "apps"), macroEditor: null }));
+export function openApps() {
+  lastMix = "apps";
+  setState(current => ({ ...shownPage(current, "apps"), macroEditor: null }));
+}
 export const closeApps = () => setState({ apps: false });
 export const openScenes = () => setState(current => ({ ...shownPage(current, "scenes"), macroEditor: null }));
 export const closeScenes = () => setState({ scenes: false });
@@ -84,10 +87,19 @@ export const closeScenes = () => setState({ scenes: false });
 // Quitte la page affichée : la vue du dessous reparaît.
 export const leavePages = () => setState(current => ({ ...shownPage(current, null), macroEditor: null }));
 
-// Navigation du rail : une vue, sans page par-dessus.
+// Navigation par les onglets : une vue, sans page par-dessus.
 export function showScreen(screen: Screen) {
+  if (screen !== "pad") lastMix = screen;
   leavePages();
   setScreen(screen);
+}
+
+// Mixage réunit la console, les liens et le volume des applications : trois vues d'un même
+// écran. L'onglet y ramène sur la dernière regardée (la console, la première fois).
+let lastMix: "console" | "patch" | "apps" = "console";
+export function openMix() {
+  if (lastMix === "apps" && !isBlocked()) openApps();
+  else showScreen(lastMix === "patch" ? "patch" : "console");
 }
 
 // Ouvre l'éditeur de bouton, dans les réglages. Depuis le pavé, les réglages se referment

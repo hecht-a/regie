@@ -17,7 +17,7 @@ interface Props {
 
 // Un même contenu, présenté selon l'écran : une fenêtre sur téléphone ; sur tablette, une
 // page de la coquille (entre la barre du haut et le bandeau) ou un panneau ancré en bas.
-// Rien n'y est modal sur tablette : le rail et la barre du haut restent à portée.
+// Rien n'y est modal sur tablette : la barre du haut et le bandeau restent à portée.
 export function Surface({ id, className, labelledBy, open, onClose, wide, inert, children }: Props) {
   const tablet = useConsoleLayout();
   if (!tablet) {

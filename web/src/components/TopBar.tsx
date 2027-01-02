@@ -3,11 +3,13 @@ import { post } from "../api";
 import { useConsoleLayout } from "../hooks/useMediaQuery";
 import { useSecondTap } from "../hooks/useSecondTap";
 import { displayName } from "../lib/format";
+import { glide } from "../lib/transition";
 import { Glyph } from "./Glyph";
+import { isMixPage } from "./NavTabs";
 import { toggle } from "../mixer";
 import { currentPage, useStore, type Page, type ShownTab } from "../store";
 import { BANK_CAPTIONS } from "../types";
-import { notify, openApps, openSettings, report, selectTab, setLocked, setResting, setScreen, showToast } from "../ui";
+import { leavePages, notify, openApps, openSettings, report, selectTab, setLocked, setResting, setScreen, showScreen, showToast } from "../ui";
 
 const UNLOCK_HOLD_MS = 800;   // durée d'appui sur le cadenas pour déverrouiller
 
@@ -277,19 +279,56 @@ function Actions() {
   );
 }
 
-const PAGE_TITLES: Record<Page, string> = { console: "Console", pad: "Boutons", patch: "Liens", apps: "Applications", scenes: "Scènes", settings: "Réglages" };
+// Le titre est celui de l'onglet : la console, les liens et les applications sont trois vues du mixage.
+const PAGE_TITLES: Record<Page, string> = { console: "Mixage", pad: "Pavé", patch: "Mixage", apps: "Mixage", scenes: "Bibliothèque", settings: "Réglages" };
 
-// Barre du haut de la tablette : la page affichée, la scène en cours, l'état du PC. La
-// navigation est dans le rail, à gauche.
+// Les trois vues du mixage. Un second appui sur « Câblage » ou « Applis » ramène aux faders,
+// comme le faisait leur bouton dans l'ancienne navigation.
+function MixViews({ page }: { page: Page }) {
+  const blocked = useBlocked();
+  const view = (target: Page, open: () => void) => () => glide(page === target ? () => showScreen("console") : open);
+  return (
+    <div id="mix-views" className="mix-views" role="group" aria-label="Vues du mixage">
+      <button type="button" id="nav-console" aria-pressed={page === "console"} onClick={view("console", () => showScreen("console"))}>Faders</button>
+      <button type="button" id="patch-toggle" aria-pressed={page === "patch"} onClick={view("patch", () => showScreen("patch"))}>Câblage</button>
+      <button type="button" id="apps-open" aria-pressed={page === "apps"} disabled={blocked} onClick={view("apps", openApps)}>Applis</button>
+    </div>
+  );
+}
+
+// La roue ouvre les réglages et les referme ; le pinceau y mène droit à l'apparence.
+function SettingsButtons({ page }: { page: Page }) {
+  const blocked = useBlocked();
+  const tab = useStore(state => state.settings.tab);
+  const open = page === "settings";
+  const look = open && tab === "interface";
+  return (
+    <>
+      <button type="button" id="look-open" className="icon-button" aria-label="Apparence" aria-pressed={look} disabled={blocked} onClick={() => glide(look ? leavePages : () => openSettings("interface"))}>
+        <Glyph name="brush" outline />
+      </button>
+      <button type="button" id="settings-open" className="icon-button" aria-label="Réglages" aria-pressed={open} disabled={blocked} onClick={() => glide(open ? leavePages : () => openSettings())}>
+        <Glyph name="settings" outline={!open} />
+      </button>
+    </>
+  );
+}
+
+// Barre du haut de la tablette : l'onglet affiché, la scène en cours, les vues du mixage,
+// l'état du PC, puis l'apparence, les réglages, le verrou et l'écran de repos. La navigation
+// est dans le bandeau du bas.
 function WideBar() {
   const page = useStore(currentPage);
+  const mix = isMixPage(page);
   return (
-    <header className="top top-wide">
+    <header className="top top-wide" data-mix={mix || undefined}>
       <h1 id="page-title">{PAGE_TITLES[page]}</h1>
       <SceneMenu />
+      {mix && <MixViews page={page} />}
       <SoloAlert />
       <Status />
       <div className="top-actions">
+        <SettingsButtons page={page} />
         <LockButton />
         <button type="button" id="rest-open" className="icon-button" aria-label="Écran de repos" onClick={() => setResting(true)}>
           <Glyph name="moon" outline />

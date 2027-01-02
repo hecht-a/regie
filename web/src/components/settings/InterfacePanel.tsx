@@ -182,7 +182,7 @@ export function InterfacePanel() {
         <span id="shortcut-caption">Boutons en raccourci ({shortcutCount} au plus)</span>
         <ShortcutChoices />
       </div>
-      <p className="settings-hint">Les raccourcis se choisissent aussi sur le pavé : pendant « Organiser », glisse un bouton sur un emplacement du bandeau, ou un raccourci hors du bandeau pour le retirer. Ils sont repris sur l'écran de repos. Au-delà de trois, le choix du lecteur tient en un seul bouton.</p>
+      <p className="settings-hint">Les raccourcis se choisissent aussi sur le pavé : pendant « Organiser », glisse un bouton sur un emplacement du bandeau, ou un raccourci hors du bandeau pour le retirer. Ils sont repris sur l'écran de repos. Au-delà de trois, ils rapetissent.</p>
       <SwitchLine id="console-macros" title="Colonne de boutons dans la console" detail="Sur tablette, tous les boutons à droite des voies, en plus du bandeau ; les voies ont alors moins de place" checked={consoleMacros} onChange={setConsoleMacros} />
       <SwitchLine id="layout-lock" title="Verrouiller la disposition" detail="Retire « Organiser » du pavé et « Réorganiser les voies » : rien ne se déplace par erreur" checked={layoutLock} onChange={setLayoutLock} />
       <div className="field">

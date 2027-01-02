@@ -7,8 +7,8 @@ import { motionAllowed } from "./motion";
 // (navigateur ancien), animations coupées ou mouvement réduit sur l'appareil, le changement
 // est immédiat.
 
-// Ordre des pages sur le rail : il donne le sens du glissement.
-const RAIL_ORDER: readonly Page[] = ["console", "pad", "patch", "apps", "scenes", "settings"];
+// Ordre des pages, celui des onglets du bandeau et des vues du mixage : il donne le sens du glissement.
+const PAGE_ORDER: readonly Page[] = ["pad", "console", "patch", "apps", "scenes", "settings"];
 const MORPH_NAME = "morph";
 const THEME_SWEEP_MS = 450;
 // Le pavé ne redessine ses cases qu'après avoir mesuré sa largeur : on leur laisse ce délai.
@@ -41,6 +41,8 @@ function run(kind: "page" | "theme", update: () => void, steps: Steps = {}): Vie
     steps.done?.();
   };
   transition.finished.then(clear, clear);
+  // Un passage abandonné (la page demandée était déjà là) n'est pas une erreur.
+  transition.ready.catch(() => {});
   return transition;
 }
 
@@ -50,7 +52,7 @@ export interface Morph {
   to: () => HTMLElement | null;
 }
 
-// Change de page : l'ancienne s'efface dans le sens du rail, la nouvelle arrive du côté opposé.
+// Change de page : l'ancienne s'efface du côté de l'onglet quitté, la nouvelle arrive d'en face.
 export function glide(update: () => void, morph?: Morph) {
   const from = currentPage(getState());
   const named: HTMLElement[] = [];
@@ -67,7 +69,7 @@ export function glide(update: () => void, morph?: Morph) {
       unname();
       const to = currentPage(getState());
       moved = to !== from;
-      document.documentElement.dataset.way = RAIL_ORDER.indexOf(to) < RAIL_ORDER.indexOf(from) ? "up" : "down";
+      document.documentElement.dataset.way = PAGE_ORDER.indexOf(to) < PAGE_ORDER.indexOf(from) ? "back" : "next";
       if (!moved || !morph) return;
       let target = morph.to();
       for (let tries = 0; !target && tries < MORPH_TRIES; tries += 1) {

@@ -2707,41 +2707,6 @@ body[data-view="patch"] .tabs { display: none; }
   :root { --group-pad: 6px; }
   body { flex-direction: row; }
 
-  /* Rail de navigation : une entrée par page, les réglages tout en bas. */
-  .rail {
-    display: flex;
-    flex: none;
-    flex-direction: column;
-    align-items: center;
-    width: calc(env(safe-area-inset-left) + 88px);
-    padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 12px) env(safe-area-inset-left);
-    border-right: 1px solid var(--hair);
-    background: var(--rail-bg);
-  }
-  .rail-brand { display: grid; flex: none; align-content: center; justify-items: center; min-height: 56px; margin: 0; padding: 0 4px; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; text-align: center; }
-  .rail-brand .edition { margin: 0; font-size: 9.5px; line-height: 1.15; letter-spacing: 0; }
-  .rail-items { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; margin-top: 8px; overflow-y: auto; scrollbar-width: none; }
-  .rail-item {
-    display: grid;
-    flex: none;
-    align-content: center;
-    justify-items: center;
-    gap: 3px;
-    width: 76px;
-    min-height: 58px;
-    padding: 0;
-    border: 0;
-    border-radius: 12px;
-    background: transparent;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 600;
-  }
-  .rail-item .glyph { width: 22px; height: 22px; }
-  /* La page affichée : une teinte, pas un aplat (les identifiants l'emportent sur la règle du téléphone). */
-  .rail-item[aria-current="page"], .rail #pad-toggle[aria-pressed="true"], .rail #patch-toggle[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-ink); }
-  .rail-item:disabled { opacity: 0.4; }
-
   /* Barre du haut : la page, la scène en cours, puis l'état du PC à droite. */
   .top-wide { display: flex; gap: 18px; min-height: 56px; padding: env(safe-area-inset-top) calc(env(safe-area-inset-right) + 12px) 0 20px; }
   .top-wide h1 { flex: none; overflow: visible; font-size: 19px; font-weight: 750; letter-spacing: -0.01em; }
@@ -2871,9 +2836,6 @@ body[data-view="patch"] .tabs { display: none; }
    voies de Potato tiennent encore sans défiler. */
 @media (min-width: 720px) and (max-width: 1100px) {
   :root { --group-pad: 4px; }
-  .rail { width: calc(env(safe-area-inset-left) + 72px); }
-  .rail-item { width: 64px; font-size: 10.5px; }
-  .rail-brand { font-size: 16px; }
   main { padding-right: calc(env(safe-area-inset-right) + 10px); }
   .mixer, .bank, .bank.is-inactive { gap: 10px; }
   .channels { grid-auto-columns: minmax(53px, 150px); }
@@ -3082,19 +3044,19 @@ div.rubber-segment { display: grid; --rs-idle: 1; }
    l'animation, les appuis vont à la page, pas à ses images. */
 ::view-transition { pointer-events: none; }
 
-/* D'une page à l'autre : l'ancienne s'efface dans le sens du rail, la nouvelle arrive d'en face.
-   Le rail, la barre du haut et le bandeau ne bougent pas. */
+/* D'une page à l'autre : l'ancienne s'efface du côté de l'onglet quitté, la nouvelle arrive
+   d'en face. La barre du haut et le bandeau ne bougent pas. */
 @media (min-width: 720px) {
   html[data-transition="page"] :is(.stage-body, .stage > .sheet.page) { view-transition-name: page; }
 }
-html[data-transition="page"]::view-transition-old(page) { animation: page-leave-down 150ms ease-in both; }
-html[data-transition="page"]::view-transition-new(page) { animation: page-enter-down 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-html[data-transition="page"][data-way="up"]::view-transition-old(page) { animation-name: page-leave-up; }
-html[data-transition="page"][data-way="up"]::view-transition-new(page) { animation-name: page-enter-up; }
-@keyframes page-leave-down { to { opacity: 0; transform: translateY(-36px); } }
-@keyframes page-enter-down { from { opacity: 0; transform: translateY(36px); } }
-@keyframes page-leave-up { to { opacity: 0; transform: translateY(36px); } }
-@keyframes page-enter-up { from { opacity: 0; transform: translateY(-36px); } }
+html[data-transition="page"]::view-transition-old(page) { animation: page-leave-next 150ms ease-in both; }
+html[data-transition="page"]::view-transition-new(page) { animation: page-enter-next 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+html[data-transition="page"][data-way="back"]::view-transition-old(page) { animation-name: page-leave-back; }
+html[data-transition="page"][data-way="back"]::view-transition-new(page) { animation-name: page-enter-back; }
+@keyframes page-leave-next { to { opacity: 0; transform: translateX(-36px); } }
+@keyframes page-enter-next { from { opacity: 0; transform: translateX(36px); } }
+@keyframes page-leave-back { to { opacity: 0; transform: translateX(36px); } }
+@keyframes page-enter-back { from { opacity: 0; transform: translateX(-36px); } }
 
 /* Un bouton du pavé qui devient son aperçu dans l'éditeur, et l'inverse. */
 ::view-transition-group(morph) { animation-duration: 320ms; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
@@ -3238,16 +3200,14 @@ html[data-motion="on"] :is(button.macro, .live-scenes button, .choice-options bu
     var(--bg);
 }
 /* Le verre de repli : flou de ce qui passe derrière, reflet sur le bord. */
-:root[data-skin="glass"] :is(.rail, .player-strip, .macro-live, .toggle.macro, .strip-tile, .folder-frame) {
+:root[data-skin="glass"] :is(.player-strip, .macro-live, .toggle.macro, .strip-tile, .folder-frame) {
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-edge);
 }
 :root[data-skin="glass"] :is(.macro-cell .macro-live, .macro-cell .toggle.macro, .strip-tile) { border-radius: 22px; }
 @media (min-width: 720px) {
-  /* Le rail et le bandeau flottent, détachés des bords. */
-  :root[data-skin="glass"] .rail { margin: 10px 0 10px calc(env(safe-area-inset-left) + 10px); padding: 8px 0 10px; width: 78px; border: 0; border-radius: 28px; }
-  :root[data-skin="glass"] .rail-item[aria-current="page"] { background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+  /* Le bandeau flotte, détaché des bords. */
   :root[data-skin="glass"] .player-strip { margin: 0 calc(env(safe-area-inset-right) + 14px) max(12px, env(safe-area-inset-bottom)) 14px; min-height: 68px; padding: 8px 12px; border: 0; border-radius: 34px; }
 }
 /* Sur le verre, l'échelle des niveaux et les groupes de voies laissent voir le fond. */
@@ -3257,3 +3217,46 @@ html[data-motion="on"] :is(button.macro, .live-scenes button, .choice-options bu
 .look-choices.skin-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .skin-choices button { display: grid; gap: 4px; align-content: center; padding: 12px 10px; }
 .skin-choices small { color: var(--muted); font-size: 12.5px; font-weight: 500; line-height: 1.25; }
+
+/* Organisation à trois onglets (v0.39.0). La navigation est dans le bandeau du bas, à gauche
+   du lecteur ; les vues du mixage sont dans la barre du haut. */
+.nav-tabs { display: flex; flex: none; gap: 2px; padding: 2px; border-radius: 14px; background: var(--groove); }
+.nav-tab {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  width: 84px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.nav-tab .glyph { width: 20px; height: 20px; }
+.nav-tab[aria-current="page"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-ink); }
+.nav-tab:disabled { opacity: 0.4; }
+/* Le lecteur et les raccourcis gardent leur mise en page : leur enveloppe ne compte pas. */
+.strip-content { display: contents; }
+.mix-views { display: flex; flex: none; gap: 2px; padding: 4px; border-radius: 12px; background: var(--groove); }
+.mix-views button { min-width: 0; height: 40px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 650; }
+.mix-views button[aria-pressed="true"] { background: var(--control); color: var(--text); }
+.mix-views button:disabled { opacity: 0.4; }
+@media (min-width: 720px) {
+  .top-wide #look-open[aria-pressed="true"], .top-wide #settings-open[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-ink); }
+  /* Avec les vues du mixage, la barre manque de place : les jauges du PC perdent leur nom. */
+  .top-wide[data-mix] .gauge { font-size: 0; }
+  .top-wide[data-mix] .gauge b { font-size: 12.5px; }
+}
+/* L'onglet et la vue en cours : une teinte, pas l'aplat que ces boutons ont sur téléphone. */
+.nav-tabs #pad-toggle[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-ink); }
+.mix-views #patch-toggle[aria-pressed="true"] { background: var(--control); color: var(--text); }
+/* Le bandeau partage sa largeur avec les onglets : le titre cède de la place à la barre du morceau. */
+@media (min-width: 720px) {
+  .player-strip .strip-text { flex-basis: 150px; }
+  .player-strip .strip-progress { min-width: 124px; }
+  .nav-tab { width: 78px; }
+}

@@ -8,6 +8,7 @@ import { placeShortcut, removeShortcut, report, setShortcutDrop, showToast } fro
 import { glassHost, Lens, useGlassSkin } from "./Lens";
 import { Glyph } from "./Glyph";
 import { MacroButton, MacroFace } from "./MacroButton";
+import { NavTabs } from "./NavTabs";
 import { TrackProgress } from "./TrackProgress";
 
 // Bandeau du bas, sur tablette : le morceau en cours et quelques raccourcis, sous la main
@@ -16,7 +17,7 @@ import { TrackProgress } from "./TrackProgress";
 // des emplacements où déposer un bouton.
 
 const DRAG_THRESHOLD_PX = 8;   // en deçà, c'est un appui
-const ROOMY_COUNT = 3;         // au-delà, le bandeau se serre : le choix du lecteur tient en un bouton
+const ROOMY_COUNT = 3;         // au-delà, le bandeau se serre : ses raccourcis rapetissent
 
 const pressMedia = (key: string) => () => { post("/api/media", { key }).catch(report); };
 const choosePlayer = (player: string) => { post("/api/media/player", { player }).catch(report); };
@@ -155,21 +156,24 @@ export function PlayerStrip() {
   const shortcuts = editing
     ? Array.from({ length: count }, (_, slot) => <Slot key={slot} slot={slot} macro={slots[slot]} drop={drop} />)
     : shortcutMacros(macros, chosen, count).map(macro => <MacroButton key={macro.id} macro={macro} />);
-  // Ni morceau ni raccourci à montrer : le bandeau laisse sa place à la page.
-  if (!withPlayer && shortcuts.length === 0) return null;
   const compact = count > ROOMY_COUNT;
   const glass = useGlassSkin();
   return (
-    <footer id="player-strip" className="player-strip" inert={blocked} data-player={withPlayer ? undefined : "off"} data-compact={compact || undefined} {...glassHost(glass)}>
+    <footer id="player-strip" className="player-strip" data-player={withPlayer ? undefined : "off"} data-compact={compact || undefined} {...glassHost(glass)}>
       <Lens floating />
+      <NavTabs />
+      {/* Réglages bloqués : le lecteur et les raccourcis ne répondent plus, la navigation si. */}
+      <div className="strip-content" inert={blocked}>
       {withPlayer && (track?.found
-        ? <Player track={track} compact={compact} />
+        // Les onglets ont pris leur place dans le bandeau : le choix du lecteur tient en un bouton.
+        ? <Player track={track} compact />
         : <p className="strip-idle"><Glyph name="music" outline />Rien en lecture sur le PC</p>)}
       {shortcuts.length > 0 && (
         <div id="shortcuts" className="shortcuts" role="group" aria-label="Raccourcis" data-editing={editing || undefined}>
           {shortcuts}
         </div>
       )}
+      </div>
     </footer>
   );
 }

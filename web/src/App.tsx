@@ -9,7 +9,6 @@ import { Patch } from "./components/Patch";
 import { GlassBackdrop } from "./components/GlassBackdrop";
 import { ChannelMenu } from "./components/ChannelMenu";
 import { PlayerStrip } from "./components/PlayerStrip";
-import { Rail } from "./components/Rail";
 import { RestScreen } from "./components/RestScreen";
 import { ScenesPage } from "./components/ScenesPage";
 import { Settings } from "./components/settings/Settings";
@@ -96,7 +95,7 @@ export function App() {
   const skin = useStore(state => state.skin);
   const arranging = useStore(state => state.arranging);
   const iconStroke = useStore(state => state.iconStroke);
-  // Sur tablette : un rail de navigation, un bandeau pour le lecteur. La colonne de boutons
+  // Sur tablette : un bandeau en bas, pour la navigation et le lecteur. La colonne de boutons
   // à droite de la console ne s'affiche plus que sur demande ; sur téléphone, rien ne change.
   const wide = useConsoleLayout();
   const macroColumn = useStore(state => state.consoleMacros);
@@ -124,7 +123,6 @@ export function App() {
   return (
     <>
       {skin === "glass" && <GlassBackdrop />}
-      {wide && <Rail />}
       <div className="stage">
         <TopBar />
         <Messages />

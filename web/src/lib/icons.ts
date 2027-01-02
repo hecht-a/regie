@@ -92,6 +92,8 @@ export const ICONS: Record<string, Icon> = {
   "chevron-down": { label: "Déplier", body: '<path d="M6 9.5l6 6 6-6"/>' },
   "chevron-up": { label: "Replier", body: '<path d="M6 14.5l6-6 6 6"/>' },
   "chevron-left": { label: "Retour", body: '<path d="M14.5 6l-6 6 6 6"/>' },
+  "brush": { label: "Apparence", body: '<path d="M14.5 4.5l5 5-8.5 8.5H6v-5z"/><path d="M12.5 6.5l5 5"/><path d="M6 18c0 1.7-1.3 3-3 3"/>' },
+  "book": { label: "Bibliothèque", body: '<path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5z"/><path d="M5 20.5A2.5 2.5 0 0 0 7.5 21H19v-3"/><path d="M9 7.5h6"/>' },
   "image": { label: "Image", body: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3.5 17l5-5 4 4 3-3 5 5"/><circle cx="15.5" cy="9" r="1.5" fill="currentColor"/>' },
 };
 

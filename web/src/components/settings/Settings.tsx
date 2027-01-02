@@ -14,7 +14,7 @@ import { ScenesPanel } from "./ScenesPanel";
 interface Rubric {
   id: SettingsTab;
   caption: string;
-  title?: string;    // sur tablette, quand il diffère : la page y parle de « boutons », comme le rail
+  title?: string;    // sur tablette, quand il diffère : la page y parle de « boutons »
   icon: string;
   about: string;
   panel: ReactNode;
