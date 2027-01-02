@@ -33,7 +33,7 @@ runtime à installer.
   périphérique sur lequel elle est branchée. « Changer » liste ceux du PC, tels que
   Voicemeeter les propose, rangés par pilote (WDM, MME, KS, et ASIO pour la sortie A1) ;
   « Aucun périphérique » débranche la voie.
-- **Volume par application** (« Applications » dans le rail, sur tablette ; bouton au
+- **Volume par application** (vue « Applis » de l'onglet Mixage, sur tablette ; bouton au
   haut-parleur, en haut à droite, sur téléphone) : la liste des
   applications qui jouent du son sur le PC, détectée toute seule, avec pour chacune son
   icône, son vrai volume et un Mute. Sur tablette, c'est une page, qui commence par la
@@ -75,7 +75,7 @@ runtime à installer.
 - **Menu d'une voie** (tablette) : un appui long sur son nom propose sa couleur,
   « Renommer », « Mettre sur le pavé » (une tuile de voie) et « Masquer la voie ». Un
   appui court ouvre toujours son détail.
-- **Routage par liens** (« Liens » dans le rail, sur tablette ; bouton à deux points
+- **Routage par liens** (vue « Câblage » de l'onglet Mixage, sur tablette ; bouton à deux points
   reliés, en haut à droite, sur téléphone) : les entrées à
   gauche, les sorties à droite, et toute la largeur entre les deux pour les liens, un
   ruban de la couleur de son entrée par envoi. On tire d'une carte à une autre pour
@@ -105,7 +105,7 @@ runtime à installer.
   est simplement laissé de côté. Les réglages fins du compresseur et de la porte
   restent dans Voicemeeter. Les entrées virtuelles n'ont pas d'envoi vers
   les effets partagés, et les effets externes demandent un pilote ASIO sur la sortie A1.
-- **Réglages** (en bas du rail sur tablette, en haut à droite sur téléphone). Sur
+- **Réglages** (la roue de la barre du haut sur tablette, en haut à droite sur téléphone). Sur
   tablette, une page à deux colonnes : la liste des rubriques à gauche (Voies, Boutons,
   Interface, Aide, Régie), la rubrique choisie à droite. Sur téléphone, une fenêtre à
   onglets, avec en plus les scènes. Voies règle l'affichage et l'ordre, Aide rappelle les
@@ -137,7 +137,7 @@ runtime à installer.
   appuis.
 - **Scènes** : un état complet du mixeur (gains, mutes, envois vers les sorties et leur
   niveau, effets des voies, envois et retours des effets partagés ; pas le solo)
-  enregistré sous un nom. Sur tablette, la page « Scènes » du rail en montre une carte
+  enregistré sous un nom. Sur tablette, l'onglet « Bibliothèque » en montre une carte
   chacune : « Rappeler », « Enregistrer ici » (remplace la scène par l'état actuel, en
   deux appuis), « Renommer » (les boutons qui rappellent la scène ou en dépendent suivent
   le nouveau nom) et supprimer, en deux appuis aussi ; une dernière carte en enregistre
@@ -206,7 +206,7 @@ runtime à installer.
   absente de la liste (celles du Microsoft Store n'y figurent pas), il suffit de lui
   créer un raccourci dans le menu Démarrer. Les raccourcis de désinstallation sont
   écartés.
-- **Pavé de boutons** (« Boutons » dans le rail, sur tablette) : les
+- **Pavé de boutons** (onglet « Pavé », sur tablette) : les
   boutons macro en plein écran, sur une grille libre. Ce choix est retenu par l'appareil,
   pour une tablette qui ne sert qu'à cela. « Organiser » permet de glisser chaque bouton
   où l'on veut et de l'agrandir en tirant son coin ; un bouton ne se pose que sur une
@@ -280,7 +280,7 @@ runtime à installer.
   Interface : « Animations » coupe tout (retenu par appareil), « Fond animé de l'écran de
   repos » ne coupe que le fond. Le réglage « Réduire les animations » de l'appareil les
   coupe aussi, sans rien toucher dans Régie.
-- **Passages** : d'une page à l'autre, l'ancienne s'efface dans le sens du rail et la
+- **Passages** : d'une page à l'autre, l'ancienne s'efface du côté de l'onglet quitté et la
   nouvelle arrive d'en face ; ses éléments (voies, boutons, applications, scènes) entrent
   l'un après l'autre. Pendant « Organiser », le bouton touché grandit jusqu'à devenir son
   aperçu dans l'éditeur, et y retourne à la fermeture. Un changement de thème s'étend en
@@ -308,8 +308,8 @@ runtime à installer.
   (appuyer pour parler) agissent dès l'appui et ne sont pas concernés.
 - **Habillage « Verre »** : Réglages → Interface propose un second habillage, à côté de
   celui de Régie qui reste celui d'origine. Le fond prend les couleurs de la pochette du
-  morceau en cours (un jeu de bleus et de violets quand rien ne joue) ; le rail et le
-  bandeau flottent, détachés des bords ; rail, bandeau, boutons et tuiles sont en verre,
+  morceau en cours (un jeu de bleus et de violets quand rien ne joue) ; le bandeau
+  flotte, détaché des bords ; bandeau, boutons et tuiles sont en verre,
   dépoli et courbé sur les bords. Les faders et les vumètres restent opaques, pour rester
   lisibles. L'habillage se combine avec le thème clair ou sombre, et se retient par
   appareil.
@@ -367,11 +367,16 @@ runtime à installer.
   tablette la réduit à 256 px et l'envoie en PNG, sans les informations que porte une
   photo ; le PC la range dans `images\` et la supprime quand plus aucun bouton ne s'en
   sert.
-- **Coquille de la tablette** : à partir de 720 px de large, un rail de navigation tient
-  le bord gauche, une entrée par page : Console, Boutons, Liens, Applications, Scènes et
-  Réglages. Les trois dernières se posent à la place de la vue, sans fenêtre ni voile : le
-  rail, la barre du haut et le bandeau restent à portée, et un second appui sur leur
-  entrée rend la vue quittée. La barre du haut dit la page affichée, la scène en cours (une
+- **Coquille de la tablette** : à partir de 720 px de large, la navigation tient en trois
+  onglets dans le bandeau du bas, à gauche du lecteur : **Pavé** (les boutons), **Mixage**
+  et **Bibliothèque** (les scènes). Mixage réunit trois vues, choisies dans la barre du
+  haut : « Faders » (la console), « Câblage » (les liens) et « Applis » (le volume des
+  applications) ; l'onglet y ramène sur la dernière regardée, et un second appui sur
+  « Câblage » ou « Applis » rend les faders. Dans la barre du haut, le pinceau mène droit
+  à l'apparence et la roue ouvre les réglages ; un second appui sur la roue rend la vue
+  quittée. Aucune page n'ouvre de fenêtre ni de voile : la barre du haut et le bandeau
+  restent à portée. Le choix du lecteur montré par le bandeau tient en un bouton, qui
+  passe au suivant. La barre du haut dit l'onglet affiché, la scène en cours (une
   pastille qui ouvre le menu des scènes : un appui y rappelle une scène) et l'état du PC ;
   le cadenas et l'écran de repos y restent. La console range les voies en trois groupes :
   entrées matérielles, entrées virtuelles, sorties. Le téléphone garde sa barre et ses
