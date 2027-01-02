@@ -420,7 +420,8 @@ func (h *Hub) ArrangeMacros(ctx context.Context, page string, placements []Macro
 //     le demande ou qu'elle se tait pendant macroHoldTimeout ;
 //   - deux positions : prend l'état demandé.
 func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
-	var app, media, playback, light, glow string // à ouvrir, presser ou commander une fois sorti de la boucle du mixeur
+	var app, media, playback string // à ouvrir ou presser une fois sorti de la boucle du mixeur
+	var lamp, glow *Macro           // lumière à commander ou scène à rappeler, de même
 	err := h.do(ctx, func() error {
 		position := h.config.macroPosition(id)
 		if position < 0 {
@@ -429,11 +430,11 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 		macro := h.config.Macros[position]
 		// Les lumières ne passent pas par Voicemeeter : elles répondent même quand il est fermé.
 		switch macro.Kind {
-		case macroKindLight:
-			light = macro.Light
+		case macroKindLight, macroKindDim, macroKindEffect, macroKindFlash:
+			lamp = &macro
 			return nil
 		case macroKindGlow:
-			glow = macro.Glow
+			glow = &macro
 			return nil
 		}
 		if !h.connected {
@@ -508,10 +509,10 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 		err = h.pressMedia(media)
 	case playback != "":
 		return h.CommandPlayer(ctx, playback)
-	case light != "":
-		return h.SetLight(ctx, light, LightChange{On: &on})
-	case glow != "":
-		return h.RecallLightScene(ctx, glow)
+	case lamp != nil:
+		return h.SetLight(ctx, lamp.Light, lightChangeOf(*lamp, on))
+	case glow != nil:
+		return h.RecallLightScene(ctx, glow.Glow, SceneRecall{Lively: glow.Lively, Brightness: glow.Level, Fade: fadeOf(*glow)})
 	}
 	if err != nil {
 		return invalid(err)
@@ -1093,7 +1094,13 @@ func (h *Hub) decorate(state *State) {
 		case macroKindRoute:
 			state.Macros[i].On = len(macro.Channels) == 1 && routed(*state, macro.Channels[0].Index, macro.Route)
 		case macroKindLight:
-			state.Macros[i].On = h.lightOn(macro.Light)
+			// Un bouton qui ne fait qu'allumer, ou qu'éteindre, ne s'allume pas lui-même.
+			state.Macros[i].On = macro.LightMode == "" && h.lightOn(macro.Light)
+		case macroKindEffect:
+			lamp := h.lightNow(macro.Light)
+			state.Macros[i].On = lamp.On && lamp.Effect == macro.Effect
+		case macroKindDim, macroKindFlash:
+			state.Macros[i].On = false
 		case macroKindScene, macroKindGain, macroKindStep, macroKindApp, macroKindMedia, macroKindLabel, macroKindValue, macroKindFader, macroKindStrip, macroKindFolder, macroKindRest, macroKindMixer, macroKindChoice, macroKindGlow:
 			state.Macros[i].On = false
 		}

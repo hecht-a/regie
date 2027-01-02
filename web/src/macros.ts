@@ -31,6 +31,17 @@ function sendMacro(id: number, on: boolean): Promise<void> {
 
 // Impulsion : le serveur enfonce puis relâche le bouton lui-même.
 // Le nom d'une lumière, tel que le pont Hue le donne.
+// Effets lumineux du pont Hue, par leur nom dans son API.
+export const LIGHT_EFFECTS: Record<string, string> = {
+  candle: "Bougie", fire: "Feu de cheminée", prism: "Prisme", sparkle: "Étincelles", opal: "Opale",
+  glisten: "Scintillement", underwater: "Sous l'eau", cosmos: "Cosmos", sunbeam: "Rayon de soleil", enchant: "Enchantement",
+};
+// La température d'un blanc se compte en mireks ; on la lit mieux en kelvins.
+export const MIREK_MIN = 153;
+export const MIREK_MAX = 500;
+export const kelvins = (mirek: number) => `${Math.round(1e6 / mirek / 100) * 100} K`;
+export const formatSeconds = (seconds: number) => (seconds >= 60 ? `${seconds / 60} min` : `${String(seconds).replace(".", ",")} s`);
+
 export const lightName = (ref: string) => getState().lights.targets.find(target => target.ref === ref)?.name ?? "une lumière";
 
 export function pulseMacro(id: number) {
@@ -135,14 +146,26 @@ export function describeMacro(macro: MacroShape) {
       const items = macro.items?.length ?? 0;
       return `Dossier · ${items} bouton${items > 1 ? "s" : ""}`;
     }
-    case "value": return { playing: "Affiche le morceau en cours", level: "Affiche le niveau d'une voie", system: "Affiche la charge du PC", scene: "Affiche la scène active, et rappelle les autres" }[macro.value ?? "system"];
+    case "value": return { playing: "Affiche le morceau en cours", level: "Affiche le niveau d'une voie", system: "Affiche la charge du PC", scene: "Affiche la scène active, et rappelle les autres" }[macro.value && macro.value !== "warmth" ? macro.value : "system"];
     case "mixer": return `Tuile de mixage · ${channels}`;
     case "choice": return `Sélecteur : une seule de ses ${channels} reste ouverte`;
     case "strip": return "Tuile de voie : fader, vumètre et coupure";
     case "fader":
-      if (macro.light) return `Curseur de la luminosité de ${lightName(macro.light)}`;
+      if (macro.light) return `Curseur ${macro.value === "warmth" ? "du blanc" : "de la luminosité"} de ${lightName(macro.light)}`;
       return macro.sound ? `Curseur du volume de ${appName(macro.sound)}` : "Curseur du niveau d'une voie";
-    case "light": return `Allume ou éteint ${lightName(macro.light ?? "")}`;
+    case "light": {
+      const name = lightName(macro.light ?? "");
+      if (macro.lightMode === "off") return `Éteint ${name}${macro.fade ? `, en ${formatSeconds(macro.fade)}` : ""}`;
+      const look = [macro.tint && "en couleur", macro.warmth && `en blanc ${kelvins(macro.warmth)}`, macro.level && `à ${macro.level} %`, macro.fade && `en ${formatSeconds(macro.fade)}`].filter(Boolean).join(", ");
+      return `${macro.lightMode === "on" ? "Allume" : "Allume ou éteint"} ${name}${look ? ` (${look})` : ""}`;
+    }
+    case "dim": {
+      const white = macro.shift === "warmer" || macro.shift === "cooler";
+      const verb = { brighter: "Éclaircit", darker: "Assombrit", warmer: "Réchauffe", cooler: "Refroidit" }[macro.shift ?? "brighter"];
+      return `${verb} ${lightName(macro.light ?? "")} d'un cran${white ? "" : ` de ${macro.level ?? 0} %`}`;
+    }
+    case "effect": return `Effet « ${LIGHT_EFFECTS[macro.effect ?? ""] ?? "?"} » sur ${lightName(macro.light ?? "")}`;
+    case "flash": return `Fait clignoter ${lightName(macro.light ?? "")}${macro.last ? ` pendant ${formatSeconds(macro.last)}` : " une fois"}`;
     case "glow": {
       const scene = getState().lights.scenes.find(other => other.id === macro.glow);
       return scene ? `Scène de lumières « ${scene.name} »${scene.group ? ` (${scene.group})` : ""}` : "Scène de lumières";

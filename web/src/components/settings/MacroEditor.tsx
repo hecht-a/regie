@@ -6,13 +6,14 @@ import { iconCaption } from "../../lib/icons";
 import { BUTTON_SHAPES, BUTTON_STYLES, paletteName } from "../../lib/look";
 import { macroImageUrl, uploadMacroImage } from "../../lib/image";
 import { pageOf } from "../../lib/macroGrid";
-import { appName, describeMacro, MEDIA_KEYS } from "../../macros";
+import { appName, describeMacro, kelvins, LIGHT_EFFECTS, MEDIA_KEYS, MIREK_MAX, MIREK_MIN } from "../../macros";
+import { colorProps } from "../../lib/color";
 import { getState, useStore, type MacroPreset } from "../../store";
 import {
   type ButtonShape,
   type ButtonStyle,
   BANK_CAPTIONS, TARGETS,
-  type AppSound, type Bank, type Channel, type ChannelRef, type LightsState, type LiveValue, type Macro, type MacroCell, type MacroDisplay, type MacroKind, type MacroMode,
+  type AppSound, type Bank, type Channel, type ChannelRef, type LightMode, type LightShift, type LightsState, type LightTarget, type LiveValue, type Macro, type MacroCell, type MacroDisplay, type MacroKind, type MacroMode,
   type MacroShape, type MacroSize, type MediaKey, type PcApp, type ShowIf,
 } from "../../types";
 import { usePagePalette } from "../../hooks/usePagePalette";
@@ -85,8 +86,11 @@ const ACTION_FAMILIES: readonly { caption: string; actions: readonly ActionCard[
   {
     caption: "Sur les lumières",
     actions: [
-      { kind: "light", icon: "bulb", title: "Allumer ou éteindre", detail: "Une lampe, une pièce ou toute la maison" },
-      { kind: "glow", icon: "lamp", title: "Scène de lumières", detail: "Une scène de l'application Hue" },
+      { kind: "light", icon: "bulb", title: "Allumer ou éteindre", detail: "Avec une couleur, un blanc, une luminosité, un fondu" },
+      { kind: "glow", icon: "lamp", title: "Scène de lumières", detail: "Une scène de l'application Hue, animée ou non" },
+      { kind: "dim", icon: "sun", title: "Un cran de lumière", detail: "Plus clair, plus sombre, plus chaud, plus froid" },
+      { kind: "effect", icon: "flame", title: "Effet lumineux", detail: "Bougie, feu de cheminée, prisme… sur une lampe" },
+      { kind: "flash", icon: "zap", title: "Faire clignoter", detail: "Un battement, ou un signal en couleur" },
     ],
   },
   {
@@ -202,6 +206,20 @@ interface Fields {
   sound: string;            // application d'un curseur ; vide : le curseur règle la voie
   light: string;            // lumière d'un bouton ou d'un curseur, telle que le pont la nomme
   glow: string;             // scène de lumières à rappeler
+  lightMode: LightMode;     // ce que fait un appui sur un bouton de lumière
+  lightLook: LightLook;     // ce que la lumière prend en s'allumant
+  tint: string;             // couleur de la lumière, ou première couleur d'un clignotement
+  tint2: string;            // seconde couleur d'un clignotement
+  warmth: string;           // blanc de la lumière, en mireks
+  level: string;            // luminosité donnée en allumant ; « 0 » : inchangée
+  fade: string;             // fondu, en secondes ; « 0 » : celui du pont
+  shift: LightShift;        // sens d'un cran de lumière
+  dimSize: DimSize;         // sa taille
+  effect: string;           // effet lumineux
+  flashLast: string;        // secondes de clignotement ; « 0 » : un seul battement
+  flashColors: FlashColors; // nombre de couleurs du clignotement
+  lively: boolean;          // scène de lumières animée
+  faderWhite: boolean;      // le curseur d'une lumière règle son blanc, pas sa luminosité
   image: string;            // empreinte de l'image envoyée ; vide : pas d'image
   items: number[];          // boutons rangés dans un dossier, dans l'ordre où on les coche
   showIf: ShowIf;           // condition d'affichage ; vide : toujours visible
@@ -291,11 +309,25 @@ function initialFields(macro: Macro | null, { scenes, routes, pages, padPage }: 
     page: macro ? pageOf(macro, pages) : pages.includes(padPage) ? padPage : pages[0] ?? "",
     longPress: macro?.longPress ? String(macro.longPress) : "",
     hidden: Boolean(macro?.hidden),
-    value: macro?.value ?? "playing",
+    value: macro?.value && macro.value !== "warmth" ? macro.value : "playing",
     cellChannel: action === "value" || action === "fader" || action === "strip" ? channelKey(macro?.channels?.[0]) : "strip:0",
     sound: macro?.sound ?? "",
     light: macro?.light ?? "",
     glow: macro?.glow ?? "",
+    lightMode: macro?.lightMode ?? "",
+    lightLook: action !== "light" ? "keep" : macro?.tint ? "color" : macro?.warmth ? "white" : "keep",
+    tint: macro?.tint || DEFAULT_TINT,
+    tint2: macro?.tint2 || DEFAULT_TINT2,
+    warmth: macro?.warmth ? String(macro.warmth) : DEFAULT_WARMTH,
+    level: action === "light" || action === "glow" ? String(macro?.level ?? 0) : "0",
+    fade: LIGHT_FADES.some(([fade]) => Number(fade) === (macro?.fade ?? 0)) ? String(macro?.fade ?? 0) : "0",
+    shift: macro?.shift ?? "brighter",
+    dimSize: dimSizeOf(macro),
+    effect: macro?.effect ?? "",
+    flashLast: FLASH_LASTS.some(([last]) => Number(last) === (macro?.last ?? 0)) ? String(macro?.last ?? 0) : "0",
+    flashColors: action !== "flash" ? "0" : macro?.tint2 ? "2" : macro?.tint ? "1" : "0",
+    lively: Boolean(macro?.lively),
+    faderWhite: action === "fader" && macro?.value === "warmth",
     image: macro?.image ?? "",
     items: action === "folder" ? [...(macro?.items ?? [])] : [],
     showIf: macro?.showIf ?? "",
@@ -313,7 +345,12 @@ function toDraft(id: number, fields: Fields): MacroDraft {
   const passive = kind === "label" || kind === "value" || kind === "fader" || kind === "strip" || kind === "mixer" || kind === "choice";
   // Un dossier ou un écran de repos a l'allure d'un bouton, mais n'agit que sur la tablette.
   const inert = passive || kind === "folder" || kind === "rest";
-  const mode: MacroMode = kind === "" ? fields.mode : held ? "hold" : kind === "mute" || kind === "route" || kind === "light" ? "toggle" : "pulse";
+  const twoWay = kind === "mute" || kind === "route" || kind === "effect" || (kind === "light" && fields.lightMode === "");
+  const mode: MacroMode = kind === "" ? fields.mode : held ? "hold" : twoWay ? "toggle" : "pulse";
+  const level = Number(fields.level);
+  const fade = Number(fields.fade);
+  const lit = kind === "light" && fields.lightMode !== "off";   // le bouton allume : il peut donner couleur, blanc et luminosité
+  const flashes = kind === "flash" && fields.flashLast !== "0" ? Number(fields.flashColors) : 0;
   return {
     id,
     kind,
@@ -352,9 +389,19 @@ function toDraft(id: number, fields: Fields): MacroDraft {
     ...(kind === "value" && { value: fields.value }),
     ...(kind === "value" && fields.value === "level" && { channels: [channelOf(fields.cellChannel)] }),
     ...(kind === "strip" && { channels: [channelOf(fields.cellChannel)] }),
-    ...(kind === "fader" && (fields.light ? { light: fields.light } : fields.sound ? { sound: fields.sound } : { channels: [channelOf(fields.cellChannel)] })),
-    ...(kind === "light" && { light: fields.light }),
-    ...(kind === "glow" && { glow: fields.glow }),
+    ...(kind === "fader" && (fields.light ? { light: fields.light, ...(fields.faderWhite && { value: "warmth" as const }) } : fields.sound ? { sound: fields.sound } : { channels: [channelOf(fields.cellChannel)] })),
+    ...((kind === "light" || kind === "dim" || kind === "effect" || kind === "flash") && { light: fields.light }),
+    ...(kind === "light" && { lightMode: fields.lightMode }),
+    ...(lit && fields.lightLook === "color" && { tint: fields.tint }),
+    ...(lit && fields.lightLook === "white" && { warmth: Number(fields.warmth) }),
+    ...((lit || kind === "glow") && level > 0 && { level }),
+    ...((kind === "light" || kind === "glow") && fade > 0 && { fade }),
+    ...(kind === "glow" && { glow: fields.glow, lively: fields.lively }),
+    ...(kind === "dim" && { shift: fields.shift, level: DIM_STEPS[fields.dimSize][isWhiteShift(fields.shift) ? "mirek" : "level"] }),
+    ...(kind === "effect" && { effect: fields.effect }),
+    ...(kind === "flash" && fields.flashLast !== "0" && { last: Number(fields.flashLast) }),
+    ...(flashes >= 1 && { tint: fields.tint }),
+    ...(flashes === 2 && { tint2: fields.tint2 }),
     ...(fields.image && { image: fields.image }),
   };
 }
@@ -825,6 +872,79 @@ const LIGHT_GROUPS: readonly (readonly [caption: string, kinds: readonly string[
   ["Pièces et zones", ["home", "room", "zone"]],
   ["Lampes", ["light"]],
 ];
+const LIGHT_MODES: Options<LightMode> = [
+  ["", "Deux positions"],
+  ["on", "Allumer"],
+  ["off", "Éteindre"],
+];
+type LightLook = "keep" | "color" | "white";
+const LIGHT_LOOKS: Options<LightLook> = [
+  ["keep", "Comme elle est"],
+  ["color", "Couleur"],
+  ["white", "Blanc"],
+];
+// Couleurs proposées pour une lumière : celles d'un écran, que le pont traduit pour la lampe.
+const LAMP_COLORS: Options<string> = [
+  ["#ff0000", "Rouge"],
+  ["#ff8000", "Orange"],
+  ["#ffd000", "Jaune"],
+  ["#00ff00", "Vert"],
+  ["#00d0c0", "Turquoise"],
+  ["#0050ff", "Bleu"],
+  ["#a000ff", "Violet"],
+  ["#ff40a0", "Rose"],
+];
+const DEFAULT_TINT = "#ff8000";
+const DEFAULT_TINT2 = "#0050ff";
+const DEFAULT_WARMTH = "370";   // 2700 K, le blanc chaud d'une ampoule
+const LIGHT_FADES: Options<string> = [
+  ["0", "Celui du pont, presque immédiat"],
+  ["1", "1 seconde"],
+  ["2", "2 secondes"],
+  ["5", "5 secondes"],
+  ["10", "10 secondes"],
+  ["30", "30 secondes"],
+  ["60", "1 minute"],
+  ["300", "5 minutes"],
+  ["600", "10 minutes"],
+];
+const LIGHT_SHIFTS: Options<LightShift> = [
+  ["brighter", "Plus clair"],
+  ["darker", "Plus sombre"],
+  ["warmer", "Plus chaud"],
+  ["cooler", "Plus froid"],
+];
+type DimSize = "small" | "medium" | "large";
+const DIM_SIZES: Options<DimSize> = [
+  ["small", "Petit"],
+  ["medium", "Moyen"],
+  ["large", "Grand"],
+];
+// Taille d'un cran : en points de luminosité, ou en mireks pour un blanc.
+const DIM_STEPS: Record<DimSize, { level: number; mirek: number }> = {
+  small: { level: 5, mirek: 25 },
+  medium: { level: 10, mirek: 50 },
+  large: { level: 25, mirek: 100 },
+};
+const isWhiteShift = (shift: LightShift) => shift === "warmer" || shift === "cooler";
+function dimSizeOf(macro: Macro | null): DimSize {
+  if (macro?.kind !== "dim") return "medium";
+  const white = isWhiteShift(macro.shift ?? "brighter");
+  return DIM_SIZES.map(([size]) => size).find(size => DIM_STEPS[size][white ? "mirek" : "level"] === macro.level) ?? "medium";
+}
+const FLASH_LASTS: Options<string> = [
+  ["0", "Un seul battement"],
+  ["5", "5 secondes"],
+  ["10", "10 secondes"],
+  ["30", "30 secondes"],
+  ["60", "1 minute"],
+];
+type FlashColors = "0" | "1" | "2";
+const FLASH_COLORS: Options<FlashColors> = [
+  ["0", "Sa couleur"],
+  ["1", "Une couleur"],
+  ["2", "Deux couleurs"],
+];
 
 // Ce qu'il manque pour choisir une lumière : un pont relié, et qui réponde.
 function LightsNotice({ lights }: { lights: LightsState }) {
@@ -836,9 +956,11 @@ function LightsNotice({ lights }: { lights: LightsState }) {
   );
 }
 
-function LightFields({ fields, set }: FieldsProps) {
+// Liste des lumières, pièces et zones d'abord. `only` ne garde que celles qui conviennent à l'action.
+function LightSelect({ id, label, fields, set, only }: FieldsProps & { id: string; label: string; only?: (target: LightTarget) => boolean }) {
   const lights = useStore(state => state.lights);
-  const known = lights.targets.some(target => target.ref === fields.light);
+  const targets = only ? lights.targets.filter(only) : lights.targets;
+  const known = targets.some(target => target.ref === fields.light);
   const choose = (ref: string) => {
     set("light", ref);
     // Le bouton prend le nom de sa lumière, tant qu'on ne lui en a pas donné un.
@@ -846,20 +968,93 @@ function LightFields({ fields, set }: FieldsProps) {
     if (name && !fields.label) set("label", name);
   };
   return (
-    <ActionFields kinds="light" action={fields.action}>
-      <Field label="Lumière à allumer ou éteindre">
-        <select id="macro-light" value={fields.light} onChange={event => choose(event.target.value)}>
+    <>
+      <Field label={label}>
+        <select id={id} value={fields.light} onChange={event => choose(event.target.value)}>
           <option value="">Choisir…</option>
           {fields.light && !known && <option value={fields.light}>La lumière déjà choisie</option>}
-          {LIGHT_GROUPS.map(([caption, kinds]) => (
-            <optgroup key={caption} label={caption}>
-              {lights.targets.filter(target => kinds.includes(target.kind)).map(target => <option key={target.ref} value={target.ref}>{target.name}</option>)}
-            </optgroup>
-          ))}
+          {LIGHT_GROUPS.map(([caption, kinds]) => {
+            const listed = targets.filter(target => kinds.includes(target.kind));
+            return listed.length > 0 && (
+              <optgroup key={caption} label={caption}>
+                {listed.map(target => <option key={target.ref} value={target.ref}>{target.name}</option>)}
+              </optgroup>
+            );
+          })}
         </select>
       </Field>
       <LightsNotice lights={lights} />
-      <p className="settings-hint">Le bouton s'allume quand la lumière l'est, même si elle a été commandée ailleurs (interrupteur, application Hue).</p>
+    </>
+  );
+}
+
+// Pastilles de couleur pour une lumière, et une couleur libre par le sélecteur de l'appareil.
+function LampColors({ id, label, value, onPick }: { id: string; label: string; value: string; onPick: (color: string) => void }) {
+  const listed = LAMP_COLORS.some(([color]) => color === value);
+  return (
+    <div id={id} className="swatches" role="group" aria-label={label}>
+      {LAMP_COLORS.map(([color, caption]) => (
+        <button key={color} type="button" className="swatch" data-value={color} aria-label={caption} aria-pressed={value === color} {...colorProps(color)} onClick={() => onPick(color)} />
+      ))}
+      <label className="swatch swatch-custom" data-selected={!listed} {...colorProps(listed ? "" : value)}>
+        <input type="color" aria-label="Autre couleur" value={value} onChange={event => onPick(event.target.value.toLowerCase())} />
+      </label>
+    </div>
+  );
+}
+
+function FadeField({ id, fields, set }: FieldsProps & { id: string }) {
+  return (
+    <Field label="Fondu">
+      <Select id={id} value={fields.fade} options={LIGHT_FADES} onChange={fade => set("fade", fade)} />
+    </Field>
+  );
+}
+
+// Luminosité donnée en allumant : tout à gauche, on ne la change pas.
+function LevelField({ id, fields, set, unchanged }: FieldsProps & { id: string; unchanged: string }) {
+  const level = Number(fields.level);
+  return (
+    <Group label={`Luminosité : ${level > 0 ? `${level} %` : unchanged}`}>
+      <input id={id} type="range" min={0} max={100} step={5} aria-label="Luminosité" value={level} onChange={event => set("level", event.target.value)} />
+    </Group>
+  );
+}
+
+function LightFields({ fields, set }: FieldsProps) {
+  const target = useStore(state => state.lights.targets.find(other => other.ref === fields.light));
+  const lights = fields.lightMode !== "off";
+  return (
+    <ActionFields kinds="light" action={fields.action}>
+      <LightSelect id="macro-light" label="Lumière" fields={fields} set={set} />
+      <Group label="Ce que fait un appui">
+        <Segmented id="macro-light-mode" label="Ce que fait un appui" value={fields.lightMode} options={LIGHT_MODES} onChange={mode => set("lightMode", mode)} />
+      </Group>
+      {lights && (
+        <>
+          <Group label="En s'allumant, elle prend">
+            <Segmented id="macro-light-look" label="Couleur en s'allumant" value={fields.lightLook} options={LIGHT_LOOKS} onChange={look => set("lightLook", look)} />
+          </Group>
+          {fields.lightLook === "color" && (
+            <Group label="Couleur de la lumière">
+              <LampColors id="macro-light-tint" label="Couleur de la lumière" value={fields.tint} onPick={tint => set("tint", tint)} />
+              {target && !target.color && <small className="editor-hint">Cette lampe ne sait pas changer de couleur : elle s'allumera telle qu'elle est.</small>}
+            </Group>
+          )}
+          {fields.lightLook === "white" && (
+            <Group label={`Blanc : ${kelvins(Number(fields.warmth))}, du plus froid au plus chaud`}>
+              <input id="macro-light-warmth" type="range" min={MIREK_MIN} max={MIREK_MAX} step={1} aria-label="Température du blanc, du plus froid au plus chaud" value={fields.warmth} onChange={event => set("warmth", event.target.value)} />
+            </Group>
+          )}
+          <LevelField id="macro-light-level" fields={fields} set={set} unchanged="comme elle est" />
+        </>
+      )}
+      <FadeField id="macro-light-fade" fields={fields} set={set} />
+      <p className="settings-hint">
+        {fields.lightMode === "" && "Un appui allume, le suivant éteint. Le bouton s'allume quand la lumière l'est, même si elle a été commandée ailleurs (interrupteur, application Hue)."}
+        {fields.lightMode === "on" && "Chaque appui allume la lumière avec ces réglages : pose plusieurs boutons pour passer d'une ambiance à l'autre."}
+        {fields.lightMode === "off" && "Chaque appui éteint la lumière ; avec un fondu long, elle s'éteint doucement."}
+      </p>
     </ActionFields>
   );
 }
@@ -882,12 +1077,86 @@ function GlowFields({ fields, set }: FieldsProps) {
         </select>
       </Field>
       <LightsNotice lights={lights} />
+      <LevelField id="macro-glow-level" fields={fields} set={set} unchanged="celle de la scène" />
+      <FadeField id="macro-glow-fade" fields={fields} set={set} />
+      <Switch id="macro-glow-lively" title="Scène animée" detail="Ses couleurs circulent lentement d'une lampe à l'autre" checked={fields.lively} onChange={lively => set("lively", lively)} />
       <p className="settings-hint">Les scènes sont celles de l'application Hue : c'est là qu'on les crée et qu'on les modifie.</p>
     </ActionFields>
   );
 }
 
-// Curseur : le niveau d'une voie, le volume d'une application du PC ou la luminosité d'une lumière.
+// Un cran de luminosité ou de blanc à chaque appui.
+function DimFields({ fields, set }: FieldsProps) {
+  const white = isWhiteShift(fields.shift);
+  return (
+    <ActionFields kinds="dim" action={fields.action}>
+      <LightSelect id="macro-dim-light" label="Lumière" fields={fields} set={set} only={target => (white ? target.white : target.dimmable)} />
+      <Group label="Sens">
+        <Segmented id="macro-dim-shift" label="Sens du cran" value={fields.shift} options={LIGHT_SHIFTS} onChange={shift => set("shift", shift)} />
+      </Group>
+      <Group label="Cran">
+        <Segmented id="macro-dim-size" label="Taille du cran" value={fields.dimSize} options={DIM_SIZES} onChange={size => set("dimSize", size)} />
+      </Group>
+      <p className="settings-hint">
+        {white
+          ? `Chaque appui rend le blanc un peu plus ${fields.shift === "warmer" ? "chaud" : "froid"}, dans les limites de la lampe.`
+          : `Chaque appui ${fields.shift === "darker" ? "baisse" : "monte"} la luminosité de ${DIM_STEPS[fields.dimSize].level} points, sans éteindre ni dépasser le maximum.`}
+        {" "}Pose-en deux côte à côte, un pour chaque sens.
+      </p>
+    </ActionFields>
+  );
+}
+
+// Un effet se joue sur une lampe qui le connaît : ni une pièce, ni une lampe blanche.
+function EffectFields({ fields, set }: FieldsProps) {
+  const target = useStore(state => state.lights.targets.find(other => other.ref === fields.light));
+  const effects = target?.effects ?? [];
+  const known = effects.includes(fields.effect);
+  return (
+    <ActionFields kinds="effect" action={fields.action}>
+      <LightSelect id="macro-effect-light" label="Lampe" fields={fields} set={set} only={other => (other.effects?.length ?? 0) > 0} />
+      <Field label="Effet">
+        <select id="macro-effect" value={fields.effect} onChange={event => set("effect", event.target.value)}>
+          <option value="">Choisir…</option>
+          {fields.effect && !known && <option value={fields.effect}>{LIGHT_EFFECTS[fields.effect] ?? fields.effect}</option>}
+          {effects.map(effect => <option key={effect} value={effect}>{LIGHT_EFFECTS[effect] ?? effect}</option>)}
+        </select>
+      </Field>
+      <p className="settings-hint">Un appui lance l'effet, le suivant l'arrête ; le bouton s'allume tant que la lampe le joue. Seules les lampes qui connaissent des effets sont proposées, chacune avec les siens.</p>
+    </ActionFields>
+  );
+}
+
+// Un signal lumineux : un battement, ou un clignotement de quelques secondes.
+function FlashFields({ fields, set }: FieldsProps) {
+  const once = fields.flashLast === "0";
+  return (
+    <ActionFields kinds="flash" action={fields.action}>
+      <LightSelect id="macro-flash-light" label="Lumière" fields={fields} set={set} />
+      <Field label="Durée">
+        <Select id="macro-flash-last" value={fields.flashLast} options={FLASH_LASTS} onChange={last => set("flashLast", last)} />
+      </Field>
+      {!once && (
+        <Group label="Clignote dans">
+          <Segmented id="macro-flash-colors" label="Couleurs du clignotement" value={fields.flashColors} options={FLASH_COLORS} onChange={colors => set("flashColors", colors)} />
+        </Group>
+      )}
+      {!once && fields.flashColors !== "0" && (
+        <Group label={fields.flashColors === "2" ? "Première couleur" : "Couleur"}>
+          <LampColors id="macro-flash-tint" label="Couleur du clignotement" value={fields.tint} onPick={tint => set("tint", tint)} />
+        </Group>
+      )}
+      {!once && fields.flashColors === "2" && (
+        <Group label="Seconde couleur">
+          <LampColors id="macro-flash-tint2" label="Seconde couleur du clignotement" value={fields.tint2} onPick={tint => set("tint2", tint)} />
+        </Group>
+      )}
+      <p className="settings-hint">{once ? "La lumière s'éclaire puis revient, une fois : de quoi la repérer, ou se faire signe." : "La lumière clignote, puis reprend l'état qu'elle avait. Toutes les lampes ne savent pas clignoter en couleur."}</p>
+    </ActionFields>
+  );
+}
+
+// Curseur : le niveau d'une voie, le volume d'une application du PC, la luminosité d'une lumière ou son blanc.
 function FaderFields({ fields, set, view }: FieldsProps & { view: Record<Bank, Channel[]> }) {
   const [apps, setApps] = useState<AppSound[]>([]);
   const wanted = fields.action === "fader";
@@ -897,19 +1166,24 @@ function FaderFields({ fields, set, view }: FieldsProps & { view: Record<Bank, C
   }, [wanted]);
   // L'application déjà choisie reste proposée même si elle ne joue pas en ce moment.
   const listed = apps.some(app => app.id === fields.sound) || !fields.sound ? apps : [...apps, { id: fields.sound, name: appName(fields.sound), volume: 1, mute: false, active: false, peak: 0 }];
-  const dimmable = useStore(state => state.lights.targets).filter(target => target.dimmable);
+  const targets = useStore(state => state.lights.targets);
+  const known = targets.some(target => target.ref === fields.light);
   const choose = (value: string) => {
+    const light = value.startsWith("light:") || value.startsWith("white:");
     set("sound", value.startsWith("app:") ? value.slice(4) : "");
-    set("light", value.startsWith("light:") ? value.slice(6) : "");
+    set("light", light ? value.slice(6) : "");
+    set("faderWhite", value.startsWith("white:"));
   };
+  const chosen = fields.light ? `${fields.faderWhite ? "white" : "light"}:${fields.light}` : fields.sound ? `app:${fields.sound}` : "channel";
   return (
     <ActionFields kinds="fader" action={fields.action}>
       <Field label="Ce que règle le curseur">
-        <select id="macro-fader-target" value={fields.light ? `light:${fields.light}` : fields.sound ? `app:${fields.sound}` : "channel"} onChange={event => choose(event.target.value)}>
+        <select id="macro-fader-target" value={chosen} onChange={event => choose(event.target.value)}>
           <option value="channel">Le niveau d'une voie</option>
           {listed.map(app => <option key={app.id} value={`app:${app.id}`}>Le volume de {app.name}</option>)}
-          {fields.light && !dimmable.some(target => target.ref === fields.light) && <option value={`light:${fields.light}`}>La luminosité de la lumière déjà choisie</option>}
-          {dimmable.map(target => <option key={target.ref} value={`light:${target.ref}`}>La luminosité de {target.name}</option>)}
+          {fields.light && !known && <option value={chosen}>{fields.faderWhite ? "Le blanc" : "La luminosité"} de la lumière déjà choisie</option>}
+          {targets.filter(target => target.dimmable).map(target => <option key={target.ref} value={`light:${target.ref}`}>La luminosité de {target.name}</option>)}
+          {targets.filter(target => target.white).map(target => <option key={target.ref} value={`white:${target.ref}`}>Le blanc de {target.name}</option>)}
         </select>
       </Field>
       {!fields.sound && !fields.light && (
@@ -1076,6 +1350,9 @@ function SettingsStep({ fields, set, around, draft, onChooseApp, onChangeAction 
       <FaderFields fields={fields} set={set} view={around.view} />
       <LightFields fields={fields} set={set} />
       <GlowFields fields={fields} set={set} />
+      <DimFields fields={fields} set={set} />
+      <EffectFields fields={fields} set={set} />
+      <FlashFields fields={fields} set={set} />
       <StripFields fields={fields} set={set} view={around.view} />
       <FolderFields fields={fields} set={set} choices={around.foldable} />
       <ActionFields kinds="rest" action={fields.action}>
@@ -1215,7 +1492,9 @@ function problemOf(draft: MacroDraft, fields: Fields): Problem | null {
   if (draft.kind === "gain" && !inRange(fields.gain, GAIN_MIN, GAIN_MAX)) return settings(`Indique un niveau de ${GAIN_MIN} à +${GAIN_MAX} dB`);
   if (draft.kind === "route" && !draft.route) return settings("Choisis une sortie");
   if (draft.kind === "app" && !draft.app) return settings("Choisis une application");
-  if (draft.kind === "light" && !draft.light) return settings("Choisis une lumière");
+  if ((draft.kind === "light" || draft.kind === "dim" || draft.kind === "flash") && !draft.light) return settings("Choisis une lumière");
+  if (draft.kind === "effect" && !draft.light) return settings("Choisis une lampe");
+  if (draft.kind === "effect" && !draft.effect) return settings("Choisis un effet");
   if (draft.kind === "glow" && !draft.glow) return settings("Choisis une scène de lumières");
   if (draft.kind === "folder" && !draft.items?.length) return settings("Choisis au moins un bouton à ranger dans le dossier");
   if (fields.showIf === "app" && !fields.showApp) return { step: "look", message: "Choisis l'application qui fait apparaître le bouton" };

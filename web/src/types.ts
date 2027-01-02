@@ -49,7 +49,11 @@ export type MacroMode = "pulse" | "toggle" | "hold";
 // « live » : un bouton de coupure écrit son état en toutes lettres et montre le niveau de sa voie.
 export type MacroDisplay = "" | "icon" | "label" | "live";
 export type MacroSize = "" | "small" | "large" | "fit";
-export type MacroKind = "" | "scene" | "mute" | "gain" | "step" | "app" | "route" | "media" | "label" | "value" | "fader" | "strip" | "folder" | "rest" | "mixer" | "choice" | "light" | "glow";
+export type MacroKind = "" | "scene" | "mute" | "gain" | "step" | "app" | "route" | "media" | "label" | "value" | "fader" | "strip" | "folder" | "rest" | "mixer" | "choice" | "light" | "glow" | "dim" | "effect" | "flash";
+// Ce que fait un appui sur un bouton de lumière : allumer puis éteindre (vide), seulement
+// allumer, ou seulement éteindre.
+export type LightMode = "" | "on" | "off";
+export type LightShift = "brighter" | "darker" | "warmer" | "cooler";
 // Condition d'affichage d'un bouton ; vide : toujours visible.
 export type ShowIf = "" | "app" | "scene";
 // Ce que montre une case en direct.
@@ -96,10 +100,20 @@ export interface MacroShape {
   page?: string;         // page du pavé où il se trouve ; absente : la première
   longPress?: number;    // identifiant d'un autre bouton, déclenché par un appui long
   hidden?: boolean;      // pas affiché : il ne sert qu'à l'appui long d'un autre
-  value?: LiveValue;     // ce que montre une case en direct
+  value?: LiveValue | "warmth";   // ce que montre une case en direct ; « warmth » : un curseur de lumière règle son blanc
   sound?: string;        // application dont un curseur règle le volume
   light?: string;        // lumière qu'un bouton allume, ou dont un curseur règle la luminosité
   glow?: string;         // scène de lumières à rappeler
+  lightMode?: LightMode;
+  level?: number;        // luminosité donnée en allumant, de 1 à 100 ; pour un cran, sa taille
+  tint?: string;         // couleur donnée en allumant, #rrggbb ; première couleur d'un clignotement
+  tint2?: string;        // seconde couleur d'un clignotement
+  warmth?: number;       // blanc donné en allumant, en mireks
+  fade?: number;         // durée du fondu, en secondes
+  shift?: LightShift;    // sens d'un cran
+  effect?: string;       // effet à jouer
+  lively?: boolean;      // scène de lumières animée
+  last?: number;         // secondes de clignotement ; absent : un seul battement
   image?: string;        // empreinte d'une image envoyée, à la place de l'icône
   items?: number[];      // boutons rangés dans un dossier, par identifiant, dans l'ordre
   showIf?: ShowIf;       // n'apparaît que si une application est ouverte, ou une scène active
@@ -189,6 +203,10 @@ export interface LightTarget {
   dimmable: boolean;
   brightness: number;    // de 1 à 100
   color: boolean;        // sait changer de couleur
+  white: boolean;        // sait changer de température de blanc
+  mirek?: number;        // son blanc du moment, en mireks ; absent : inconnu
+  effects?: string[];    // effets qu'elle sait jouer
+  effect?: string;       // celui qu'elle joue en ce moment
 }
 
 export interface LightScene {

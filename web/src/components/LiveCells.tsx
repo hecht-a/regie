@@ -6,7 +6,7 @@ import { useCoverTint } from "../hooks/useCoverTint";
 import { colorProps } from "../lib/color";
 import { GAIN_MAX, GAIN_MIN, displayName, formatGain } from "../lib/format";
 import { createLatestSender } from "../lib/latest";
-import { pulseMacro } from "../macros";
+import { kelvins, MIREK_MAX, MIREK_MIN, pulseMacro } from "../macros";
 import { meterRef } from "../meters";
 import { flushGain, holdChannel, releaseChannel, setGain } from "../mixer";
 import { useStore } from "../store";
@@ -166,6 +166,7 @@ function ChannelFader({ macro }: { macro: Macro }) {
 // Volume des applications : une seule relecture pour tous les curseurs à l'écran.
 const SOUND_REFRESH_MS = 1500;
 const SOUND_ECHO_MS = 1500;
+const WHITE_MIDDLE = 326;     // entre le blanc le plus froid et le plus chaud
 const LIGHT_ECHO_MS = 2500;   // un groupe n'est commandé qu'une fois par seconde, puis le pont redit son état
 const soundWatchers = new Set<(apps: AppSound[]) => void>();
 let soundTimer: ReturnType<typeof setInterval> | undefined;
@@ -230,12 +231,13 @@ function SoundFader({ macro }: { macro: Macro }) {
   );
 }
 
-const sendLight = createLatestSender<{ ref: string; on: boolean; brightness: number }>(request => post("/api/lights/set", request), report);
+const sendLight = createLatestSender<{ ref: string; on: boolean; brightness?: number; mirek?: number }>(request => post("/api/lights/set", request), report);
 
-// Luminosité d'une lampe ou d'une pièce. Bouger le curseur l'allume ; le pont ne commande
+// Luminosité d'une lampe ou d'une pièce, ou température de son blanc. Bouger le curseur l'allume ; le pont ne commande
 // un groupe qu'une fois par seconde, la dernière position du doigt est toujours envoyée.
 function LightFader({ macro }: { macro: Macro }) {
   const ref = macro.light ?? "";
+  const white = macro.value === "warmth";
   const target = useStore(state => state.lights.targets.find(other => other.ref === ref));
   const [moved, setMoved] = useState<number | null>(null);   // valeur du doigt, le temps que le pont la confirme
   useEffect(() => {
@@ -246,21 +248,23 @@ function LightFader({ macro }: { macro: Macro }) {
   if (!target) {
     return <Shell macro={macro} kind="fader"><span className="live-text"><strong>{macro.label}</strong><small>Lumière indisponible</small></span></Shell>;
   }
-  const percent = moved ?? target.brightness;
+  // Un groupe ne dit pas son blanc : le curseur part du milieu.
+  const value = moved ?? (white ? target.mirek || WHITE_MIDDLE : target.brightness);
+  const caption = white ? (moved === null && !target.mirek ? "blanc" : kelvins(value)) : `${value} %`;
   return (
     <Shell macro={macro} kind="fader">
-      <span className="live-text"><strong>{macro.label}</strong><small>{moved === null && !target.on ? "éteinte" : `${percent} %`}</small></span>
+      <span className="live-text"><strong>{macro.label}</strong><small>{moved === null && !target.on ? "éteinte" : caption}</small></span>
       <input
         type="range"
-        min={1}
-        max={100}
+        min={white ? MIREK_MIN : 1}
+        max={white ? MIREK_MAX : 100}
         step={1}
-        aria-label={`Luminosité de ${target.name}`}
-        value={percent}
+        aria-label={white ? `Blanc de ${target.name}, du plus froid au plus chaud` : `Luminosité de ${target.name}`}
+        value={value}
         onChange={event => {
-          const brightness = Number(event.target.value);
-          setMoved(brightness);
-          sendLight(ref, { ref, on: true, brightness });
+          const wanted = Number(event.target.value);
+          setMoved(wanted);
+          sendLight(ref, white ? { ref, on: true, mirek: wanted } : { ref, on: true, brightness: wanted });
         }}
       />
     </Shell>

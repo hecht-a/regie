@@ -72,11 +72,18 @@ type hueBridge struct {
 	foundAt     time.Time
 	lastLight   time.Time
 	lastGroup   time.Time
+	lamps       map[string]hueLamp // ce que chaque lampe sait faire, relevé à la dernière lecture
 
 	address   func(host string) string // adresse de l'API du pont ; remplacée dans les tests
 	discovery string
 	lightGap  time.Duration
 	groupGap  time.Duration
+}
+
+// hueLamp est ce qu'il faut savoir d'une lampe pour bien la commander.
+type hueLamp struct {
+	mirekMin, mirekMax int  // blancs qu'elle sait produire ; 0 : inconnus
+	effectsV2          bool // ses effets se commandent par « effects_v2 », et non par « effects »
 }
 
 // hueStructure est ce qui ne change que quand on réorganise sa maison dans l'application Hue.
@@ -293,10 +300,29 @@ type hueResource struct {
 	Dimming *struct {
 		Brightness float64 `json:"brightness"`
 	} `json:"dimming"`
-	Color    json.RawMessage `json:"color"`
-	Owner    hueReference    `json:"owner"`
-	Services []hueReference  `json:"services"`
-	Group    hueReference    `json:"group"`
+	Color            json.RawMessage `json:"color"`
+	ColorTemperature *struct {
+		Mirek  *int `json:"mirek"`
+		Schema struct {
+			Min int `json:"mirek_minimum"`
+			Max int `json:"mirek_maximum"`
+		} `json:"mirek_schema"`
+	} `json:"color_temperature"`
+	Effects *struct {
+		Status string   `json:"status"`
+		Values []string `json:"effect_values"`
+	} `json:"effects"`
+	EffectsV2 *struct {
+		Action struct {
+			Values []string `json:"effect_values"`
+		} `json:"action"`
+		Status struct {
+			Effect string `json:"effect"`
+		} `json:"status"`
+	} `json:"effects_v2"`
+	Owner    hueReference   `json:"owner"`
+	Services []hueReference `json:"services"`
+	Group    hueReference   `json:"group"`
 }
 
 type hueEnvelope struct {
@@ -371,6 +397,18 @@ func (b *hueBridge) Home(ctx context.Context) ([]LightTarget, []LightScene, erro
 	if err != nil {
 		return nil, nil, err
 	}
+	lamps := map[string]hueLamp{}
+	for _, light := range lights {
+		lamp := hueLamp{}
+		if light.ColorTemperature != nil {
+			lamp.mirekMin, lamp.mirekMax = light.ColorTemperature.Schema.Min, light.ColorTemperature.Schema.Max
+		}
+		lamp.effectsV2 = light.EffectsV2 != nil && len(light.EffectsV2.Action.Values) > 0
+		lamps[lightRefLight+light.ID] = lamp
+	}
+	b.mu.Lock()
+	b.lamps = lamps
+	b.mu.Unlock()
 	targets, scenes := buildHome(lights, groups, structure)
 	return targets, scenes, nil
 }
@@ -453,6 +491,33 @@ func targetOf(ref, name, kind string, resource hueResource, color bool) LightTar
 		target.Dimmable = true
 		target.Brightness = int(resource.Dimming.Brightness + 0.5)
 	}
+	// Un groupe ne dit pas ce que savent ses lampes : on le laisse tout tenter, le pont
+	// n'applique un blanc ou une couleur qu'aux lampes qui en sont capables.
+	target.White = resource.ColorTemperature != nil || kind != lightKindLight
+	if resource.ColorTemperature != nil && resource.ColorTemperature.Mirek != nil {
+		target.Mirek = *resource.ColorTemperature.Mirek
+	}
+	if kind != lightKindLight {
+		return target
+	}
+	known := []string{}
+	if resource.Effects != nil {
+		known = append(known, resource.Effects.Values...)
+		target.Effect = resource.Effects.Status
+	}
+	if resource.EffectsV2 != nil {
+		known = append(known, resource.EffectsV2.Action.Values...)
+		target.Effect = cmp.Or(resource.EffectsV2.Status.Effect, target.Effect)
+	}
+	// Dans l'ordre de Régie, et sans « aucun effet », qui n'est pas un choix mais l'arrêt.
+	for _, effect := range lightEffects {
+		if slices.Contains(known, effect) {
+			target.Effects = append(target.Effects, effect)
+		}
+	}
+	if target.Effect == effectNone {
+		target.Effect = ""
+	}
 	return target
 }
 
@@ -503,6 +568,55 @@ func (b *hueBridge) Set(ctx context.Context, ref string, change LightChange) err
 		}
 		body["color"] = map[string]any{"xy": map[string]float64{"x": x, "y": y}}
 	}
+	b.mu.Lock()
+	lamp := b.lamps[ref]
+	b.mu.Unlock()
+	if change.Mirek != 0 {
+		mirek := change.Mirek
+		// Une lampe refuse un blanc qu'elle ne sait pas produire : on vise le plus proche.
+		if lamp.mirekMin > 0 && lamp.mirekMax >= lamp.mirekMin {
+			mirek = min(lamp.mirekMax, max(lamp.mirekMin, mirek))
+		}
+		body["color_temperature"] = map[string]int{"mirek": mirek}
+	}
+	if change.Fade > 0 {
+		body["dynamics"] = map[string]int64{"duration": change.Fade.Milliseconds()}
+	}
+	if change.Brighter != 0 {
+		body["dimming_delta"] = map[string]any{"action": hueDelta(change.Brighter), "brightness_delta": max(change.Brighter, -change.Brighter)}
+	}
+	if change.Warmer != 0 {
+		// Plus de mireks, c'est un blanc plus chaud.
+		body["color_temperature_delta"] = map[string]any{"action": hueDelta(change.Warmer), "mirek_delta": max(change.Warmer, -change.Warmer)}
+	}
+	if change.Effect != "" {
+		// Une lampe récente annonce ses effets sous « effects_v2 » et se commande par là ; les
+		// autres, par « effects ».
+		if lamp.effectsV2 {
+			body["effects_v2"] = map[string]any{"action": map[string]string{"effect": change.Effect}}
+		} else {
+			body["effects"] = map[string]string{"effect": change.Effect}
+		}
+	}
+	if flash := change.Flash; flash != nil {
+		if flash.Seconds == 0 {
+			body["alert"] = map[string]string{"action": "breathe"}
+		} else {
+			signal := map[string]any{"signal": [...]string{"on_off", "on_off_color", "alternating"}[len(flash.Colors)], "duration": flash.Seconds * 1000}
+			colors := []map[string]any{}
+			for _, color := range flash.Colors {
+				x, y, err := xyFromHex(color)
+				if err != nil {
+					return invalid(err)
+				}
+				colors = append(colors, map[string]any{"xy": map[string]float64{"x": x, "y": y}})
+			}
+			if len(colors) > 0 {
+				signal["color"] = colors
+			}
+			body["signaling"] = signal
+		}
+	}
 	if err := b.pace(ctx, strings.HasPrefix(ref, lightRefGroup)); err != nil {
 		return err
 	}
@@ -510,11 +624,29 @@ func (b *hueBridge) Set(ctx context.Context, ref string, change LightChange) err
 	return err
 }
 
+// hueDelta dit au pont dans quel sens va un cran.
+func hueDelta(step int) string {
+	if step < 0 {
+		return "down"
+	}
+	return "up"
+}
+
 // Recall rappelle une scène Hue.
-func (b *hueBridge) Recall(ctx context.Context, scene string) error {
+func (b *hueBridge) Recall(ctx context.Context, scene string, how SceneRecall) error {
+	recall := map[string]any{"action": "active"}
+	if how.Lively {
+		recall["action"] = "dynamic_palette"
+	}
+	if how.Brightness != 0 {
+		recall["dimming"] = map[string]int{"brightness": how.Brightness}
+	}
+	if how.Fade > 0 {
+		recall["duration"] = how.Fade.Milliseconds()
+	}
 	if err := b.pace(ctx, true); err != nil {
 		return err
 	}
-	_, err := b.call(ctx, http.MethodPut, "scene/"+scene, map[string]any{"recall": map[string]string{"action": "active"}})
+	_, err := b.call(ctx, http.MethodPut, "scene/"+scene, map[string]any{"recall": recall})
 	return err
 }

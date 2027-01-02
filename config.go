@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -51,11 +52,15 @@ const (
 	macroKindChoice = "choice" // sélecteur : parmi quelques voies, une seule reste ouverte (casque ou enceintes)
 	macroKindLight  = "light"  // allume ou éteint une lumière de la maison (lampe, pièce, zone)
 	macroKindGlow   = "glow"   // rappelle une scène de lumières
+	macroKindDim    = "dim"    // éclaircit, assombrit, réchauffe ou refroidit une lumière d'un cran à chaque appui
+	macroKindEffect = "effect" // lance un effet sur une lampe (bougie, feu…), ou l'arrête
+	macroKindFlash  = "flash"  // fait clignoter une lumière
 
 	valuePlaying = "playing" // le morceau en lecture ; la toucher fait lecture ou pause
 	valueLevel   = "level"   // le niveau d'une voie
 	valueSystem  = "system"  // la charge du processeur et la mémoire du PC
 	valueScene   = "scene"   // la scène active, et de quoi en rappeler une autre
+	valueWarmth  = "warmth"  // pour un curseur de lumière : la température de son blanc, pas sa luminosité
 
 	maxMixerChannels  = 6 // voies d'une tuile de mixage : au-delà, les curseurs ne se manient plus
 	minChoiceChannels = 2 // un sélecteur choisit entre deux voies au moins
@@ -185,7 +190,19 @@ type Macro struct {
 	Sound    string       `json:"sound,omitempty"`   // application dont un curseur règle le volume (spotify.exe)
 	Light    string       `json:"light,omitempty"`   // lumière qu'un bouton allume, ou dont un curseur règle la luminosité
 	Glow     string       `json:"glow,omitempty"`    // scène de lumières à rappeler
-	Items    []int        `json:"items,omitempty"`   // boutons rangés dans un dossier, par identifiant, dans l'ordre
+	// Réglages d'un bouton de lumière. LightMode dit ce que fait un appui : allumer puis
+	// éteindre (vide), seulement allumer (« on ») ou seulement éteindre (« off »).
+	LightMode string  `json:"lightMode,omitempty"`
+	Level     int     `json:"level,omitempty"`  // luminosité donnée en allumant, de 1 à 100 ; pour un cran, sa taille
+	Tint      string  `json:"tint,omitempty"`   // couleur donnée en allumant, #rrggbb ; première couleur d'un clignotement
+	Tint2     string  `json:"tint2,omitempty"`  // seconde couleur d'un clignotement
+	Warmth    int     `json:"warmth,omitempty"` // blanc donné en allumant, en mireks
+	Fade      float64 `json:"fade,omitempty"`   // durée du fondu, en secondes
+	Shift     string  `json:"shift,omitempty"`  // sens d'un cran : « brighter », « darker », « warmer », « cooler »
+	Effect    string  `json:"effect,omitempty"` // effet à jouer
+	Lively    bool    `json:"lively,omitempty"` // scène de lumières animée
+	Last      int     `json:"last,omitempty"`   // secondes de clignotement ; 0 : un seul battement
+	Items     []int   `json:"items,omitempty"`  // boutons rangés dans un dossier, par identifiant, dans l'ordre
 	// Condition d'affichage : vide (toujours visible), « app » (ShowApp est ouverte) ou
 	// « scene » (ShowScene est la dernière scène rappelée).
 	ShowIf    string `json:"showIf,omitempty"`
@@ -415,6 +432,10 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 				return macro, errors.New("lumière à régler invalide")
 			}
 			action.Light = macro.Light
+			// Le curseur d'une lumière règle sa luminosité, ou la température de son blanc.
+			if macro.Value == valueWarmth {
+				action.Value = valueWarmth
+			}
 		} else if macro.Sound != "" {
 			if !appSoundPattern.MatchString(macro.Sound) {
 				return macro, fmt.Errorf("application inconnue : %q", macro.Sound)
@@ -472,11 +493,82 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 			return macro, errors.New("lumière à commander manquante ou invalide")
 		}
 		action.Light, action.Mode = macro.Light, macroToggle
+		if !slices.Contains([]string{"", lightModeOn, lightModeOff}, macro.LightMode) {
+			return macro, fmt.Errorf("façon d'allumer inconnue : %q", macro.LightMode)
+		}
+		if action.LightMode = macro.LightMode; action.LightMode != "" {
+			action.Mode = macroPulse
+		}
+		if action.Fade, err = normalizeFade(macro.Fade); err != nil {
+			return macro, err
+		}
+		// Ce qu'on donne à la lumière en l'allumant n'a pas de sens pour un bouton qui éteint.
+		if action.LightMode != lightModeOff {
+			action.Level, action.Tint, action.Warmth = macro.Level, macro.Tint, macro.Warmth
+		}
+		lit := true
+		change := LightChange{On: &lit, Color: action.Tint, Mirek: action.Warmth}
+		if action.Level != 0 {
+			change.Brightness = &action.Level
+		}
+		if err := change.check(); err != nil {
+			return macro, err
+		}
 	case macroKindGlow:
 		if !lightScenePattern.MatchString(macro.Glow) {
 			return macro, errors.New("scène de lumières manquante ou invalide")
 		}
 		action.Glow, action.Mode = macro.Glow, macroPulse
+		if action.Fade, err = normalizeFade(macro.Fade); err != nil {
+			return macro, err
+		}
+		action.Level, action.Lively = macro.Level, macro.Lively
+		if err := (SceneRecall{Brightness: action.Level}).check(); err != nil {
+			return macro, err
+		}
+	case macroKindDim:
+		if !lightRefPattern.MatchString(macro.Light) {
+			return macro, errors.New("lumière à régler manquante ou invalide")
+		}
+		limit := maxBrightness
+		switch macro.Shift {
+		case shiftBrighter, shiftDarker:
+		case shiftWarmer, shiftCooler:
+			limit = maxMirekStep
+		default:
+			return macro, fmt.Errorf("sens du cran inconnu : %q", macro.Shift)
+		}
+		if macro.Level < 1 || macro.Level > limit {
+			return macro, fmt.Errorf("cran hors limites : %d", macro.Level)
+		}
+		action.Light, action.Shift, action.Level, action.Mode = macro.Light, macro.Shift, macro.Level, macroPulse
+		if action.Fade, err = normalizeFade(macro.Fade); err != nil {
+			return macro, err
+		}
+	case macroKindEffect:
+		// Un effet se joue sur une lampe : une pièce ne sait pas en lancer.
+		if !strings.HasPrefix(macro.Light, lightRefLight) || !lightRefPattern.MatchString(macro.Light) {
+			return macro, errors.New("lampe de l'effet manquante ou invalide")
+		}
+		if !slices.Contains(lightEffects, macro.Effect) {
+			return macro, fmt.Errorf("effet inconnu : %q", macro.Effect)
+		}
+		action.Light, action.Effect, action.Mode = macro.Light, macro.Effect, macroToggle
+	case macroKindFlash:
+		if !lightRefPattern.MatchString(macro.Light) {
+			return macro, errors.New("lumière à faire clignoter manquante ou invalide")
+		}
+		action.Light, action.Last, action.Mode = macro.Light, macro.Last, macroPulse
+		// Un seul battement se fait dans la couleur de la lampe.
+		if action.Last != 0 {
+			action.Tint, action.Tint2 = macro.Tint, macro.Tint2
+			if action.Tint == "" {
+				action.Tint, action.Tint2 = action.Tint2, ""
+			}
+		}
+		if err := (LightChange{Flash: flashOf(action)}).check(); err != nil {
+			return macro, err
+		}
 	default:
 		return macro, fmt.Errorf("action inconnue : %q", macro.Kind)
 	}
@@ -486,7 +578,83 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 	macro.Route, macro.Media, macro.Invert = action.Route, action.Media, action.Invert
 	macro.Value, macro.Sound, macro.Items = action.Value, action.Sound, action.Items
 	macro.Light, macro.Glow = action.Light, action.Glow
+	macro.LightMode, macro.Level, macro.Tint, macro.Tint2 = action.LightMode, action.Level, action.Tint, action.Tint2
+	macro.Warmth, macro.Fade, macro.Shift = action.Warmth, action.Fade, action.Shift
+	macro.Effect, macro.Lively, macro.Last = action.Effect, action.Lively, action.Last
 	return macro, nil
+}
+
+// Façons d'agir d'un bouton de lumière, et sens d'un cran.
+const (
+	lightModeOn  = "on"
+	lightModeOff = "off"
+
+	shiftBrighter = "brighter"
+	shiftDarker   = "darker"
+	shiftWarmer   = "warmer"
+	shiftCooler   = "cooler"
+)
+
+// normalizeFade valide la durée d'un fondu, en secondes, au dixième.
+func normalizeFade(seconds float64) (float64, error) {
+	if math.IsNaN(seconds) || seconds < 0 || seconds > maxLightFade.Seconds() {
+		return 0, fmt.Errorf("fondu hors limites : %v s", seconds)
+	}
+	return math.Round(seconds*10) / 10, nil
+}
+
+// fadeOf rend le fondu d'un bouton.
+func fadeOf(macro Macro) time.Duration {
+	return time.Duration(macro.Fade * float64(time.Second))
+}
+
+// flashOf rend le clignotement que demande un bouton.
+func flashOf(macro Macro) *LightFlash {
+	flash := &LightFlash{Seconds: macro.Last}
+	for _, color := range []string{macro.Tint, macro.Tint2} {
+		if color != "" {
+			flash.Colors = append(flash.Colors, color)
+		}
+	}
+	return flash
+}
+
+// lightChangeOf traduit l'appui sur un bouton de lumière en commande pour le pont. `on`
+// est la position demandée à un bouton à deux positions.
+func lightChangeOf(macro Macro, on bool) LightChange {
+	change := LightChange{Fade: fadeOf(macro)}
+	switch macro.Kind {
+	case macroKindLight:
+		lit := macro.LightMode == lightModeOn || (macro.LightMode == "" && on)
+		change.On = &lit
+		if lit {
+			change.Color, change.Mirek = macro.Tint, macro.Warmth
+			if macro.Level != 0 {
+				level := macro.Level
+				change.Brightness = &level
+			}
+		}
+	case macroKindDim:
+		switch macro.Shift {
+		case shiftBrighter:
+			change.Brighter = macro.Level
+		case shiftDarker:
+			change.Brighter = -macro.Level
+		case shiftWarmer:
+			change.Warmer = macro.Level
+		case shiftCooler:
+			change.Warmer = -macro.Level
+		}
+	case macroKindEffect:
+		change.Effect = effectNone
+		if on {
+			lit := true
+			change.Effect, change.On = macro.Effect, &lit
+		}
+	case macroKindFlash:
+		change.Flash = flashOf(macro)
+	}
+	return change
 }
 
 // migrateMacros met à niveau les boutons enregistrés par une version antérieure, qui ne

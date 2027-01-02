@@ -4339,6 +4339,138 @@ const lightCells = await evaluate(`[...document.querySelectorAll("#macro-list .m
 for (const id of lightCells) await api("/api/macros/delete", { id });
 await sleep(400);
 
+// Version 0.45.0 : réglages des boutons de lumière, sur le pont de démonstration
+section("Lumières, réglages");
+const demoBridge = { host: "192.168.1.50" };
+await api("/api/lights/pair", demoBridge);   // le bouton du pont n'est pas encore pressé
+check("le pont de démonstration se relie de nouveau", await api("/api/lights/pair", demoBridge) === 204);
+await sleep(600);
+const home45 = await lightsNow();
+const ref45 = name => home45.targets.find(target => target.name === name).ref;
+const setRange = (selector, value) => evaluate(`(range => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(range, ${JSON.stringify(String(value))}); range.dispatchEvent(new Event("input", { bubbles: true })); })(document.querySelector(${JSON.stringify(selector)}))`);
+const pressed45 = label => evaluate(`${padCell44(label)}?.querySelector("[aria-pressed]")?.getAttribute("aria-pressed") ?? null`);
+check("chaque lampe dit ce qu'elle sait faire : blanc réglable, effets",
+  home45.targets.find(target => target.name === "Plafonnier").white && !home45.targets.find(target => target.name === "Plafonnier").effects
+  && home45.targets.find(target => target.name === "Lampadaire").effects.join("|") === "candle|fire", home45.targets.map(target => `${target.name}:${target.white}:${(target.effects ?? []).length}`));
+
+// Un bouton « Allumer » réglé dans l'éditeur : couleur, luminosité, fondu.
+if (!(await visible("#pad-arrange"))) await tap("#pad-toggle");
+await sleep(500);
+await tap("#pad-arrange");
+await sleep(400);
+await tap("#pad-add");
+await sleep(400);
+await pick("pad-drawer-tabs", "custom");
+await sleep(300);
+await tap('#pad-drawer [data-add="light"]');
+await sleep(800);
+await goStep("action");
+await sleep(300);
+const lightCards = await evaluate(`[...document.querySelectorAll('#macro-actions [data-kind="light"], #macro-actions [data-kind="glow"], #macro-actions [data-kind="dim"], #macro-actions [data-kind="effect"], #macro-actions [data-kind="flash"]')].map(card => card.querySelector("b").textContent).join("|")`);
+check("la famille des lumières propose cinq actions", lightCards === "Allumer ou éteindre|Scène de lumières|Un cran de lumière|Effet lumineux|Faire clignoter", lightCards);
+await goStep("settings");
+await sleep(300);
+await setSelect("#macro-light", ref45("Lampe du bureau"));
+await sleep(300);
+check("d'origine, le bouton a deux positions et laisse la lumière comme elle est",
+  await picked("macro-light-mode") === "" && await picked("macro-light-look") === "keep" && await count("#macro-light-tint") === 0 && await count("#macro-light-warmth") === 0);
+await pick("macro-light-mode", "on");
+await sleep(250);
+await pick("macro-light-look", "color");
+await sleep(300);
+check("« Couleur » montre huit teintes et une couleur libre", await count("#macro-light-tint .swatch") === 9 && await count("#macro-light-tint .swatch-custom input[type=color]") === 1);
+await tap('#macro-light-tint [data-value="#ff0000"]');
+await sleep(200);
+await setRange("#macro-light-level", 30);
+await sleep(200);
+await setSelect("#macro-light-fade", "2");
+await sleep(200);
+const levelCaption = await evaluate(`document.getElementById("macro-light-level").closest(".field").querySelector("span").textContent`);
+check("la luminosité choisie s'écrit au-dessus de son curseur", levelCaption === "Luminosité : 30 %", levelCaption);
+await pick("macro-light-look", "white");
+await sleep(300);
+const whiteCaption = await evaluate(`document.getElementById("macro-light-warmth").closest(".field").querySelector("span").textContent`);
+check("« Blanc » remplace les teintes par un curseur, lu en kelvins", await count("#macro-light-tint") === 0 && whiteCaption.startsWith("Blanc : 2700 K"), whiteCaption);
+await pick("macro-light-look", "color");
+await sleep(250);
+await pick("macro-light-mode", "off");
+await sleep(300);
+check("un bouton qui éteint ne propose ni couleur ni luminosité, mais garde le fondu",
+  await count("#macro-light-look") === 0 && await count("#macro-light-level") === 0 && await count("#macro-light-fade") === 1);
+await pick("macro-light-mode", "on");
+await sleep(300);
+await typeLabel("Rouge 45");
+await sleep(200);
+const recap45 = (await texts("#macro-recap-title"))[0];
+check("le résumé du bouton dit tout ce qu'il donne à la lumière", recap45 === "Allume Lampe du bureau (en couleur, à 30 %, en 2 s)", recap45);
+await tap("#macro-submit");
+await sleep(900);
+
+// Un effet : seules les lampes qui en connaissent, chacune avec les siens.
+await tap("#pad-add");
+await sleep(400);
+await tap('#pad-drawer [data-add="light"]');
+await sleep(800);
+await chooseAction("effect");
+await sleep(400);
+const effectLamps = await texts("#macro-effect-light option");
+check("un effet ne se pose que sur une lampe qui en connaît", effectLamps.join("|") === "Choisir…|Lampe du bureau|Lampadaire|Ruban de l'écran", effectLamps);
+await setSelect("#macro-effect-light", ref45("Lampadaire"));
+await sleep(300);
+const effects45 = await texts("#macro-effect option");
+check("la liste des effets est celle de la lampe choisie", effects45.join("|") === "Choisir…|Bougie|Feu de cheminée", effects45);
+await tap("#macro-next");
+await sleep(300);
+check("sans effet choisi, le bouton n'est pas enregistré", await editorStep() === "settings", await editorStep());
+await setSelect("#macro-effect", "fire");
+await sleep(200);
+await typeLabel("Feu 45");
+await tap("#macro-submit");
+await sleep(900);
+await evaluate(`document.getElementById("pad-arrange-done")?.click()`);
+await sleep(600);
+
+// Les autres par le serveur : un cran, un clignotement, un curseur de blanc.
+check("le serveur accepte un cran, un clignotement et un curseur de blanc",
+  await api("/api/macros/save", { label: "Clair 45", kind: "dim", light: ref45("Lampe du bureau"), shift: "brighter", level: 10 }) === 204
+  && await api("/api/macros/save", { label: "Signal 45", kind: "flash", light: ref45("Bureau"), last: 5, tint: "#ff0000", tint2: "#0050ff" }) === 204
+  && await api("/api/macros/save", { label: "Blanc 45", kind: "fader", light: ref45("Plafonnier"), value: "warmth" }) === 204);
+check("il refuse un effet sur une pièce et une couleur avec un blanc",
+  await api("/api/macros/save", { label: "Non", kind: "effect", light: ref45("Bureau"), effect: "candle" }) === 400
+  && await api("/api/macros/save", { label: "Non", kind: "light", light: ref45("Bureau"), tint: "#ff0000", warmth: 300 }) === 400);
+await sleep(700);
+
+check("un bouton qui ne fait qu'allumer reste éteint, même lampe allumée", await pressed45("Rouge 45") !== "true" && (await lightNamed("Lampe du bureau")).on === true, await pressed45("Rouge 45"));
+await pressNamed("Rouge 45");
+await sleep(1800);
+check("il allume la lampe à la luminosité choisie", (await lightNamed("Lampe du bureau")).brightness === 30, (await lightNamed("Lampe du bureau")).brightness);
+await pressNamed("Clair 45");
+await sleep(1800);
+check("un cran l'éclaircit de dix points", (await lightNamed("Lampe du bureau")).brightness === 40, (await lightNamed("Lampe du bureau")).brightness);
+await pressNamed("Feu 45");
+await sleep(1800);
+const fire = await lightNamed("Lampadaire");
+check("le bouton d'un effet le lance, allume la lampe et s'allume", fire.effect === "fire" && fire.on && await pressed45("Feu 45") === "true", fire);
+await pressNamed("Feu 45");
+await sleep(1800);
+check("un second appui arrête l'effet", !(await lightNamed("Lampadaire")).effect && await pressed45("Feu 45") === "false", await lightNamed("Lampadaire"));
+await pressNamed("Signal 45");
+await sleep(800);
+check("le clignotement part sans erreur", !/refus|erreur|impossible/i.test(await lastToast()), await lastToast());
+const whiteTile = () => evaluate(`(cell => cell ? { text: cell.querySelector("small")?.textContent, value: cell.querySelector("input[type=range]")?.value, min: cell.querySelector("input[type=range]")?.min, max: cell.querySelector("input[type=range]")?.max } : null)(${padCell44("Blanc 45")})`);
+const whiteBefore = await whiteTile();
+check("le curseur de blanc va du plus froid au plus chaud, et se lit en kelvins", whiteBefore?.min === "153" && whiteBefore?.max === "500" && /K$|éteinte/.test(whiteBefore?.text ?? ""), whiteBefore);
+await evaluate(`(range => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(range, "200"); range.dispatchEvent(new Event("input", { bubbles: true })); })(${padCell44("Blanc 45")}.querySelector("input[type=range]"))`);
+await sleep(2800);
+const ceiling45 = await lightNamed("Plafonnier");
+check("il règle le blanc de la lampe et l'allume", ceiling45.mirek === 200 && ceiling45.on && (await whiteTile())?.text === "5000 K", { ceiling45, tile: await whiteTile() });
+
+// Ménage : les boutons de ce passage quittent le pavé, le pont est oublié.
+const cells45 = await evaluate(`[...document.querySelectorAll("#macro-list .macro-cell")].filter(cell => cell.textContent.includes(" 45")).map(cell => Number(cell.dataset.id))`);
+for (const id of cells45) await api("/api/macros/delete", { id });
+await api("/api/lights/forget", {});
+await sleep(500);
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

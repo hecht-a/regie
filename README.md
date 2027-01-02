@@ -483,13 +483,28 @@ génération) branché sur le même réseau. Dans Réglages › Lumières :
 
 Ensuite, sur le pavé (« Organiser », « Ajouter », onglet « À régler ») :
 
-- **Lumière** : allume ou éteint une lampe, une pièce, une zone ou toute la maison. Le
-  bouton s'allume quand la lumière l'est, même commandée ailleurs (interrupteur,
-  application Hue) ; l'état est relu toutes les deux secondes tant qu'une tablette est
-  ouverte.
-- **Scène de lumières** : rappelle une scène créée dans l'application Hue.
+- **Allumer ou éteindre** : une lampe, une pièce, une zone ou toute la maison. En « Deux
+  positions », un appui allume, le suivant éteint, et le bouton s'allume quand la lumière
+  l'est, même commandée ailleurs (interrupteur, application Hue) ; l'état est relu toutes
+  les deux secondes tant qu'une tablette est ouverte. En « Allumer » ou « Éteindre », le
+  bouton ne fait que cela. En allumant, il peut donner une **couleur** (huit teintes ou
+  une couleur libre) ou un **blanc** (du plus froid au plus chaud), une **luminosité**,
+  et un **fondu** d'une seconde à dix minutes : plusieurs boutons « Allumer » côte à côte
+  font autant d'ambiances.
+- **Scène de lumières** : rappelle une scène créée dans l'application Hue, au besoin avec
+  une autre luminosité, un fondu, ou en version animée (ses couleurs circulent).
+- **Un cran de lumière** : plus clair, plus sombre, plus chaud ou plus froid à chaque
+  appui, d'un cran petit, moyen ou grand.
+- **Effet lumineux** : bougie, feu de cheminée, prisme, étincelles… sur une lampe qui les
+  connaît (chacune annonce les siens). Un appui le lance, le suivant l'arrête.
+- **Faire clignoter** : un battement, ou un signal de cinq secondes à une minute, dans la
+  couleur de la lumière, une couleur choisie ou deux couleurs alternées.
 - **Curseur** : en plus d'une voie ou d'une application, il peut régler la luminosité
-  d'une lampe ou d'une pièce ; le bouger l'allume.
+  d'une lampe ou d'une pièce, ou la température de son blanc ; le bouger l'allume.
+
+Ne sont pas repris : les dégradés point par point des rubans, les réveils et couchers
+progressifs, l'état à la remise sous tension et la synchronisation avec un écran, qui
+restent dans l'application Hue.
 
 La **lampe témoin du micro**, dans la même rubrique, fait changer une lampe de couleur
 selon que l'entrée choisie est coupée ou ouverte (rouge et vert par défaut ; « Éteinte »

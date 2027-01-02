@@ -1105,6 +1105,8 @@ main {
   -webkit-user-select: text;
 }
 .field-row { display: grid; align-items: end; gap: 8px; }
+/* Un curseur de réglage (luminosité, blanc) n'a pas le cadre d'un champ de saisie. */
+.field input[type="range"] { height: 32px; padding: 0; border: 0; background: none; accent-color: var(--accent); touch-action: pan-y; }
 .field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .icon-sets { display: grid; gap: 8px; }
 .icon-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

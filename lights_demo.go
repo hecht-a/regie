@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,8 @@ type demoLights struct {
 	pressed bool
 	targets []LightTarget
 	members map[string][]string // lampes de chaque groupe
+	last    LightChange         // dernière commande reçue
+	recall  SceneRecall         // façon dont la dernière scène a été rappelée
 }
 
 const demoBridgeHost = "192.168.1.50"
@@ -27,13 +30,13 @@ func newDemoLights() *demoLights {
 	home, office, lounge := lightRefGroup+demoID("01"), lightRefGroup+demoID("02"), lightRefGroup+demoID("03")
 	return &demoLights{
 		targets: []LightTarget{
-			{Ref: home, Name: "Toute la maison", Kind: lightKindHome, On: true, Dimmable: true, Brightness: 60, Color: true},
-			{Ref: office, Name: "Bureau", Kind: lightKindRoom, On: true, Dimmable: true, Brightness: 70, Color: true},
-			{Ref: lounge, Name: "Salon", Kind: lightKindRoom, Dimmable: true, Brightness: 40, Color: true},
-			{Ref: desk, Name: "Lampe du bureau", Kind: lightKindLight, On: true, Dimmable: true, Brightness: 80, Color: true},
-			{Ref: floor, Name: "Lampadaire", Kind: lightKindLight, Dimmable: true, Brightness: 40, Color: true},
-			{Ref: ceiling, Name: "Plafonnier", Kind: lightKindLight, Dimmable: true, Brightness: 40},
-			{Ref: screen, Name: "Ruban de l'écran", Kind: lightKindLight, On: true, Dimmable: true, Brightness: 60, Color: true},
+			{Ref: home, Name: "Toute la maison", Kind: lightKindHome, On: true, Dimmable: true, Brightness: 60, Color: true, White: true},
+			{Ref: office, Name: "Bureau", Kind: lightKindRoom, On: true, Dimmable: true, Brightness: 70, Color: true, White: true},
+			{Ref: lounge, Name: "Salon", Kind: lightKindRoom, Dimmable: true, Brightness: 40, Color: true, White: true},
+			{Ref: desk, Name: "Lampe du bureau", Kind: lightKindLight, On: true, Dimmable: true, Brightness: 80, Color: true, White: true, Mirek: 366, Effects: []string{"candle", "fire", "prism", "sparkle"}},
+			{Ref: floor, Name: "Lampadaire", Kind: lightKindLight, Dimmable: true, Brightness: 40, Color: true, White: true, Mirek: 366, Effects: []string{"candle", "fire"}},
+			{Ref: ceiling, Name: "Plafonnier", Kind: lightKindLight, Dimmable: true, Brightness: 40, White: true, Mirek: 300},
+			{Ref: screen, Name: "Ruban de l'écran", Kind: lightKindLight, On: true, Dimmable: true, Brightness: 60, Color: true, White: true, Mirek: 366, Effects: []string{"candle", "fire", "prism", "sparkle", "opal", "glisten", "underwater", "cosmos", "sunbeam", "enchant"}},
 		},
 		members: map[string][]string{
 			home:   {desk, screen, ceiling, floor},
@@ -111,9 +114,37 @@ func (d *demoLights) Set(_ context.Context, ref string, change LightChange) erro
 		if change.Brightness != nil {
 			d.targets[i].Brightness = *change.Brightness
 		}
+		if change.Brighter != 0 {
+			d.targets[i].Brightness = min(maxBrightness, max(minBrightness, d.targets[i].Brightness+change.Brighter))
+		}
+		lamp := d.targets[i].Kind == lightKindLight
+		if change.Mirek != 0 && lamp {
+			d.targets[i].Mirek = change.Mirek
+		}
+		if change.Warmer != 0 && lamp {
+			d.targets[i].Mirek = min(maxMirek, max(minMirek, d.targets[i].Mirek+change.Warmer))
+		}
+		if change.Effect != "" && d.targets[i].Ref == ref {
+			if change.Effect != effectNone && !slices.Contains(d.targets[i].Effects, change.Effect) {
+				return errors.New("le pont Hue a refusé : cette lampe ne connaît pas cet effet")
+			}
+			d.targets[i].Effect = ""
+			if change.Effect != effectNone {
+				d.targets[i].Effect, d.targets[i].On = change.Effect, true
+			}
+		}
 	}
+	d.last = change
 	d.settle()
 	return nil
+}
+
+// lastChange rend la dernière commande reçue : ce que la démonstration ne montre pas
+// (couleur, fondu, clignotement) se vérifie là.
+func (d *demoLights) lastChange() LightChange {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.last
 }
 
 // settle redonne à chaque groupe l'état de ses lampes : allumé dès qu'une l'est.
@@ -130,12 +161,13 @@ func (d *demoLights) settle() {
 	}
 }
 
-func (d *demoLights) Recall(_ context.Context, scene string) error {
+func (d *demoLights) Recall(_ context.Context, scene string, how SceneRecall) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if !d.paired {
 		return invalid(errNotPaired)
 	}
+	d.recall = how
 	position := slices.IndexFunc(demoLightScenes, func(known LightScene) bool { return known.ID == scene })
 	if position < 0 {
 		return invalid(errNotPaired)
@@ -148,6 +180,9 @@ func (d *demoLights) Recall(_ context.Context, scene string) error {
 		for j := range d.targets {
 			if slices.Contains(d.members[d.targets[i].Ref], d.targets[j].Ref) {
 				d.targets[j].On = true
+				if how.Brightness != 0 {
+					d.targets[j].Brightness = how.Brightness
+				}
 			}
 		}
 	}

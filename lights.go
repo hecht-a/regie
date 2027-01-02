@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -31,6 +32,15 @@ const (
 	minBrightness = 1 // 0 ne veut pas dire « éteint » pour le pont, mais « au plus faible »
 	maxBrightness = 100
 
+	// La température d'un blanc se compte en mireks : 153 (froid, 6500 K) à 500 (chaud, 2000 K).
+	minMirek     = 153
+	maxMirek     = 500
+	maxMirekStep = maxMirek - minMirek
+
+	maxLightFade  = 10 * time.Minute // fondu le plus long qu'un bouton peut demander
+	maxLightFlash = 60               // secondes de clignotement, au plus
+	effectNone    = "no_effect"      // ce qu'on écrit au pont pour arrêter un effet
+
 	lightsInterval   = 2 * time.Second
 	lightEcho        = 1200 * time.Millisecond // le pont met un instant à redire l'état qu'on vient de lui donner
 	lightCallTimeout = 8 * time.Second
@@ -44,15 +54,23 @@ var (
 	hexColorPattern   = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 )
 
+// lightEffects sont les effets que le pont sait lancer sur une lampe, chacune ne connaissant
+// que certains d'entre eux.
+var lightEffects = []string{"candle", "fire", "prism", "sparkle", "opal", "glisten", "underwater", "cosmos", "sunbeam", "enchant"}
+
 // LightTarget est ce qu'un bouton peut commander : une lampe, une pièce, une zone ou la maison.
 type LightTarget struct {
-	Ref        string `json:"ref"` // « light/… » ou « grouped_light/… », tel que le pont le nomme
-	Name       string `json:"name"`
-	Kind       string `json:"kind"`
-	On         bool   `json:"on"`
-	Dimmable   bool   `json:"dimmable"`
-	Brightness int    `json:"brightness"` // de 1 à 100
-	Color      bool   `json:"color"`      // sait changer de couleur
+	Ref        string   `json:"ref"` // « light/… » ou « grouped_light/… », tel que le pont le nomme
+	Name       string   `json:"name"`
+	Kind       string   `json:"kind"`
+	On         bool     `json:"on"`
+	Dimmable   bool     `json:"dimmable"`
+	Brightness int      `json:"brightness"` // de 1 à 100
+	Color      bool     `json:"color"`      // sait changer de couleur
+	White      bool     `json:"white"`      // sait changer de température de blanc
+	Mirek      int      `json:"mirek,omitempty"`
+	Effects    []string `json:"effects,omitempty"` // effets que la lampe sait jouer
+	Effect     string   `json:"effect,omitempty"`  // celui qu'elle joue en ce moment
 }
 
 // LightScene est une scène enregistrée dans l'application Hue.
@@ -75,7 +93,81 @@ type LightsState struct {
 type LightChange struct {
 	On         *bool
 	Brightness *int
-	Color      string // #rrggbb
+	Color      string        // #rrggbb
+	Mirek      int           // température de blanc ; 0 : inchangée
+	Fade       time.Duration // durée du fondu ; 0 : celle du pont
+	Brighter   int           // cran de luminosité, en points : négatif pour assombrir
+	Warmer     int           // cran de température, en mireks : négatif pour refroidir
+	Effect     string        // effet à jouer ; effectNone pour l'arrêter
+	Flash      *LightFlash   // clignotement
+}
+
+// LightFlash fait clignoter une lumière : un seul battement (Seconds nul), ou pendant
+// quelques secondes, dans sa couleur, dans une couleur donnée ou entre deux couleurs.
+type LightFlash struct {
+	Seconds int
+	Colors  []string // #rrggbb, deux au plus
+}
+
+// empty dit si la demande ne change rien.
+func (c LightChange) empty() bool {
+	return c.On == nil && c.Brightness == nil && c.Color == "" && c.Mirek == 0 && c.Brighter == 0 && c.Warmer == 0 && c.Effect == "" && c.Flash == nil
+}
+
+// check refuse ce que le pont ne saurait pas exécuter.
+func (c LightChange) check() error {
+	switch {
+	case c.empty():
+		return errors.New("rien à changer")
+	case c.Brightness != nil && (*c.Brightness < minBrightness || *c.Brightness > maxBrightness):
+		return fmt.Errorf("luminosité hors limites : %d", *c.Brightness)
+	case c.Color != "" && !hexColorPattern.MatchString(c.Color):
+		return fmt.Errorf("couleur invalide : %q", c.Color)
+	case c.Mirek != 0 && (c.Mirek < minMirek || c.Mirek > maxMirek):
+		return fmt.Errorf("température de blanc hors limites : %d", c.Mirek)
+	case c.Color != "" && c.Mirek != 0:
+		return errors.New("une couleur ou un blanc, pas les deux")
+	case c.Fade < 0 || c.Fade > maxLightFade:
+		return fmt.Errorf("fondu hors limites : %v", c.Fade)
+	case c.Brighter < -maxBrightness || c.Brighter > maxBrightness:
+		return fmt.Errorf("cran de luminosité hors limites : %d", c.Brighter)
+	case c.Warmer < -maxMirekStep || c.Warmer > maxMirekStep:
+		return fmt.Errorf("cran de température hors limites : %d", c.Warmer)
+	case c.Effect != "" && c.Effect != effectNone && !slices.Contains(lightEffects, c.Effect):
+		return fmt.Errorf("effet inconnu : %q", c.Effect)
+	}
+	if c.Flash == nil {
+		return nil
+	}
+	if c.Flash.Seconds < 0 || c.Flash.Seconds > maxLightFlash || len(c.Flash.Colors) > 2 {
+		return errors.New("clignotement hors limites")
+	}
+	if c.Flash.Seconds == 0 && len(c.Flash.Colors) > 0 {
+		return errors.New("un seul battement se fait dans la couleur de la lampe")
+	}
+	for _, color := range c.Flash.Colors {
+		if !hexColorPattern.MatchString(color) {
+			return fmt.Errorf("couleur invalide : %q", color)
+		}
+	}
+	return nil
+}
+
+// SceneRecall dit comment rappeler une scène de lumières.
+type SceneRecall struct {
+	Lively     bool          // scène animée : les couleurs de sa palette circulent entre les lampes
+	Brightness int           // luminosité imposée ; 0 : celle de la scène
+	Fade       time.Duration // durée du fondu ; 0 : celle du pont
+}
+
+func (r SceneRecall) check() error {
+	if r.Brightness != 0 && (r.Brightness < minBrightness || r.Brightness > maxBrightness) {
+		return fmt.Errorf("luminosité hors limites : %d", r.Brightness)
+	}
+	if r.Fade < 0 || r.Fade > maxLightFade {
+		return fmt.Errorf("fondu hors limites : %v", r.Fade)
+	}
+	return nil
 }
 
 // Lights est le pont des lumières.
@@ -87,7 +179,7 @@ type Lights interface {
 	Forget() error
 	Home(ctx context.Context) ([]LightTarget, []LightScene, error)
 	Set(ctx context.Context, ref string, change LightChange) error
-	Recall(ctx context.Context, scene string) error
+	Recall(ctx context.Context, scene string, how SceneRecall) error
 }
 
 type noLights struct{}
@@ -101,7 +193,9 @@ func (noLights) Home(context.Context) ([]LightTarget, []LightScene, error) {
 	return nil, nil, invalid(errNotPaired)
 }
 func (noLights) Set(context.Context, string, LightChange) error { return invalid(errNotPaired) }
-func (noLights) Recall(context.Context, string) error           { return invalid(errNotPaired) }
+func (noLights) Recall(context.Context, string, SceneRecall) error {
+	return invalid(errNotPaired)
+}
 
 // MicLight fait d'une lampe le témoin d'un micro : une couleur quand il est coupé, une
 // autre (ou éteinte) quand il est ouvert.
@@ -288,11 +382,8 @@ func (h *Hub) SetLight(ctx context.Context, ref string, change LightChange) erro
 	if !lightRefPattern.MatchString(ref) {
 		return invalid(errors.New("lumière inconnue"))
 	}
-	if change.Brightness != nil && (*change.Brightness < minBrightness || *change.Brightness > maxBrightness) {
-		return invalid(fmt.Errorf("luminosité hors limites : %d", *change.Brightness))
-	}
-	if change.On == nil && change.Brightness == nil && change.Color == "" {
-		return invalid(errors.New("rien à changer"))
+	if err := change.check(); err != nil {
+		return invalid(err)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, lightCallTimeout)
 	defer cancel()
@@ -321,33 +412,51 @@ func (h *Hub) expectLight(ref string, change LightChange) {
 		if change.Brightness != nil {
 			state.Targets[i].Brightness = *change.Brightness
 		}
+		if change.Brighter != 0 {
+			state.Targets[i].Brightness = min(maxBrightness, max(minBrightness, state.Targets[i].Brightness+change.Brighter))
+		}
+		if change.Mirek != 0 {
+			state.Targets[i].Mirek = change.Mirek
+		}
+		if change.Effect != "" {
+			state.Targets[i].Effect = ""
+			if change.Effect != effectNone {
+				state.Targets[i].Effect, state.Targets[i].On = change.Effect, true
+			}
+		}
 	}
 	h.lightsQuiet = time.Now().Add(lightEcho)
 	h.setLights(state)
 }
 
-func (h *Hub) RecallLightScene(ctx context.Context, scene string) error {
+func (h *Hub) RecallLightScene(ctx context.Context, scene string, how SceneRecall) error {
 	if !lightScenePattern.MatchString(scene) {
 		return invalid(errors.New("scène Hue inconnue"))
 	}
+	if err := how.check(); err != nil {
+		return invalid(err)
+	}
 	callCtx, cancel := context.WithTimeout(ctx, lightCallTimeout)
 	defer cancel()
-	if err := h.lights.Recall(callCtx, scene); err != nil {
+	if err := h.lights.Recall(callCtx, scene, how); err != nil {
 		return err
 	}
 	time.AfterFunc(lightEcho, h.pokeLights)
 	return nil
 }
 
-// lightOn dit si une lumière est allumée : c'est l'état « allumé » de son bouton.
-func (h *Hub) lightOn(ref string) bool {
+// lightNow rend ce qu'on sait d'une lumière. Dans la goroutine du hub.
+func (h *Hub) lightNow(ref string) LightTarget {
 	for _, target := range h.lightsState.Targets {
 		if target.Ref == ref {
-			return target.On
+			return target
 		}
 	}
-	return false
+	return LightTarget{}
 }
+
+// lightOn dit si une lumière est allumée : c'est l'état « allumé » de son bouton.
+func (h *Hub) lightOn(ref string) bool { return h.lightNow(ref).On }
 
 // SetMicLight choisit la lampe témoin du micro, et la met tout de suite dans la bonne couleur.
 func (h *Hub) SetMicLight(ctx context.Context, witness MicLight) error {
@@ -453,9 +562,10 @@ func (s *Server) setLight(w http.ResponseWriter, r *http.Request) {
 		Ref        string `json:"ref"`
 		On         *bool  `json:"on"`
 		Brightness *int   `json:"brightness"`
+		Mirek      int    `json:"mirek"`
 	}
 	if decode(w, r, &request) {
-		reply(w, s.hub.SetLight(r.Context(), request.Ref, LightChange{On: request.On, Brightness: request.Brightness}))
+		reply(w, s.hub.SetLight(r.Context(), request.Ref, LightChange{On: request.On, Brightness: request.Brightness, Mirek: request.Mirek}))
 	}
 }
 

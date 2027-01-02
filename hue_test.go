@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -42,8 +43,12 @@ type fakeBridge struct {
 
 var fakeResources = map[string]string{
 	"light": `{"errors":[],"data":[
-		{"id":"` + fakeStrip + `","metadata":{"name":"Ruban"},"on":{"on":false},"dimming":{"brightness":40.4},"color":{"xy":{"x":0.3,"y":0.3}}},
-		{"id":"` + fakeLamp + `","metadata":{"name":"Lampe du bureau"},"on":{"on":true},"dimming":{"brightness":79.6}}]}`,
+		{"id":"` + fakeStrip + `","metadata":{"name":"Ruban"},"on":{"on":false},"dimming":{"brightness":40.4},"color":{"xy":{"x":0.3,"y":0.3}},
+			"color_temperature":{"mirek":300,"mirek_valid":true,"mirek_schema":{"mirek_minimum":153,"mirek_maximum":454}},
+			"effects":{"status":"no_effect","status_values":["no_effect","candle","fire"],"effect_values":["no_effect","candle","fire"]},
+			"effects_v2":{"action":{"effect_values":["no_effect","candle","fire","cosmos"]},"status":{"effect":"no_effect","effect_values":["no_effect","candle","fire","cosmos"]}}},
+		{"id":"` + fakeLamp + `","metadata":{"name":"Lampe du bureau"},"on":{"on":true},"dimming":{"brightness":79.6},
+			"effects":{"status":"candle","status_values":["no_effect","candle"],"effect_values":["no_effect","candle"]}}]}`,
 	"grouped_light": `{"errors":[],"data":[
 		{"id":"` + fakeGroup + `","owner":{"rid":"` + fakeRoom + `","rtype":"room"},"on":{"on":true},"dimming":{"brightness":60}},
 		{"id":"` + fakeZoneSet + `","owner":{"rid":"` + fakeZone + `","rtype":"zone"},"on":{"on":false}},
@@ -178,17 +183,18 @@ func TestHomeListsRoomsZonesLightsAndScenes(t *testing.T) {
 		t.Fatal(err)
 	}
 	wanted := []LightTarget{
-		{Ref: lightRefGroup + fakeHome, Name: "Toute la maison", Kind: lightKindHome, On: true, Dimmable: true, Brightness: 50, Color: true},
-		{Ref: lightRefGroup + fakeGroup, Name: "Bureau", Kind: lightKindRoom, On: true, Dimmable: true, Brightness: 60, Color: true},
-		{Ref: lightRefGroup + fakeZoneSet, Name: "Étage", Kind: lightKindZone, Color: true},
-		{Ref: lightRefLight + fakeLamp, Name: "Lampe du bureau", Kind: lightKindLight, On: true, Dimmable: true, Brightness: 80},
-		{Ref: lightRefLight + fakeStrip, Name: "Ruban", Kind: lightKindLight, Dimmable: true, Brightness: 40, Color: true},
+		{Ref: lightRefGroup + fakeHome, Name: "Toute la maison", Kind: lightKindHome, On: true, Dimmable: true, Brightness: 50, Color: true, White: true},
+		{Ref: lightRefGroup + fakeGroup, Name: "Bureau", Kind: lightKindRoom, On: true, Dimmable: true, Brightness: 60, Color: true, White: true},
+		{Ref: lightRefGroup + fakeZoneSet, Name: "Étage", Kind: lightKindZone, Color: true, White: true},
+		// Une lampe dit ce qu'elle sait faire : ni blanc réglable ici, mais un effet, en cours.
+		{Ref: lightRefLight + fakeLamp, Name: "Lampe du bureau", Kind: lightKindLight, On: true, Dimmable: true, Brightness: 80, Effects: []string{"candle"}, Effect: "candle"},
+		{Ref: lightRefLight + fakeStrip, Name: "Ruban", Kind: lightKindLight, Dimmable: true, Brightness: 40, Color: true, White: true, Mirek: 300, Effects: []string{"candle", "fire", "cosmos"}},
 	}
 	if len(targets) != len(wanted) {
 		t.Fatalf("%d lumières, %d attendues : %+v", len(targets), len(wanted), targets)
 	}
 	for i, target := range targets {
-		if target != wanted[i] {
+		if !reflect.DeepEqual(target, wanted[i]) {
 			t.Errorf("lumière %d : %+v, attendu %+v", i, target, wanted[i])
 		}
 		if !lightRefPattern.MatchString(target.Ref) {
@@ -244,11 +250,113 @@ func TestCommandsUseTheBridgeVocabulary(t *testing.T) {
 	if math.Abs(colored.Color.XY.X-0.64) > 0.005 || math.Abs(colored.Color.XY.Y-0.33) > 0.005 {
 		t.Errorf("le rouge de l'écran devrait donner x≈0,64 y≈0,33 : %+v", colored.Color.XY)
 	}
-	if err := bridge.Recall(ctx, fakeScene); err != nil {
+	if err := bridge.Recall(ctx, fakeScene, SceneRecall{}); err != nil {
 		t.Fatal(err)
 	}
 	if body := fake.put("scene/" + fakeScene); body != `{"recall":{"action":"active"}}` {
 		t.Errorf("rappel d'une scène : %s", body)
+	}
+}
+
+// Blanc, fondu, crans, effets, clignotement, scène animée : chacun part avec les mots du pont.
+func TestLightOptionsUseTheBridgeVocabulary(t *testing.T) {
+	fake, bridge, _ := startFakeBridge(t, "")
+	fake.press()
+	ctx := context.Background()
+	if err := bridge.Pair(ctx, fakeBridgeHost); err != nil {
+		t.Fatal(err)
+	}
+	// Ce que sait chaque lampe se relève à la lecture de la maison.
+	if _, _, err := bridge.Home(ctx); err != nil {
+		t.Fatal(err)
+	}
+	strip, lamp, group := lightRefLight+fakeStrip, lightRefLight+fakeLamp, lightRefGroup+fakeGroup
+	on := true
+	for _, sent := range []struct {
+		about  string
+		ref    string
+		change LightChange
+		body   string
+	}{
+		{"un blanc plus chaud que ce que sait la lampe vise le plus proche", strip, LightChange{Mirek: 500, Fade: 2 * time.Second}, `{"color_temperature":{"mirek":454},"dynamics":{"duration":2000}}`},
+		{"un groupe ne dit pas ses limites : le blanc part tel quel", group, LightChange{Mirek: 500}, `{"color_temperature":{"mirek":500}}`},
+		{"un cran plus sombre", group, LightChange{Brighter: -10}, `{"dimming_delta":{"action":"down","brightness_delta":10}}`},
+		{"un cran plus chaud", strip, LightChange{Warmer: 50}, `{"color_temperature_delta":{"action":"up","mirek_delta":50}}`},
+		{"un cran plus froid", strip, LightChange{Warmer: -25}, `{"color_temperature_delta":{"action":"down","mirek_delta":25}}`},
+		{"une lampe récente joue ses effets par effects_v2", strip, LightChange{On: &on, Effect: "cosmos"}, `{"effects_v2":{"action":{"effect":"cosmos"}},"on":{"on":true}}`},
+		{"et les arrête par là aussi", strip, LightChange{Effect: effectNone}, `{"effects_v2":{"action":{"effect":"no_effect"}}}`},
+		{"une lampe plus ancienne, par effects", lamp, LightChange{Effect: "candle"}, `{"effects":{"effect":"candle"}}`},
+		{"un seul battement", lamp, LightChange{Flash: &LightFlash{}}, `{"alert":{"action":"breathe"}}`},
+		{"un clignotement dans la couleur de la lampe", lamp, LightChange{Flash: &LightFlash{Seconds: 5}}, `{"signaling":{"duration":5000,"signal":"on_off"}}`},
+	} {
+		if err := bridge.Set(ctx, sent.ref, sent.change); err != nil {
+			t.Fatalf("%s : %v", sent.about, err)
+		}
+		if body := fake.put(sent.ref); body != sent.body {
+			t.Errorf("%s : %s, attendu %s", sent.about, body, sent.body)
+		}
+	}
+	var signal struct {
+		Signaling struct {
+			Signal   string `json:"signal"`
+			Duration int    `json:"duration"`
+			Color    []struct {
+				XY struct{ X, Y float64 } `json:"xy"`
+			} `json:"color"`
+		} `json:"signaling"`
+	}
+	for count, wanted := range map[int]string{1: "on_off_color", 2: "alternating"} {
+		colors := []string{"#ff0000", "#0000ff"}[:count]
+		if err := bridge.Set(ctx, group, LightChange{Flash: &LightFlash{Seconds: 10, Colors: colors}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(fake.put(group)), &signal); err != nil {
+			t.Fatal(err)
+		}
+		if signal.Signaling.Signal != wanted || signal.Signaling.Duration != 10000 || len(signal.Signaling.Color) != count || math.Abs(signal.Signaling.Color[0].XY.X-0.64) > 0.005 {
+			t.Errorf("clignotement à %d couleur(s) : %+v", count, signal.Signaling)
+		}
+	}
+	if err := bridge.Recall(ctx, fakeScene, SceneRecall{Lively: true, Brightness: 40, Fade: 3 * time.Second}); err != nil {
+		t.Fatal(err)
+	}
+	if body := fake.put("scene/" + fakeScene); body != `{"recall":{"action":"dynamic_palette","dimming":{"brightness":40},"duration":3000}}` {
+		t.Errorf("rappel d'une scène animée : %s", body)
+	}
+}
+
+// Ce que le pont refuserait ne part pas.
+func TestLightChangesAreCheckedBeforeTheyLeave(t *testing.T) {
+	low, high := 0, 101
+	for about, change := range map[string]LightChange{
+		"rien":                         {},
+		"luminosité nulle":             {Brightness: &low},
+		"luminosité au-delà de 100":    {Brightness: &high},
+		"couleur mal écrite":           {Color: "rouge"},
+		"blanc trop froid":             {Mirek: 100},
+		"blanc trop chaud":             {Mirek: 501},
+		"couleur et blanc à la fois":   {Color: "#ff0000", Mirek: 300},
+		"fondu de plus de dix minutes": {Mirek: 300, Fade: 11 * time.Minute},
+		"cran trop grand":              {Brighter: 101},
+		"effet inventé":                {Effect: "disco"},
+		"clignotement trop long":       {Flash: &LightFlash{Seconds: 61}},
+		"trois couleurs":               {Flash: &LightFlash{Seconds: 5, Colors: []string{"#ff0000", "#00ff00", "#0000ff"}}},
+		"battement coloré":             {Flash: &LightFlash{Colors: []string{"#ff0000"}}},
+	} {
+		if change.check() == nil {
+			t.Errorf("%s : devrait être refusé", about)
+		}
+	}
+	level := 50
+	for about, change := range map[string]LightChange{
+		"luminosité et couleur": {Brightness: &level, Color: "#00ff88", Fade: maxLightFade},
+		"blanc":                 {Mirek: maxMirek},
+		"arrêt d'un effet":      {Effect: effectNone},
+		"un battement":          {Flash: &LightFlash{}},
+	} {
+		if err := change.check(); err != nil {
+			t.Errorf("%s : %v", about, err)
+		}
 	}
 }
 

@@ -42,8 +42,12 @@ export function MacroIcon({ macro, active }: { macro: MacroShape; active?: boole
   if (macro.kind === "media" && macro.media) return <Glyph name={MEDIA_KEYS[macro.media].icon} />;
   if (macro.kind === "folder") return <Glyph name="folder" />;
   if (macro.kind === "rest") return <Glyph name="moon" />;
-  if (macro.kind === "light") return <IconMark value="icon:bulb" outline={!active} />;
+  // Un bouton qui ne fait qu'allumer montre l'ampoule pleine, celui qui éteint l'ampoule en trait.
+  if (macro.kind === "light") return <IconMark value="icon:bulb" outline={macro.lightMode ? macro.lightMode === "off" : !active} />;
   if (macro.kind === "glow") return <Glyph name="lamp" />;
+  if (macro.kind === "dim") return <IconMark value="icon:sun" outline={macro.shift === "darker" || macro.shift === "cooler"} />;
+  if (macro.kind === "effect") return <IconMark value="icon:flame" outline={!active} />;
+  if (macro.kind === "flash") return <Glyph name="zap" />;
   if (macro.kind === "mixer") return <Glyph name="sliders" />;
   if (macro.kind === "choice") return <Glyph name="headphones" />;
   return "";
@@ -57,7 +61,7 @@ interface FaceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 // Un bouton sans icône ne peut pas n'afficher que son icône : il garde son libellé.
 function hasIcon(macro: MacroShape) {
-  return Boolean(macro.image) || isDrawable(macro.icon) || (macro.kind === "app" && Boolean(macro.app)) || (macro.kind === "media" && Boolean(macro.media)) || macro.kind === "folder" || macro.kind === "rest" || macro.kind === "light" || macro.kind === "glow" || macro.kind === "mixer" || macro.kind === "choice";
+  return Boolean(macro.image) || isDrawable(macro.icon) || (macro.kind === "app" && Boolean(macro.app)) || (macro.kind === "media" && Boolean(macro.media)) || macro.kind === "folder" || macro.kind === "rest" || macro.kind === "light" || macro.kind === "glow" || macro.kind === "dim" || macro.kind === "effect" || macro.kind === "flash" || macro.kind === "mixer" || macro.kind === "choice";
 }
 
 // L'affichage qu'un bouton peut tenir : sans icône, pas d'icône seule ; et seule une
