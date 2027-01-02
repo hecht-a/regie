@@ -38,9 +38,18 @@ type Server struct {
 	token   string
 	port    string
 	assets  fs.FS
-	ipLinks bool   // liens de liaison par adresse IP plutôt que par nom en .local
-	logPath string // journal du serveur ; vide en mode démo
+	ipLinks bool         // liens de liaison par adresse IP plutôt que par nom en .local
+	logPath string       // journal du serveur ; vide en mode démo
+	https   *httpsAccess // connexion sécurisée ; nil : elle n'a pas pu s'ouvrir
 }
+
+// httpsAccess est ce que le serveur sait de sa connexion sécurisée.
+type httpsAccess struct {
+	identity *tlsIdentity
+	port     string
+}
+
+const authorityPath = "/https/ca.crt"
 
 func (s *Server) Handler() http.Handler {
 	if s.updater == nil {
@@ -48,6 +57,10 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /", s.login(http.FileServerFS(s.assets)))
+	// Sans contrôle d'accès : ce certificat est public par nature, et Safari doit pouvoir le
+	// télécharger hors de l'appli installée, qui seule détient le code d'accès.
+	mux.HandleFunc("GET "+authorityPath, s.authorityCertificate)
+	mux.HandleFunc("GET /api/https", s.protect(s.httpsState))
 	mux.HandleFunc("GET /api/events", s.protect(s.events))
 	mux.HandleFunc("GET /api/info", s.protect(s.info))
 	mux.HandleFunc("POST /api/set", s.protect(s.set))
@@ -106,7 +119,7 @@ func (s *Server) login(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.validToken(r.URL.Query().Get(tokenParam)) {
 			http.SetCookie(w, &http.Cookie{
-				Name: tokenCookie, Value: s.token, Path: "/", HttpOnly: true,
+				Name: tokenCookie, Value: s.token, Path: "/", HttpOnly: true, Secure: r.TLS != nil,
 				SameSite: http.SameSiteStrictMode, MaxAge: int(cookieLifetime.Seconds()),
 			})
 		}
@@ -701,6 +714,52 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string][]pairingLink{"links": links})
+}
+
+// authorityCertificate donne le certificat de l'autorité de Régie, à installer sur l'appareil.
+func (s *Server) authorityCertificate(w http.ResponseWriter, _ *http.Request) {
+	if s.https == nil {
+		http.Error(w, "connexion sécurisée indisponible", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-x509-ca-cert")
+	w.Header().Set("Content-Disposition", `attachment; filename="regie-ca.crt"`)
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(s.https.identity.authorityPEM)
+}
+
+type httpsState struct {
+	Available   bool   `json:"available"`             // le serveur écoute en HTTPS
+	Secure      bool   `json:"secure"`                // cette requête est arrivée en HTTPS
+	URL         string `json:"url,omitempty"`         // la même page en HTTPS, code d'accès compris
+	Certificate string `json:"certificate,omitempty"` // où télécharger le certificat de l'autorité
+}
+
+// httpsState dit à un appareil déjà relié comment passer en connexion sécurisée. Le lien
+// porte le code d'accès : l'appareil le détient déjà, dans son cookie.
+func (s *Server) httpsState(w http.ResponseWriter, r *http.Request) {
+	state := httpsState{Secure: r.TLS != nil}
+	if s.https != nil {
+		state.Available = true
+		state.Certificate = authorityPath
+		state.URL = fmt.Sprintf("https://%s/?%s=%s", net.JoinHostPort(s.secureHost(r.Host), s.https.port), tokenParam, s.token)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(state)
+}
+
+// secureHost garde le nom par lequel l'appareil joint déjà le PC, si le certificat vaut pour
+// lui ; sinon, le nom du PC en .local.
+func (s *Server) secureHost(requested string) string {
+	host := requested
+	if name, _, err := net.SplitHostPort(requested); err == nil {
+		host = name
+	}
+	if s.https.identity.covers(host) {
+		return host
+	}
+	return s.https.identity.leaf.DNSNames[0]
 }
 
 // pairingHosts donne l'adresse à ouvrir sur les autres appareils : le nom du PC en

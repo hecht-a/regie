@@ -20,6 +20,7 @@ import ClickSpark from "./bits/ClickSpark";
 import { usePressSpread } from "./hooks/usePressSpread";
 import { useSlipCancel } from "./hooks/useSlipCancel";
 import { useCalm } from "./hooks/useCalm";
+import { useWakeLock } from "./hooks/useWakeLock";
 import { useConsoleLayout, useMediaQuery } from "./hooks/useMediaQuery";
 import { classes } from "./lib/format";
 import { releaseHeldMacros } from "./macros";
@@ -99,6 +100,7 @@ export function App() {
   // Sur tablette : un bandeau en bas, pour la navigation et le lecteur. La colonne de boutons
   // à droite de la console ne s'affiche plus que sur demande ; sur téléphone, rien ne change.
   const wide = useConsoleLayout();
+  useWakeLock();
   const macroColumn = useStore(state => state.consoleMacros);
   const besideConsole = !wide || macroColumn;
   // Sur tablette, Applications, Scènes et Réglages sont des pages : elles prennent la place

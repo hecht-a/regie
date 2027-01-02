@@ -1,9 +1,10 @@
 import { BUTTON_SHAPES, BUTTON_STYLES } from "../../lib/look";
 import { canBeShortcut, shortcutSlots, toggledShortcuts } from "../../lib/shortcuts";
+import { wakeLockAvailable } from "../../hooks/useWakeLock";
 import { SHORTCUT_COUNTS, useStore, type IconStroke, type RestExit, type Skin, type Theme, type UiFont } from "../../store";
 import type { Macro, MacroShape } from "../../types";
 import { sweep } from "../../lib/transition";
-import { setAnimations, setConsoleMacros, setFont, setIconStroke, setLayoutLock, setPadShape, setPadStyle, setRestAurora, setRestDelay, setRestExit, setResting, setShortcutCount, setShortcuts, setSkin, setStripPlayer, setTheme } from "../../ui";
+import { setAnimations, setAwake, setConsoleMacros, setFont, setIconStroke, setLayoutLock, setPadShape, setPadStyle, setRestAurora, setRestDelay, setRestExit, setResting, setShortcutCount, setShortcuts, setSkin, setStripPlayer, setTheme } from "../../ui";
 import { SwitchLine } from "../Controls";
 import { Glyph } from "../Glyph";
 import { MacroFace } from "../MacroButton";
@@ -94,6 +95,8 @@ export function InterfacePanel() {
   const animations = useStore(state => state.animations);
   const skin = useStore(state => state.skin);
   const restAurora = useStore(state => state.restAurora);
+  const awake = useStore(state => state.awake);
+  const canStayAwake = wakeLockAvailable();
   return (
     <div className="interface-panel">
       <p className="settings-hint">Ces réglages valent pour cet appareil seulement.</p>
@@ -202,8 +205,18 @@ export function InterfacePanel() {
           ))}
         </div>
       </div>
+      <SwitchLine
+        id="keep-awake"
+        title="Garder l'écran allumé"
+        detail={canStayAwake
+          ? "Tant que Régie est affichée, cet appareil ne se met pas en veille"
+          : "Demande une page sécurisée : voir « Connexion sécurisée » dans les réglages de Régie (la roue)"}
+        checked={awake && canStayAwake}
+        disabled={!canStayAwake}
+        onChange={setAwake}
+      />
       <SwitchLine id="rest-aurora" title="Fond animé de l'écran de repos" detail="Une aurore à la teinte de la pochette, qui s'avive avec le son ; elle suit le réglage « Animations »" checked={restAurora} disabled={!animations} onChange={setRestAurora} />
-      <p className="settings-hint">L'écran de repos s'assombrit et montre l'heure, le morceau en cours et les raccourcis du bandeau, qui agissent sans le quitter. Un glissé vers le haut le referme : un appui égaré n'y fait rien. Il ne peut pas empêcher la tablette de se mettre en veille : pour qu'il reste affiché, règle son verrouillage automatique sur « Jamais ». Un bouton du pavé peut aussi l'afficher (action « Écran de repos »).</p>
+      <p className="settings-hint">L'écran de repos s'assombrit et montre l'heure, le morceau en cours et les raccourcis du bandeau, qui agissent sans le quitter. Un glissé vers le haut le referme : un appui égaré n'y fait rien. Pour qu'il reste affiché, allume « Garder l'écran allumé » ci-dessus, ou règle le verrouillage automatique de la tablette sur « Jamais ». Un bouton du pavé peut aussi l'afficher (action « Écran de repos »).</p>
       <p className="settings-hint">Un bouton peut garder son propre style ou sa propre forme : dans son éditeur, à l'étape « Apparence », sous « Plus d'options ». La palette de couleurs se choisit page par page, sur le pavé, depuis « Organiser ».</p>
       <p className="settings-hint">Plus le trait est épais, mieux une icône se lit de loin ; trop épais, les petites se bouchent. Un émoji choisi à la place d'une icône ne change pas.</p>
     </div>

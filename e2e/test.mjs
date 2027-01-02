@@ -4140,6 +4140,94 @@ check("les volets se trouvent aussi par leur nom", await seekPick("effets pref",
 await tap("#lib-scenes");
 await sleep(400);
 
+// Version 0.43.0 : connexion sécurisée et écran qui reste allumé
+section("Connexion sécurisée");
+const httpsView = () => evaluate(`(status => ({
+  state: status?.dataset.https ?? "",
+  steps: document.querySelectorAll("#https-steps li").length,
+  certificate: document.getElementById("https-certificate")?.getAttribute("href") ?? "",
+  link: document.getElementById("https-open")?.getAttribute("href") ?? "",
+}))(document.getElementById("https-status"))`);
+const awakeView = () => evaluate(`(toggle => ({
+  on: toggle.getAttribute("aria-checked") === "true" || toggle.checked === true,
+  disabled: toggle.disabled,
+  held: window.__held ?? -1,
+  stored: localStorage.getItem("regie-awake"),
+}))(document.getElementById("keep-awake"))`);
+const showAwake = async () => {
+  await openRubric("interface");
+  await sleep(500);
+  await evaluate(`document.getElementById("keep-awake").closest(".switch-line").scrollIntoView({ block: "center" })`);
+  await sleep(250);
+};
+await tap("#settings-open");
+await sleep(600);
+check("sur le PC lui-même, la page est déjà sécurisée : rien à installer", (await httpsView()).state === "local" && (await httpsView()).steps === 0, await httpsView());
+const authority = await evaluate(`fetch("/https/ca.crt", { credentials: "omit" }).then(async response => ({ status: response.status, type: response.headers.get("Content-Type"), body: await response.text() }))`);
+check("le certificat de l'autorité se télécharge sans code d'accès, sans sa clé",
+  authority.status === 200 && authority.type === "application/x-x509-ca-cert" && authority.body.startsWith("-----BEGIN CERTIFICATE-----") && !authority.body.includes("PRIVATE"), { status: authority.status, type: authority.type });
+// Comme sur une tablette jointe en HTTP : page non sécurisée, pas de verrou d'écran.
+await page.send("Page.enable");   // sans quoi les scripts ci-dessous ne sont pas injectés
+const plainPage = await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `
+  Object.defineProperty(window, "isSecureContext", { get: () => false, configurable: true });
+  try { delete Navigator.prototype.wakeLock; } catch {}
+` });
+await evaluate(`localStorage.setItem("regie-shortcut-count", "4")`);
+await page.reload();
+await hidePairing();
+await sleep(600);
+await tap("#settings-open");
+await sleep(600);
+const guide = await httpsView();
+check("sur une page non sécurisée, les étapes d'installation s'affichent", guide.state === "steps" && guide.steps === 5 && guide.certificate === "/https/ca.crt", { state: guide.state, steps: guide.steps });
+const carried = (() => {
+  const at = guide.link.indexOf("#reglages=");
+  if (at < 0) return null;
+  return { secure: guide.link.startsWith("https://"), keyed: /[?&]k=[A-Za-z0-9]+/.test(guide.link.slice(0, at)), settings: JSON.parse(decodeURIComponent(guide.link.slice(at + "#reglages=".length))) };
+})();
+check("le lien sécurisé garde le code d'accès et emporte les réglages de l'appareil", carried?.secure === true && carried.keyed && carried.settings["regie-shortcut-count"] === "4", carried?.settings);
+await showAwake();
+check("« Garder l'écran allumé » est grisé tant que la page n'est pas sécurisée", (await awakeView()).disabled && !(await awakeView()).on, await awakeView());
+await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: plainPage.identifier });
+// La page d'arrivée range les réglages apportés par le lien, et seulement ceux qu'elle connaît.
+const lockedPage = await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `
+  window.__held = 0;
+  Object.defineProperty(Navigator.prototype, "wakeLock", { configurable: true, get: () => ({ request: async () => {
+    window.__held++;
+    const lock = { released: false, release: async () => { if (!lock.released) { lock.released = true; window.__held--; } } };
+    return lock;
+  } }) });
+` });
+await evaluate(`localStorage.removeItem("regie-shortcut-count")`);
+await page.navigate(`${pageUrl.split("#")[0]}#reglages=${encodeURIComponent(JSON.stringify({ "regie-shortcut-count": "3", "inconnu": "x", "regie-skin": 12 }))}`);
+await page.reload();   // même page, seule l'ancre change : sans rechargement, rien ne serait relu
+await hidePairing();
+await sleep(600);
+const arrived = await evaluate(`({ count: localStorage.getItem("regie-shortcut-count"), unknown: localStorage.getItem("inconnu"), skin: localStorage.getItem("regie-skin"), hash: location.hash })`);
+check("la page d'arrivée reprend les réglages du lien et efface l'ancre", arrived.count === "3" && arrived.unknown === null && arrived.skin === null && arrived.hash === "", arrived);
+await evaluate(`localStorage.removeItem("regie-shortcut-count")`);
+await showAwake();
+check("l'écran suit la veille de l'appareil tant que rien n'est demandé", !(await awakeView()).on && (await awakeView()).held === 0, await awakeView());
+await tap("#keep-awake");
+await sleep(400);
+check("l'interrupteur retient l'écran allumé", (await awakeView()).on && (await awakeView()).held === 1 && (await awakeView()).stored === "1", await awakeView());
+await page.reload();
+await hidePairing();
+await sleep(700);
+check("au rechargement, l'écran est de nouveau retenu", await evaluate(`window.__held`) === 1);
+await showAwake();
+await tap("#keep-awake");
+await sleep(400);
+check("éteint, l'interrupteur rend la veille à l'appareil", !(await awakeView()).on && (await awakeView()).held === 0 && (await awakeView()).stored === "0", await awakeView());
+await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: lockedPage.identifier });
+await evaluate(`localStorage.removeItem("regie-awake")`);
+await page.reload();
+await hidePairing();
+await sleep(600);
+check("la recherche mène à la connexion sécurisée", await seekPick("https", "Connexion sécurisée (HTTPS)") && (await httpsView()).state === "local", await httpsView());
+await tap("#pad-toggle");
+await sleep(400);
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

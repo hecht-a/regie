@@ -130,6 +130,7 @@ export interface AppState {
   layoutLock: boolean;                // sur cet appareil, ni rangement du pavé ni réorganisation des voies
   animations: boolean;                // sur cet appareil, les effets animés : étincelles, lumières, textes, réglages élastiques
   restAurora: boolean;                // sur cet appareil, le fond animé de l'écran de repos
+  awake: boolean;                     // sur cet appareil, l'écran reste allumé tant que Régie est affichée
   openFolders: number[];              // dossiers ouverts sur cet appareil : chacun montre ses boutons dans un cadre
   pinned: PinnedChannel | null;       // voie qui reste au bord gauche de la console, sur cet appareil
   restDelay: number;                  // minutes sans appui avant l'écran de repos, sur cet appareil ; 0 : jamais
@@ -195,6 +196,7 @@ let state: AppState = {
   layoutLock: readFlag(STORAGE_KEYS.layoutLock),
   animations: readFlagOn(STORAGE_KEYS.animations),
   restAurora: readFlagOn(STORAGE_KEYS.restAurora),
+  awake: readFlag(STORAGE_KEYS.awake),
   openFolders: storedIds(STORAGE_KEYS.openFolders) ?? [],
   pinned: storedPinned(),
   restDelay: storedRestDelay(),

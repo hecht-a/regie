@@ -170,6 +170,10 @@ export function setAnimations(animations: boolean) {
   setState({ animations });
 }
 
+export function setAwake(awake: boolean) {
+  storeFlag(STORAGE_KEYS.awake, awake);
+  setState({ awake });
+}
 export function setRestAurora(restAurora: boolean) {
   storeFlag(STORAGE_KEYS.restAurora, restAurora);
   setState({ restAurora });

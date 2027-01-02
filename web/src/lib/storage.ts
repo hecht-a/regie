@@ -23,6 +23,7 @@ export const STORAGE_KEYS = {
   openFolders: "regie-open-folders",
   animations: "regie-animations",
   restAurora: "regie-rest-aurora",
+  awake: "regie-awake",
 } as const;
 
 type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

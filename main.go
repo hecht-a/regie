@@ -26,11 +26,12 @@ import (
 var embedded embed.FS
 
 const (
-	appName       = "regie"
-	appTitle      = "Régie"
-	legacyAppName = "voicemeeter-remote-web" // nom du dossier de données avant le renommage
-	defaultListen = ":8787"
-	tokenLength   = 10
+	appName          = "regie"
+	appTitle         = "Régie"
+	legacyAppName    = "voicemeeter-remote-web" // nom du dossier de données avant le renommage
+	defaultListen    = ":8787"
+	defaultListenTLS = ":8788"
+	tokenLength      = 10
 
 	listenRetries    = 50
 	listenRetryPause = 200 * time.Millisecond
@@ -47,6 +48,7 @@ func main() {
 
 func run() error {
 	listen := flag.String("listen", defaultListen, "adresse d'écoute")
+	listenTLS := flag.String("listen-tls", defaultListenTLS, "adresse d'écoute en HTTPS ; vide : pas de connexion sécurisée")
 	demo := flag.Bool("demo", false, "simule Voicemeeter Potato (pour essayer l'interface)")
 	background := flag.Bool("background", false, "démarre sans ouvrir le navigateur")
 	install := flag.Bool("install", false, "lance la télécommande à chaque ouverture de session Windows")
@@ -165,14 +167,23 @@ func run() error {
 		quit:      stop,
 	})
 
+	secure, secureListener := openHTTPS(directory, *listenTLS, *afterUpdate)
 	server := &http.Server{
-		Handler:           (&Server{hub: hub, updater: updater, token: token, port: port, assets: assets, ipLinks: *ipLinks, logPath: logPath}).Handler(),
+		Handler:           (&Server{hub: hub, updater: updater, token: token, port: port, assets: assets, ipLinks: *ipLinks, logPath: logPath, https: secure}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {
 		<-ctx.Done()
 		_ = server.Close()
 	}()
+	if secureListener != nil {
+		// Le même serveur répond sur les deux ports : Close les ferme ensemble.
+		go func() {
+			if err := server.Serve(secureListener); !errors.Is(err, http.ErrServerClosed) {
+				log.Printf("connexion sécurisée interrompue : %v", err)
+			}
+		}()
+	}
 	log.Printf("à l'écoute sur %s", listener.Addr())
 	if showInterface {
 		openBrowser(localURL)
@@ -182,6 +193,36 @@ func run() error {
 	}
 	<-hub.done
 	return nil
+}
+
+// openHTTPS prépare la connexion sécurisée. C'est un plus : si le certificat ne peut pas être
+// créé ou que le port est pris, Régie démarre quand même, en HTTP seul, et le journal dit pourquoi.
+func openHTTPS(directory, address string, afterUpdate bool) (*httpsAccess, net.Listener) {
+	if address == "" {
+		return nil, nil
+	}
+	_, port, err := net.SplitHostPort(address)
+	if err != nil {
+		log.Printf("connexion sécurisée indisponible : adresse d'écoute invalide : %v", err)
+		return nil, nil
+	}
+	identity, err := loadTLSIdentity(directory, localTLSHosts(), time.Now())
+	if err != nil {
+		log.Printf("connexion sécurisée indisponible : %v", err)
+		return nil, nil
+	}
+	listener, err := newTLSListener(address, identity)
+	// Après une mise à jour, l'ancienne version met un instant à libérer le port.
+	for attempt := 0; err != nil && afterUpdate && attempt < listenRetries; attempt++ {
+		time.Sleep(listenRetryPause)
+		listener, err = newTLSListener(address, identity)
+	}
+	if err != nil {
+		log.Printf("connexion sécurisée indisponible : %v", err)
+		return nil, nil
+	}
+	log.Printf("connexion sécurisée à l'écoute sur %s", listener.Addr())
+	return &httpsAccess{identity: identity, port: port}, listener
 }
 
 func reportAutostart(err error, success string) error {

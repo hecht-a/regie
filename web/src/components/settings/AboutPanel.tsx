@@ -5,6 +5,7 @@ import { useStore } from "../../store";
 import type { AutostartState, Check, UpdateStatus } from "../../types";
 import { report, showToast } from "../../ui";
 import { Toggle } from "../Controls";
+import { SecureAccess } from "./SecureAccess";
 
 function describeUpdate(update: UpdateStatus) {
   const current = `Version ${update.current}`;
@@ -193,6 +194,7 @@ export function AboutPanel() {
         </button>
       </div>
       <Autostart />
+      <SecureAccess />
       <h3>Voicemeeter</h3>
       <p className="settings-hint">À utiliser quand un périphérique audio a décroché. Le son se coupe un instant.</p>
       <button
