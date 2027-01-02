@@ -29,6 +29,11 @@ export type Theme = "auto" | "dark" | "light";
 export const THEMES: readonly Theme[] = ["auto", "dark", "light"];
 const storedTheme = () => THEMES.find(theme => theme === readStored(STORAGE_KEYS.theme)) ?? "auto";
 
+// Habillage : celui de Régie, ou le verre (panneaux translucides sur un fond coloré).
+export type Skin = "regie" | "glass";
+export const SKINS: readonly Skin[] = ["regie", "glass"];
+const storedSkin = () => SKINS.find(skin => skin === readStored(STORAGE_KEYS.skin)) ?? "regie";
+
 // Police de l'interface : celle de Régie, ou celle du système.
 export type UiFont = "regie" | "system";
 export const UI_FONTS: readonly UiFont[] = ["regie", "system"];
@@ -123,6 +128,7 @@ export interface AppState {
   restDelay: number;                  // minutes sans appui avant l'écran de repos, sur cet appareil ; 0 : jamais
   resting: boolean;                   // l'écran de repos est affiché
   theme: Theme;                       // sur cet appareil
+  skin: Skin;                         // sur cet appareil
   font: UiFont;                       // sur cet appareil
   shortcuts: number[] | null;         // raccourcis du bandeau, sur cet appareil ; nul : les premiers
   shortcutCount: number;              // emplacements de raccourci du bandeau, sur cet appareil
@@ -186,6 +192,7 @@ let state: AppState = {
   restDelay: storedRestDelay(),
   resting: false,
   theme: storedTheme(),
+  skin: storedSkin(),
   font: storedFont(),
   shortcuts: storedShortcuts(),
   shortcutCount: storedShortcutCount(),

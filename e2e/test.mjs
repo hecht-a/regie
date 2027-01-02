@@ -3708,6 +3708,47 @@ await sleep(400);
 check("sous l'écran de repos la page est noire, puis retrouve son fond", fixDarkPage === "true|rgb(0, 0, 0)|rgb(0, 0, 0)"
   && await evaluate(`document.documentElement.dataset.resting ?? ""`) === "", fixDarkPage);
 
+// Version 0.38.0 : habillage « Verre » (panneaux de verre sur les couleurs de la pochette).
+section("Habillage Verre");
+const glassLoaded = () => evaluate(`performance.getEntriesByType("resource").some(entry => /glass-layer/.test(entry.name))`);
+const glassState = () => evaluate(`({
+  skin: document.documentElement.dataset.skin,
+  backdrop: document.querySelectorAll(".glass-backdrop").length,
+  hosts: document.querySelectorAll("[data-glass-host]").length,
+  ready: document.querySelectorAll("[data-glass-host][data-glass-ready]").length,
+  stored: localStorage.getItem("regie-skin"),
+  chosen: document.querySelector('#skins [aria-checked="true"]')?.dataset.skinChoice ?? null,
+})`);
+const toInterface = async () => {
+  if (!(await evaluate(isOpen("settings")))) await tap("#settings-open");
+  await sleep(500);
+  await tap("#settings [data-settings-tab='interface']");
+  await sleep(300);
+  await evaluate(`document.getElementById("skins").scrollIntoView({ block: "center" })`);
+};
+await toInterface();
+const plainSkin = await glassState();
+check("d'origine, l'habillage est celui de Régie, et le verre n'est pas même chargé",
+  plainSkin.skin === "regie" && plainSkin.chosen === "regie" && plainSkin.backdrop === 0 && plainSkin.hosts === 0 && plainSkin.stored === null && !(await glassLoaded()), plainSkin);
+await tap('#skins [data-skin-choice="glass"]');
+await sleep(2800);
+const glassSkin = await glassState();
+check("« Verre » pose un fond coloré, met le rail et le bandeau en verre, et le choix est retenu",
+  glassSkin.skin === "glass" && glassSkin.chosen === "glass" && glassSkin.backdrop === 1 && glassSkin.hosts >= 2 && glassSkin.ready >= 2 && glassSkin.stored === "glass"
+  && await glassLoaded() && (await slidesSideways()).length === 0, glassSkin);
+check("le fond prend quatre teintes, et le rail flotte, détaché du bord", await evaluate(`["--blob-1", "--blob-2", "--blob-3", "--blob-4"].every(name => /^\\d+, \\d+, \\d+$/.test(document.querySelector(".glass-backdrop").style.getPropertyValue(name)))`)
+  && await evaluate(`document.querySelector(".rail").getBoundingClientRect().left`) >= 8);
+await tap("#pad-toggle");
+await sleep(2800);
+const glassPad = await glassState();
+check("sur le pavé, les boutons et les tuiles sont en verre", glassPad.ready > glassSkin.ready
+  && await evaluate(`document.querySelectorAll("#macro-list .macro[data-glass-ready], #macro-list .macro-live[data-glass-ready]").length`) >= 1, [glassSkin, glassPad]);
+await toInterface();
+await tap('#skins [data-skin-choice="regie"]');
+await sleep(900);
+const backSkin = await glassState();
+check("revenir à « Régie » retire le fond et le verre", backSkin.skin === "regie" && backSkin.backdrop === 0 && backSkin.hosts === 0 && backSkin.stored === "regie", backSkin);
+
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);
 

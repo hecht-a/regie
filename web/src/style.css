@@ -3188,3 +3188,72 @@ html[data-motion="on"] :is(button.macro, .live-scenes button, .choice-options bu
 
 /* Un morceau qui vient de changer place sa barre d'un coup. */
 [data-fresh] :is(.live-progress-bar, .strip-progress-bar) span, [data-fresh] .seek-knob { transition: none; }
+
+/* Habillage « Verre » (v0.38.0) : des panneaux translucides sur un fond aux couleurs de la
+   pochette. Les surfaces passent par les variables de Régie, rendues translucides ; le verre
+   lui-même est dessiné par le dossier glass (une lentille WebGL), et ce qui suit est son allure
+   de repli, la même en CSS, tant qu'il n'a pas dessiné ou sans WebGL2. */
+:root[data-skin="glass"] {
+  --bg: #0b0d12;
+  --rail-bg: rgba(22, 26, 34, 0.4);
+  --bar: rgba(22, 26, 34, 0.4);
+  --hair: rgba(255, 255, 255, 0.1);
+  --group: rgba(22, 26, 34, 0.28);
+  --panel: rgba(22, 26, 34, 0.46);
+  --strip: rgba(22, 26, 34, 0.38);
+  --control: rgba(255, 255, 255, 0.1);
+  --groove: rgba(0, 0, 0, 0.36);
+  --line: rgba(255, 255, 255, 0.14);
+  --muted: rgba(233, 237, 242, 0.68);
+  --glass-blur: blur(28px) saturate(1.6);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.26), inset 0 0 0 1px rgba(255, 255, 255, 0.09), 0 8px 26px rgba(0, 0, 0, 0.2);
+  --blob-alpha: 0.72;
+}
+:root[data-skin="glass"][data-theme="light"] {
+  --bg: #e6ebf3;
+  --rail-bg: rgba(255, 255, 255, 0.5);
+  --bar: rgba(255, 255, 255, 0.5);
+  --hair: rgba(255, 255, 255, 0.5);
+  --group: rgba(255, 255, 255, 0.34);
+  --panel: rgba(255, 255, 255, 0.58);
+  --strip: rgba(255, 255, 255, 0.48);
+  --control: rgba(255, 255, 255, 0.55);
+  --groove: rgba(20, 30, 50, 0.16);
+  --line: rgba(20, 30, 50, 0.14);
+  --muted: rgba(27, 33, 41, 0.66);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.4), 0 8px 26px rgba(30, 40, 70, 0.12);
+  --blob-alpha: 0.5;
+}
+:root[data-skin="glass"] body { background: transparent; }
+.glass-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(52% 62% at 4% 92%, rgba(var(--blob-1), var(--blob-alpha)) 0%, rgba(var(--blob-1), 0) 72%),
+    radial-gradient(48% 58% at 66% -8%, rgba(var(--blob-2), var(--blob-alpha)) 0%, rgba(var(--blob-2), 0) 72%),
+    radial-gradient(46% 62% at 96% 82%, rgba(var(--blob-3), var(--blob-alpha)) 0%, rgba(var(--blob-3), 0) 72%),
+    radial-gradient(36% 44% at 26% -4%, rgba(var(--blob-4), calc(var(--blob-alpha) * 0.6)) 0%, rgba(var(--blob-4), 0) 72%),
+    var(--bg);
+}
+/* Le verre de repli : flou de ce qui passe derrière, reflet sur le bord. */
+:root[data-skin="glass"] :is(.rail, .player-strip, .macro-live, .toggle.macro, .strip-tile, .folder-frame) {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge);
+}
+:root[data-skin="glass"] :is(.macro-cell .macro-live, .macro-cell .toggle.macro, .strip-tile) { border-radius: 22px; }
+@media (min-width: 720px) {
+  /* Le rail et le bandeau flottent, détachés des bords. */
+  :root[data-skin="glass"] .rail { margin: 10px 0 10px calc(env(safe-area-inset-left) + 10px); padding: 8px 0 10px; width: 78px; border: 0; border-radius: 28px; }
+  :root[data-skin="glass"] .rail-item[aria-current="page"] { background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+  :root[data-skin="glass"] .player-strip { margin: 0 calc(env(safe-area-inset-right) + 14px) max(12px, env(safe-area-inset-bottom)) 14px; min-height: 68px; padding: 8px 12px; border: 0; border-radius: 34px; }
+}
+/* Sur le verre, l'échelle des niveaux et les groupes de voies laissent voir le fond. */
+:root[data-skin="glass"] .scale { background: transparent; }
+:root[data-skin="glass"] .group { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1); }
+/* Le choix de l'habillage : un nom, et ce qu'il change en une ligne. */
+.look-choices.skin-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.skin-choices button { display: grid; gap: 4px; align-content: center; padding: 12px 10px; }
+.skin-choices small { color: var(--muted); font-size: 12.5px; font-weight: 500; line-height: 1.25; }

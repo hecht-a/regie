@@ -11,6 +11,7 @@ import { appIconUrl, holdMacro, MEDIA_KEYS, pulseMacro, releaseMacro, switchMacr
 import { useStore } from "../store";
 import type { Macro, MacroShape } from "../types";
 import { setResting, showToast, toggleFolder } from "../ui";
+import { glassHost, Lens, useGlassSkin } from "./Lens";
 import { ActiveLight } from "./ActiveLight";
 import { Glyph, IconMark } from "./Glyph";
 import { FaderCell, ValueCell } from "./LiveCells";
@@ -74,6 +75,7 @@ export function MacroFace({ macro, label, active, ...attributes }: FaceProps) {
   const style = useStore(state => macro.style || state.padStyle);
   const shape = useStore(state => macro.shape || state.padShape);
   const display = displayOf(macro);
+  const glass = useGlassSkin();
   // Un titre de zone n'agit pas : il a l'allure d'un bouton plat, sans être pressable.
   if (macro.kind === "label") {
     return (
@@ -104,8 +106,10 @@ export function MacroFace({ macro, label, active, ...attributes }: FaceProps) {
       // Un mot trop long pour une case étroite s'écrit plus petit plutôt que d'être coupé.
       data-long={macro.label.split(/\s+/).some(word => word.length > MACRO_LONG_WORD)}
       {...colorProps(color)}
+      {...glassHost(glass)}
       {...attributes}
     >
+      <Lens material={color || active ? "tinted" : "clear"} />
       <span className="macro-icon"><MacroIcon macro={macro} active={active} /></span>
       <span className="macro-label">{label ?? macro.label}</span>
       {display === "live" && <MuteLive macro={macro} />}

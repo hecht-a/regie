@@ -3,6 +3,7 @@ import { currentPage, useStore, type Screen } from "../store";
 import { leavePages, openApps, openScenes, openSettings, showScreen } from "../ui";
 import { glide } from "../lib/transition";
 import { Glyph } from "./Glyph";
+import { glassHost, Lens, useGlassSkin } from "./Lens";
 
 // Rail de navigation, à gauche de l'écran sur tablette : une entrée par page. Un second
 // appui sur la page affichée ramène à la vue du dessous (la console, le plus souvent).
@@ -36,8 +37,10 @@ export function Rail() {
   // Chaque changement de page glisse dans le sens du rail.
   const show = (target: Screen) => () => glide(() => showScreen(page === target ? "console" : target));
   const toggle = (shown: boolean, open: () => void) => () => glide(shown ? leavePages : open);
+  const glass = useGlassSkin();
   return (
-    <nav className="rail" aria-label="Pages">
+    <nav className="rail" aria-label="Pages" {...glassHost(glass)}>
+      <Lens floating />
       <p className="rail-brand">Régie <span id="title" className="edition">{title}</span></p>
       <div className="rail-items">
         <Item id="nav-console" icon="sliders" current={page === "console"} onClick={show("console")}>Console</Item>

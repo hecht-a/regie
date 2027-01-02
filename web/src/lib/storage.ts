@@ -13,6 +13,7 @@ export const STORAGE_KEYS = {
   pinned: "regie-pinned",
   restDelay: "regie-rest-delay",
   theme: "regie-theme",
+  skin: "regie-skin",
   font: "regie-font",
   shortcuts: "regie-shortcuts",
   shortcutCount: "regie-shortcut-count",

@@ -15,6 +15,7 @@ import { Glyph } from "./Glyph";
 import { openSheet, report } from "../ui";
 import { TrackProgress } from "./TrackProgress";
 import { TrackTitle } from "./TrackTitle";
+import { glassHost, Lens, useGlassSkin } from "./Lens";
 
 // Cases du pavé qui ne sont pas des boutons : elles montrent une valeur en direct (le
 // morceau en cours, le niveau d'une voie, la charge du PC) ou portent un curseur (le
@@ -33,8 +34,10 @@ export function Shell({ macro, kind, cover, children }: { macro: Macro; kind: st
   const square = useStore(state => state.padShape === "square");
   // Sur un pavé teinté, la case l'est aussi : sa couleur en voile, pas en aplat.
   const tinted = useStore(state => state.padStyle === "tinted");
+  const glass = useGlassSkin();
   return (
-    <div ref={ref} className="macro-live" data-live={kind} data-style={tinted ? "tinted" : undefined} data-size={macro.size || undefined} data-shape={square ? "square" : undefined} data-palette={palette} data-cover={cover ? "" : undefined} style={cover ? { "--cover": cover } as CSSProperties : undefined} {...colorProps(macro.color)}>
+    <div ref={ref} className="macro-live" data-live={kind} data-style={tinted ? "tinted" : undefined} data-size={macro.size || undefined} data-shape={square ? "square" : undefined} data-palette={palette} data-cover={cover ? "" : undefined} style={cover ? { "--cover": cover } as CSSProperties : undefined} {...colorProps(macro.color)} {...glassHost(glass)}>
+      <Lens material={macro.color || cover ? "tinted" : "clear"} />
       {children}
     </div>
   );

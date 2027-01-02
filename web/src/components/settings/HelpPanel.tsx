@@ -64,6 +64,8 @@ export function HelpPanel() {
       <dd>Des étincelles partent du doigt sur les boutons du pavé, une lumière tourne autour de ce qui est allumé, les niveaux roulent d'une valeur à l'autre et le titre d'un morceau arrive mot à mot. L'écran de repos a un fond animé, teinté par la pochette et plus vif quand le son monte. Réglages → Interface : « Animations » coupe tout sur cet appareil, « Fond animé de l'écran de repos » ne coupe que le fond. Si l'appareil est réglé sur « Réduire les animations », Régie reste fixe sans rien changer.</dd>
       <dt>Passages d'une page à l'autre</dt>
       <dd>Les pages glissent dans le sens du rail, et leurs éléments arrivent l'un après l'autre. Pendant « Organiser », le bouton touché grandit jusqu'à devenir son aperçu dans l'éditeur, puis y retourne. Un changement de thème s'étend en cercle depuis le choix touché. Tout cela suit l'interrupteur « Animations » ; sur un navigateur trop ancien, les pages changent simplement d'un coup.</dd>
+      <dt>Habillage « Verre »</dt>
+      <dd>Réglages → Interface → Habillage. « Verre » remplace les surfaces pleines par des panneaux translucides, sur un fond qui prend les couleurs de la pochette du morceau en cours. Le thème clair ou sombre se choisit à part, juste en dessous. « Régie » rend l'habillage d'origine.</dd>
       <dt>Le son qui se voit</dt>
       <dd>Sur la page des liens, des points suivent chaque lien, plus lumineux et plus serrés quand le signal monte. Un bouton qui s'allume ou s'éteint change de couleur depuis l'endroit touché. Sur l'écran de repos, l'heure se déplace très lentement. Tout cela suit l'interrupteur « Animations ».</dd>
       <dt>Appui par erreur</dt>

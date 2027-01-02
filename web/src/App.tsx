@@ -6,6 +6,7 @@ import { LinkSheet } from "./components/LinkSheet";
 import { MacroPanel } from "./components/MacroPanel";
 import { Messages, ReorderBar } from "./components/Messages";
 import { Patch } from "./components/Patch";
+import { GlassBackdrop } from "./components/GlassBackdrop";
 import { ChannelMenu } from "./components/ChannelMenu";
 import { PlayerStrip } from "./components/PlayerStrip";
 import { Rail } from "./components/Rail";
@@ -64,6 +65,8 @@ function useTheme() {
   const theme = chosen === "auto" ? (lightDevice ? "light" : "dark") : chosen;
   // Posé avant l'affichage : le passage animé d'un thème à l'autre photographie l'écran juste après.
   useLayoutEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  const skin = useStore(state => state.skin);
+  useLayoutEffect(() => { document.documentElement.dataset.skin = skin; }, [skin]);
   const font = useStore(state => state.font);
   useEffect(() => { document.documentElement.dataset.font = font; }, [font]);
 }
@@ -90,6 +93,7 @@ export function App() {
   const macroCount = useStore(state => state.server?.macros.length);
   const main = useRef<HTMLElement>(null);
   const calm = useCalm();
+  const skin = useStore(state => state.skin);
   const arranging = useStore(state => state.arranging);
   const iconStroke = useStore(state => state.iconStroke);
   // Sur tablette : un rail de navigation, un bandeau pour le lecteur. La colonne de boutons
@@ -119,6 +123,7 @@ export function App() {
 
   return (
     <>
+      {skin === "glass" && <GlassBackdrop />}
       {wide && <Rail />}
       <div className="stage">
         <TopBar />

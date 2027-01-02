@@ -1,9 +1,9 @@
 import { BUTTON_SHAPES, BUTTON_STYLES } from "../../lib/look";
 import { canBeShortcut, shortcutSlots, toggledShortcuts } from "../../lib/shortcuts";
-import { SHORTCUT_COUNTS, useStore, type IconStroke, type RestExit, type Theme, type UiFont } from "../../store";
+import { SHORTCUT_COUNTS, useStore, type IconStroke, type RestExit, type Skin, type Theme, type UiFont } from "../../store";
 import type { Macro, MacroShape } from "../../types";
 import { sweep } from "../../lib/transition";
-import { setAnimations, setConsoleMacros, setFont, setIconStroke, setLayoutLock, setPadShape, setPadStyle, setRestAurora, setRestDelay, setRestExit, setResting, setShortcutCount, setShortcuts, setStripPlayer, setTheme } from "../../ui";
+import { setAnimations, setConsoleMacros, setFont, setIconStroke, setLayoutLock, setPadShape, setPadStyle, setRestAurora, setRestDelay, setRestExit, setResting, setShortcutCount, setShortcuts, setSkin, setStripPlayer, setTheme } from "../../ui";
 import { SwitchLine } from "../Controls";
 import { Glyph } from "../Glyph";
 import { MacroFace } from "../MacroButton";
@@ -15,6 +15,11 @@ const STROKES: readonly (readonly [stroke: IconStroke, caption: string])[] = [
   ["thin", "Fin"],
   ["normal", "Normal"],
   ["bold", "Appuyé"],
+];
+
+const SKIN_CHOICES: readonly (readonly [skin: Skin, caption: string, detail: string])[] = [
+  ["regie", "Régie", "L'habillage d'origine"],
+  ["glass", "Verre", "Panneaux translucides sur les couleurs de la pochette"],
 ];
 
 const THEME_CHOICES: readonly (readonly [theme: Theme, caption: string])[] = [
@@ -87,10 +92,22 @@ export function InterfacePanel() {
   const stripPlayer = useStore(state => state.stripPlayer);
   const restExit = useStore(state => state.restExit);
   const animations = useStore(state => state.animations);
+  const skin = useStore(state => state.skin);
   const restAurora = useStore(state => state.restAurora);
   return (
     <div className="interface-panel">
       <p className="settings-hint">Ces réglages valent pour cet appareil seulement.</p>
+      <div className="field">
+        <span id="skin-caption">Habillage</span>
+        <div id="skins" className="look-choices skin-choices" role="radiogroup" aria-labelledby="skin-caption">
+          {SKIN_CHOICES.map(([id, caption, detail]) => (
+            <button key={id} type="button" role="radio" data-skin-choice={id} aria-checked={id === skin} onClick={event => sweep(() => setSkin(id), event.currentTarget)}>
+              <b>{caption}</b>
+              <small>{detail}</small>
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="field">
         <span id="theme-caption">Thème</span>
         <div id="themes" className="look-choices" role="radiogroup" aria-labelledby="theme-caption">

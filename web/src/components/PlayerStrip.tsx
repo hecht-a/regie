@@ -5,6 +5,7 @@ import { overStrip, shortcutMacros, shortcutSlotAt, shortcutSlots } from "../lib
 import { currentPage, useStore, type ShortcutDrop } from "../store";
 import type { Macro, Track } from "../types";
 import { placeShortcut, removeShortcut, report, setShortcutDrop, showToast } from "../ui";
+import { glassHost, Lens, useGlassSkin } from "./Lens";
 import { Glyph } from "./Glyph";
 import { MacroButton, MacroFace } from "./MacroButton";
 import { TrackProgress } from "./TrackProgress";
@@ -157,8 +158,10 @@ export function PlayerStrip() {
   // Ni morceau ni raccourci à montrer : le bandeau laisse sa place à la page.
   if (!withPlayer && shortcuts.length === 0) return null;
   const compact = count > ROOMY_COUNT;
+  const glass = useGlassSkin();
   return (
-    <footer id="player-strip" className="player-strip" inert={blocked} data-player={withPlayer ? undefined : "off"} data-compact={compact || undefined}>
+    <footer id="player-strip" className="player-strip" inert={blocked} data-player={withPlayer ? undefined : "off"} data-compact={compact || undefined} {...glassHost(glass)}>
+      <Lens floating />
       {withPlayer && (track?.found
         ? <Player track={track} compact={compact} />
         : <p className="strip-idle"><Glyph name="music" outline />Rien en lecture sur le PC</p>)}

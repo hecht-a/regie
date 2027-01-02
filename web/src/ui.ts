@@ -4,7 +4,7 @@ import type { PadShape, PadStyle } from "./lib/look";
 import { placedShortcut, shortcutSlots } from "./lib/shortcuts";
 import { STORAGE_KEYS, store, storeFlag } from "./lib/storage";
 import { glide } from "./lib/transition";
-import { getState, setState, SHORTCUT_COUNT_MAX, type RestExit, type ShortcutDrop, type AppState, type IconStroke, type MacroPreset, type PinnedChannel, type Screen, type SettingsTab, type ShownTab, type Theme, type UiFont } from "./store";
+import { getState, setState, SHORTCUT_COUNT_MAX, type RestExit, type ShortcutDrop, type AppState, type IconStroke, type MacroPreset, type PinnedChannel, type Screen, type SettingsTab, type Skin, type ShownTab, type Theme, type UiFont } from "./store";
 import type { Bank, LinkSelection, MacroCell } from "./types";
 
 // Actions sur l'interface elle-même : messages, vues, fenêtres, verrou.
@@ -189,6 +189,11 @@ export function setRestExit(restExit: RestExit) {
 export function setTheme(theme: Theme) {
   store(STORAGE_KEYS.theme, theme);
   setState({ theme });
+}
+
+export function setSkin(skin: Skin) {
+  store(STORAGE_KEYS.skin, skin);
+  setState({ skin });
 }
 
 export function setFont(font: UiFont) {
