@@ -389,9 +389,9 @@ runtime à installer.
   ou à la demande (« Afficher maintenant », bouton d'action « Écran de repos »), l'écran
   passe au noir avec l'heure, le morceau en cours, ses commandes et les raccourcis du
   bandeau, qui agissent sans le quitter. On en sort d'un glissé vers le haut : un appui
-  égaré ne le referme pas (le simple appui reste au choix, par appareil). La page étant servie
-  en HTTP simple, elle ne peut pas retenir la veille de l'appareil : c'est son
-  verrouillage automatique qu'il faut régler sur « Jamais ».
+  égaré ne le referme pas (le simple appui reste au choix, par appareil). Pour qu'il reste
+  affiché, allumer « Garder l'écran allumé » (voir « Connexion sécurisée »), ou régler
+  le verrouillage automatique de l'appareil sur « Jamais ».
 - **Image d'un bouton** : une photo ou un logo de l'appareil à la place de l'icône, dans
   l'onglet « Image » du sélecteur. La
   tablette la réduit à 256 px et l'envoie en PNG, sans les informations que porte une
@@ -442,8 +442,30 @@ Voies masquées, ordre, couleurs, icônes, scènes, effets enregistrés et bouto
 partagés par tous les appareils. Le verrou, la largeur des macros et l'épaisseur du trait des icônes sont propres à
 chaque appareil.
 
-Sur une tablette dédiée, régler l'écran pour qu'il reste allumé : la page ne peut pas
-l'empêcher de se mettre en veille, les navigateurs réservent cette fonction au HTTPS.
+Sur une tablette dédiée, « Garder l'écran allumé » (Apparence, par appareil) empêche la
+mise en veille tant que Régie est affichée. Les navigateurs réservent cette fonction aux
+pages en HTTPS : il faut d'abord passer la tablette en connexion sécurisée, ci-dessous.
+
+## Connexion sécurisée (HTTPS)
+
+Régie écoute aussi en HTTPS, sur le port 8788. Aucune autorité publique ne signe un nom
+en `.local` : Régie crée donc la sienne au premier lancement, et s'en sert pour signer le
+certificat de son serveur. Chaque appareil doit s'y fier une fois. Le guide est dans
+Réglages › Régie › « Connexion sécurisée », à ouvrir sur l'appareil à préparer :
+
+1. « Télécharger le certificat » (dans Safari ; l'adresse est aussi affichée en clair).
+2. Réglages de l'iPad ou de l'iPhone : « Profil téléchargé », puis « Installer ».
+3. Réglages › Général › Informations › Réglages des certificats : activer la confiance
+   pour « Régie ».
+4. « Ouvrir Régie en connexion sécurisée » : le lien garde le code d'accès et emporte les
+   réglages de l'appareil (thème, habillage, raccourcis…), que le navigateur ne partage
+   pas entre la page en HTTP et la page en HTTPS.
+5. Ajouter cette nouvelle page à l'écran d'accueil et supprimer l'ancienne icône.
+
+La page en HTTP reste servie : c'est par elle qu'un appareil neuf télécharge le
+certificat. Le certificat du serveur se renouvelle tout seul (il suit aussi un changement
+d'adresse IP) sans rien réinstaller ; seul un changement de nom du PC refait l'autorité,
+qu'il faut alors réinstaller sur chaque appareil.
 
 ## Installation sur le PC de Voicemeeter
 
@@ -518,6 +540,7 @@ jour » lui repose la question tout de suite.
 | Option | Effet |
 | --- | --- |
 | `--listen :8787` | Adresse et port d'écoute |
+| `--listen-tls :8788` | Adresse et port d'écoute en HTTPS ; `--listen-tls ""` coupe la connexion sécurisée |
 | `--background` | Démarre sans bulle ni navigateur (utilisé par le lancement automatique) |
 | `--demo` | Simule un Voicemeeter Potato, pour essayer l'interface sans Voicemeeter |
 | `--dll <chemin>` | Chemin de `VoicemeeterRemote64.dll` si la détection échoue |
@@ -525,8 +548,10 @@ jour » lui repose la question tout de suite.
 | `--install` / `--uninstall` | Ajoute ou retire le lancement à l'ouverture de session |
 
 Les données sont dans `%APPDATA%\regie\` : `token` (code d'accès), `config.json` (voies
-masquées, ordre, couleurs, icônes, scènes, effets enregistrés et boutons macro), `images\` (images des boutons) et `server.log` (journal). Supprimer `token` en
-génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
+masquées, ordre, couleurs, icônes, scènes, effets enregistrés et boutons macro), `images\` (images des boutons), `server.log` (journal) et les quatre fichiers `https-*`
+(autorité et certificat de la connexion sécurisée, avec leurs clés). Supprimer `token` en
+génère un nouveau au prochain lancement ; supprimer les fichiers `https-*` refait
+l'autorité, à réinstaller sur chaque appareil. Le mode `--demo` n'enregistre rien.
 
 ## Sécurité
 
@@ -554,8 +579,13 @@ génère un nouveau au prochain lancement. Le mode `--demo` n'enregistre rien.
 - Un bouton n'ouvre qu'un raccourci ou une application du Microsoft Store que le PC
   trouve lui-même dans son menu Démarrer, sans argument : l'interface ne transmet ni chemin ni commande. Avec le code d'accès on
   peut donc ouvrir une application déjà installée, rien d'autre.
-- Le trafic est en HTTP, non chiffré : à utiliser sur le réseau local uniquement, ne pas
-  exposer le port sur Internet.
+- En HTTP, le trafic n'est pas chiffré ; en HTTPS (port 8788), il l'est. Dans les deux
+  cas : à utiliser sur le réseau local uniquement, ne pas exposer les ports sur Internet.
+- L'autorité de certification de Régie ne vaut que pour le nom du PC en `.local`,
+  `localhost` et les adresses des réseaux privés (contraintes de noms critiques) : même
+  si sa clé était volée sur le PC, elle ne permettrait pas de se faire passer pour un
+  site d'Internet auprès d'un appareil qui s'y fie. Sa clé (`https-ca.secret`) ne quitte
+  jamais le PC ; seul le certificat, public, se télécharge, sans code d'accès.
 
 ## Développement
 
