@@ -106,6 +106,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/presets/apply", s.protect(s.preset(s.hub.ApplyPreset)))
 	mux.HandleFunc("POST /api/presets/save", s.protect(s.preset(s.hub.SavePreset)))
 	mux.HandleFunc("POST /api/presets/delete", s.protect(s.deletePreset))
+	mux.HandleFunc("GET /api/lights", s.protect(s.lights))
+	mux.HandleFunc("POST /api/lights/find", s.protect(s.findLights))
+	mux.HandleFunc("POST /api/lights/pair", s.protect(s.pairLights))
+	mux.HandleFunc("POST /api/lights/forget", s.protect(s.forgetLights))
+	mux.HandleFunc("POST /api/lights/set", s.protect(s.setLight))
+	mux.HandleFunc("POST /api/lights/indicator", s.protect(s.micLight))
 	return mux
 }
 

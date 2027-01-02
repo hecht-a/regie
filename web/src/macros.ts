@@ -30,6 +30,9 @@ function sendMacro(id: number, on: boolean): Promise<void> {
 }
 
 // Impulsion : le serveur enfonce puis relâche le bouton lui-même.
+// Le nom d'une lumière, tel que le pont Hue le donne.
+export const lightName = (ref: string) => getState().lights.targets.find(target => target.ref === ref)?.name ?? "une lumière";
+
 export function pulseMacro(id: number) {
   post("/api/macros/trigger", { id, on: true }).catch(report);
 }
@@ -136,7 +139,14 @@ export function describeMacro(macro: MacroShape) {
     case "mixer": return `Tuile de mixage · ${channels}`;
     case "choice": return `Sélecteur : une seule de ses ${channels} reste ouverte`;
     case "strip": return "Tuile de voie : fader, vumètre et coupure";
-    case "fader": return macro.sound ? `Curseur du volume de ${appName(macro.sound)}` : "Curseur du niveau d'une voie";
+    case "fader":
+      if (macro.light) return `Curseur de la luminosité de ${lightName(macro.light)}`;
+      return macro.sound ? `Curseur du volume de ${appName(macro.sound)}` : "Curseur du niveau d'une voie";
+    case "light": return `Allume ou éteint ${lightName(macro.light ?? "")}`;
+    case "glow": {
+      const scene = getState().lights.scenes.find(other => other.id === macro.glow);
+      return scene ? `Scène de lumières « ${scene.name} »${scene.group ? ` (${scene.group})` : ""}` : "Scène de lumières";
+    }
     case "gain": return `Met ${channels} à ${formatGain(macro.gain ?? 0)}`;
     case "step": return `${(macro.step ?? 0) < 0 ? "Baisse" : "Monte"} ${channels} de ${String(Math.abs(macro.step ?? 0)).replace(".", ",")} dB par appui`;
     case "app": return `Ouvre ${appName(macro.app ?? "")}`;

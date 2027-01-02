@@ -61,6 +61,8 @@ const BUTTON_ENTRIES: Entry[] = [
   { id: "media", icon: "play-pause", title: "Touche multimédia", preset: { action: "media" } },
   { id: "app", icon: "laptop", title: "Application du PC", preset: { action: "app" } },
   { id: "route", icon: "link", title: "Ouvrir un lien", preset: { action: "route" } },
+  { id: "light", icon: "bulb", title: "Lumière", preset: { action: "light" } },
+  { id: "glow", icon: "lamp", title: "Scène de lumières", preset: { action: "glow" } },
   { id: "macrobuttons", icon: "keyboard", title: "MacroButtons", preset: { action: "" } },
   { id: "rest", icon: "moon", title: "Écran de repos", ready: { kind: "rest", label: "Écran de repos" } },
   { id: "folder", icon: "folder", title: "Dossier", preset: { action: "folder" } },

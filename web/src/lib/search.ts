@@ -63,6 +63,7 @@ const setting = (tab: SettingsTab, where: string, icon: string) => (label: strin
 const look = setting("interface", "Apparence", "brush");
 const shown = setting("channels", "Voies affichées", "fader");
 const about = setting("app", "Régie", "settings");
+const lights = setting("lights", "Lumières", "bulb");
 
 const SETTINGS: Entry[] = [
   look("Habillage", "skins", "verre glass liquid translucide apparence"),
@@ -85,6 +86,8 @@ const SETTINGS: Entry[] = [
   shown("Réorganiser les voies", "reorder-start", "ordre deplacer"),
   about("Mise à jour", "update-check", "version verifier"),
   about("Connexion sécurisée (HTTPS)", "https-title", "certificat securite ssl tls"),
+  lights("Pont Philips Hue", "lights-title", "lampe ampoule eclairage lumiere relier"),
+  lights("Lampe témoin du micro", "witness-title", "hue lumiere couleur coupe muet"),
   about("Lancer Régie au démarrage", "autostart", "windows ouverture de session"),
   about("Redémarrer le moteur audio", "engine-restart", "voicemeeter peripherique decroche"),
   about("Diagnostic", "diagnostic-run", "essai test panne"),

@@ -251,6 +251,7 @@ type State struct {
 	ActiveScene string `json:"activeScene"`
 	// Palette des pages du pavé qui en ont une ; la première page a pour clé une chaîne vide.
 	MacroPalettes map[string]string `json:"macroPalettes"`
+	MicLight      MicLight          `json:"micLight"` // lampe témoin du micro
 	Strips        []Channel         `json:"strips"`
 	Buses         []Channel         `json:"buses"`
 }

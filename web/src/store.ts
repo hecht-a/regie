@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { BUTTON_SHAPES, BUTTON_STYLES, DEFAULT_PAD_SHAPE, DEFAULT_PAD_STYLE, TABLET_PAD_STYLE, type PadShape, type PadStyle } from "./lib/look";
 import { CONSOLE_LAYOUT } from "./hooks/useMediaQuery";
 import { readFlag, readFlagOn, readStored, STORAGE_KEYS } from "./lib/storage";
-import type { Bank, Channel, LinkSelection, LiveValue, MacroCell, MacroKind, MixerState, SystemUsage, Track } from "./types";
+import type { Bank, Channel, LinkSelection, LiveValue, MacroCell, MacroKind, MixerState, SystemUsage, Track, LightsState } from "./types";
 
 // État de l'interface, partagé par tous les composants. Il se modifie par setState,
 // toujours en remplaçant les objets (jamais en les modifiant sur place) : un composant
@@ -21,7 +21,7 @@ export const SIDE_TABS: readonly SettingsTab[] = ["macros", "channels", "interfa
 export const isSideTab = (tab: SettingsTab) => SIDE_TABS.includes(tab);
 export type ShownTab = Bank | "macros";
 export type LibraryView = "scenes" | "presets" | "devices";
-export type SettingsTab = "channels" | "scenes" | "macros" | "interface" | "help" | "app";
+export type SettingsTab = "channels" | "scenes" | "macros" | "interface" | "lights" | "help" | "app";
 // Épaisseur du trait des icônes de Régie.
 export type IconStroke = "thin" | "normal" | "bold";
 const ICON_STROKES: readonly IconStroke[] = ["thin", "normal", "bold"];
@@ -104,6 +104,7 @@ export interface AppState {
   view: Record<Bank, Channel[]>;      // ce qui est affiché : un réglage s'y voit avant la réponse du serveur
   status: { state: "pending" | "online" | "offline"; text: string };
   system: SystemUsage | null;         // charge du PC, quand il la mesure
+  lights: LightsState;                // lumières Philips Hue, telles que le pont les décrit
   playing: Track | null;              // morceau en lecture sur le PC
   playingAt: number;                  // quand il a été reçu, à l'horloge de la page : sa position date de là
   notice: string;                     // bandeau des états durables (Voicemeeter arrêté, PC injoignable)
@@ -170,6 +171,7 @@ let state: AppState = {
   view: { strips: [], buses: [] },
   status: { state: "pending", text: "Connexion…" },
   system: null,
+  lights: { paired: false, targets: [], scenes: [] },
   playing: null,
   playingAt: 0,
   notice: "",

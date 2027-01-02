@@ -2409,8 +2409,8 @@ pages = await pageBoxes();
 check("« Régie » est une page à deux colonnes : les rubriques à gauche, la rubrique choisie à droite",
   pages.title === "Régie" && pages.current === "settings-open" && fillsStage(pages, "settings") && pages.apps === null
   && await evaluate(`document.querySelector("#settings .settings-tabs").getBoundingClientRect().right <= document.querySelector("#settings .settings-body").getBoundingClientRect().left`), pages);
-check("elle n'a que deux rubriques, qui disent ce qu'elles contiennent", (await texts("#settings [role='tab'] small")).length === 2
-  && (await texts("#settings [role='tab'] strong")).join("|") === "Régie|Aide" && await count("#settings [data-settings-tab='interface']") === 0);
+check("elle n'a que trois rubriques, qui disent ce qu'elles contiennent", (await texts("#settings [role='tab'] small")).length === 3
+  && (await texts("#settings [role='tab'] strong")).join("|") === "Régie|Lumières|Aide" && await count("#settings [data-settings-tab='interface']") === 0);
 await tap("#settings [data-settings-tab='help']");
 await sleep(300);
 check("le titre de la colonne suit la rubrique", (await texts("#settings-title"))[0] === "Aide" && await count("#settings [data-settings-panel]:not([hidden])") === 1, await texts("#settings-title"));
@@ -4244,6 +4244,99 @@ await hidePairing();
 await sleep(600);
 check("la recherche mène à la connexion sécurisée", await seekPick("https", "Connexion sécurisée (HTTPS)") && (await httpsView()).state === "local", await httpsView());
 await tap("#pad-toggle");
+await sleep(400);
+
+// Version 0.44.0 : lumières Philips Hue, sur le pont de démonstration
+section("Lumières");
+const setSelect = (selector, value) => evaluate(`(select => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, ${JSON.stringify(value)}); select.dispatchEvent(new Event("change", { bubbles: true })); })(document.querySelector(${JSON.stringify(selector)}))`);
+const lightsNow = () => evaluate(`fetch("/api/lights").then(response => response.json())`);
+const lightNamed = async name => (await lightsNow()).targets.find(target => target.name === name);
+const lightsStatus = async () => (await texts("#lights-status"))[0] ?? "";
+const padCell44 = label => `[...document.querySelectorAll("#macro-list .macro-cell")].find(cell => cell.textContent.includes(${JSON.stringify(label)}))`;
+await tap("#settings-open");
+await sleep(600);
+check("sur tablette, les lumières ont leur rubrique, entre « Régie » et « Aide »", (await texts("#settings [role='tab'] strong")).join("|") === "Régie|Lumières|Aide" && await count("[data-settings-panel='app'] #lights-title") === 0);
+await tap("#settings [data-settings-tab='lights']");
+await sleep(400);
+check("sans pont relié, la rubrique propose de le relier, et rien d'autre",
+  await count("#lights-pair:disabled") === 1 && await count("#lights-forget") === 0 && await count("#witness-light") === 0 && !(await lightsNow()).paired);
+await tap("#lights-find");
+await sleep(600);
+check("« Chercher » trouve l'adresse du pont", await evaluate(`document.getElementById("lights-host").value`) === "192.168.1.50" && await count("#lights-pair:disabled") === 0, await lightsStatus());
+await tap("#lights-pair");
+await sleep(600);
+check("tant que le bouton du pont n'est pas pressé, Régie le demande, sans parler d'erreur",
+  (await lightsStatus()).startsWith("Appuie sur le bouton du pont") && await count("#lights-pair") === 1, await lightsStatus());
+await tap("#lights-pair");
+await sleep(900);
+const house = await lightsNow();
+check("bouton pressé, le pont est relié : ses lampes et ses scènes sont lues",
+  house.paired && (await lightsStatus()).includes("4 lampes, 3 scènes") && await count("#lights-forget") === 1 && await lastToast() === "Pont Hue relié", await lightsStatus());
+check("la tablette ne reçoit jamais la clé du pont", Object.keys(house).sort().join("|") === "bridge|paired|scenes|targets" && !/key|pin|secret/i.test(JSON.stringify(house)), Object.keys(house));
+const witnessLamps = await texts("#witness-light option");
+check("la lampe témoin se choisit parmi les lumières de couleur", witnessLamps.includes("Ruban de l'écran") && witnessLamps.includes("Bureau") && !witnessLamps.includes("Plafonnier") && await count("#witness-strip:disabled") === 1, witnessLamps);
+await setSelect("#witness-light", house.targets.find(target => target.name === "Ruban de l'écran").ref);
+await sleep(700);
+const witness = await evaluate(`["witness-strip", "witness-muted", "witness-open"].map(id => document.getElementById(id)).map(select => select.disabled ? "grisé" : select.value).join("|")`);
+check("une fois choisie, elle suit le premier micro : rouge coupé, verte ouvert", witness === "0|#ff0000|#00ff00", witness);
+
+// Les boutons : un interrupteur créé par l'éditeur, une scène et un curseur posés par le serveur.
+const deskRef = house.targets.find(target => target.name === "Lampe du bureau").ref;
+await api("/api/macros/save", { label: "Détente 44", kind: "glow", glow: house.scenes.find(scene => scene.name === "Détente").id, color: "orange" });
+await api("/api/macros/save", { label: "Salon 44", kind: "fader", light: house.targets.find(target => target.name === "Salon").ref });
+await tap("#pad-toggle");
+await sleep(600);
+await tap("#pad-arrange");
+await sleep(400);
+await tap("#pad-add");
+await sleep(400);
+await pick("pad-drawer-tabs", "custom");
+await sleep(300);
+check("le tiroir du pavé propose une lumière et une scène de lumières, sans avoir à défiler",
+  await count('#pad-drawer [data-add="light"]') === 1 && await count('#pad-drawer [data-add="glow"]') === 1
+  && !(await evaluate(`(drawer => drawer.scrollHeight > drawer.clientHeight + 1)(document.getElementById("pad-drawer"))`)));
+await tap('#pad-drawer [data-add="light"]');
+await sleep(800);
+const lightChoices = await evaluate(`[...document.querySelectorAll("#macro-light optgroup")].map(group => group.label + " : " + group.children.length).join("|")`);
+check("l'éditeur s'ouvre sur ses réglages, les lumières rangées par pièces puis par lampes", await editorStep() === "settings" && lightChoices === "Pièces et zones : 3|Lampes : 4" && await count("[data-lights-notice]") === 0, lightChoices);
+await tap("#macro-next");
+await sleep(300);
+check("sans lumière choisie, le bouton n'est pas enregistré", await editorStep() === "settings", await editorStep());
+await setSelect("#macro-light", deskRef);
+await sleep(300);
+await tap("#macro-next");
+await sleep(400);
+check("le bouton prend le nom de sa lumière", await evaluate(`document.getElementById("macro-label").value`) === "Lampe du bureau");
+await tap("#macro-submit");
+await sleep(900);
+await evaluate(`document.getElementById("pad-arrange-done")?.click()`);
+await sleep(700);
+const lampLit = () => evaluate(`${padCell44("Lampe du bureau")}?.querySelector("[aria-pressed]")?.getAttribute("aria-pressed") ?? null`);
+const salonTile = () => evaluate(`(cell => cell ? { text: cell.querySelector("small")?.textContent, value: cell.querySelector("input[type=range]")?.value } : null)(${padCell44("Salon 44")})`);
+check("le bouton d'une lampe allumée est allumé, avec l'ampoule de Régie", await lampLit() === "true" && await evaluate(`Boolean(${padCell44("Lampe du bureau")}.querySelector("svg"))`), await lampLit());
+check("le curseur d'une pièce éteinte le dit", (await salonTile())?.text === "éteinte", await salonTile());
+await pressNamed("Lampe du bureau");
+await sleep(1800);
+check("un appui éteint la lampe, et le bouton s'éteint avec elle", await lampLit() === "false" && (await lightNamed("Lampe du bureau")).on === false, await lampLit());
+await pressNamed("Détente 44");
+await sleep(2200);
+check("la scène de lumières allume sa pièce", (await lightNamed("Salon")).on === true && (await salonTile())?.text.endsWith("%"), await salonTile());
+await evaluate(`(range => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(range, "85"); range.dispatchEvent(new Event("input", { bubbles: true })); })(${padCell44("Salon 44")}.querySelector("input[type=range]"))`);
+await sleep(2800);
+check("le curseur règle la luminosité de la pièce", (await lightNamed("Salon")).brightness === 85 && (await salonTile())?.value === "85", await salonTile());
+check("la recherche mène au pont et à la lampe témoin", await seekPick("hue", "Pont Philips Hue") && await count("#lights-forget") === 1 && (await texts(".search-result span")).length === 0);
+
+// Ménage : le pont est oublié, les boutons de ce passage quittent le pavé.
+await tap("#lights-forget");
+await sleep(250);
+await tap("#lights-forget");
+await sleep(900);
+check("« Oublier le pont », en deux appuis, rend la rubrique à son état de départ", await count("#lights-pair") === 1 && !(await lightsNow()).paired && (await lightsNow()).targets.length === 0);
+await tap("#pad-toggle");
+await sleep(500);
+check("sans pont, le curseur d'une lumière le dit au lieu de disparaître", (await salonTile())?.text === "Lumière indisponible", await salonTile());
+const lightCells = await evaluate(`[...document.querySelectorAll("#macro-list .macro-cell")].filter(cell => ["Lampe du bureau", "Détente 44", "Salon 44"].some(label => cell.textContent.includes(label))).map(cell => Number(cell.dataset.id))`);
+for (const id of lightCells) await api("/api/macros/delete", { id });
 await sleep(400);
 
 section("Erreurs JavaScript");

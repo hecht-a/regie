@@ -8,6 +8,7 @@ import { AboutPanel } from "./AboutPanel";
 import { ChannelsPanel } from "./ChannelsPanel";
 import { HelpPanel } from "./HelpPanel";
 import { InterfacePanel } from "./InterfacePanel";
+import { LightsPanel } from "./LightsPanel";
 import { MacrosPanel } from "./MacrosPanel";
 import { ScenesPanel } from "./ScenesPanel";
 
@@ -30,14 +31,19 @@ const RUBRICS: Rubric[] = [
 ];
 // Sur tablette, la page ne garde que ce qui concerne Régie lui-même : les scènes ont leur
 // bibliothèque, et les boutons, les voies et l'apparence s'ouvrent à côté de la page (SettingsSide).
-const PAGE_RUBRICS = ["app", "help"].map(id => RUBRICS.find(rubric => rubric.id === id)!);
+// Les lumières y ont leur rubrique ; sur téléphone, où une rubrique de plus ne tient pas, elles
+// restent dans « Régie » (AboutPanel).
+const LIGHTS_RUBRIC: Rubric = { id: "lights", caption: "Lumières", icon: "bulb", about: "Philips Hue, lampe témoin du micro", panel: <LightsPanel /> };
+const byId = (id: SettingsTab) => RUBRICS.find(rubric => rubric.id === id)!;
+const PAGE_RUBRICS = [byId("app"), LIGHTS_RUBRIC, byId("help")];
 
 // Réglages : une rubrique affichée à la fois. Sur téléphone, une fenêtre à onglets ; sur
 // tablette, une page « Régie », la liste des rubriques à gauche et la rubrique choisie à droite.
 export function Settings() {
   const wide = useConsoleLayout();
   const open = useStore(state => state.settings.open);
-  const wanted = useStore(state => state.settings.tab);
+  const asked = useStore(state => state.settings.tab);
+  const wanted = !wide && asked === "lights" ? "app" : asked;
   const rubrics = wide ? PAGE_RUBRICS : RUBRICS;
   const shown = rubrics.find(rubric => rubric.id === wanted) ?? rubrics[0];
   // La rubrique demandée s'ouvre à côté de la page : c'est le panneau de côté qui la montre.

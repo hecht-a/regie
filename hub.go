@@ -82,6 +82,12 @@ type Hub struct {
 	trackPoke     chan struct{}             // une touche multimédia vient de partir : relire le lecteur de près
 	stepTargets   map[ChannelRef]stepTarget // niveau visé par le dernier cran de chaque voie
 	appVolumesNew bool                      // des volumes d'application retenus attendent d'être écrits sur le disque
+	lights        Lights                    // pont des lumières de la maison ; fixé avant Run
+	lightsState   LightsState               // dernier état des lumières diffusé
+	lightsPoke    chan struct{}             // une commande vient de partir : relire les lumières
+	lightsQuiet   time.Time                 // jusque-là, le pont n'a pas encore pris en compte la dernière commande
+	micMuted      *bool                     // dernier état du micro montré par la lampe témoin ; nil : pas encore lu
+	micShow       bool                      // le témoin vient d'être choisi : poser sa couleur sans attendre une bascule
 }
 
 // stepTarget est le niveau qu'un bouton « un cran » vient de donner à une voie.
@@ -116,6 +122,9 @@ func NewHub(remote Remote, store ConfigStore) (*Hub, error) {
 		done:        make(chan struct{}),
 		subscribers: map[subscriber]struct{}{},
 		trackPoke:   make(chan struct{}, 1),
+		lightsPoke:  make(chan struct{}, 1),
+		lights:      noLights{},
+		lightsState: LightsState{Targets: []LightTarget{}, Scenes: []LightScene{}},
 
 		launcher:      noLauncher{},
 		media:         noMediaKeys{},
@@ -150,6 +159,8 @@ func (h *Hub) Run(ctx context.Context) {
 			h.subscribers[sub] = struct{}{}
 			h.refresh = true
 			h.send(sub, event("playing", h.trackNow())) // le morceau en cours, sans attendre qu'il change
+			h.send(sub, event("lights", h.lightsState))
+			h.pokeLights() // personne ne regardait : l'état des lumières a pu vieillir
 			if !h.connected {
 				h.lastAttempt = time.Time{} // nouvelle interface : tenter la connexion tout de suite
 				h.send(sub, event("state", State{}))
@@ -409,16 +420,25 @@ func (h *Hub) ArrangeMacros(ctx context.Context, page string, placements []Macro
 //     le demande ou qu'elle se tait pendant macroHoldTimeout ;
 //   - deux positions : prend l'état demandé.
 func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
-	var app, media, playback string // à ouvrir, presser ou commander une fois sorti de la boucle du mixeur
+	var app, media, playback, light, glow string // à ouvrir, presser ou commander une fois sorti de la boucle du mixeur
 	err := h.do(ctx, func() error {
 		position := h.config.macroPosition(id)
 		if position < 0 {
 			return invalid(fmt.Errorf("bouton macro inconnu : %d", id))
 		}
+		macro := h.config.Macros[position]
+		// Les lumières ne passent pas par Voicemeeter : elles répondent même quand il est fermé.
+		switch macro.Kind {
+		case macroKindLight:
+			light = macro.Light
+			return nil
+		case macroKindGlow:
+			glow = macro.Glow
+			return nil
+		}
 		if !h.connected {
 			return ErrNoServer
 		}
-		macro := h.config.Macros[position]
 		switch macro.Kind {
 		case macroKindLabel, macroKindFader, macroKindStrip, macroKindFolder, macroKindRest, macroKindMixer, macroKindChoice:
 			return invalid(errors.New("cette case n'agit pas par un appui"))
@@ -488,6 +508,10 @@ func (h *Hub) TriggerMacro(ctx context.Context, id int, on bool) error {
 		err = h.pressMedia(media)
 	case playback != "":
 		return h.CommandPlayer(ctx, playback)
+	case light != "":
+		return h.SetLight(ctx, light, LightChange{On: &on})
+	case glow != "":
+		return h.RecallLightScene(ctx, glow)
 	}
 	if err != nil {
 		return invalid(err)
@@ -1008,6 +1032,7 @@ func (h *Hub) publish() error {
 			return err
 		}
 		h.decorate(&state)
+		h.followMic(state)
 		h.refresh = false
 		h.broadcast(event("state", state))
 	}
@@ -1055,6 +1080,7 @@ func (h *Hub) decorate(state *State) {
 	state.MacroPalettes = map[string]string{}
 	maps.Copy(state.MacroPalettes, h.config.MacroPalettes)
 	state.ActiveScene = h.config.ActiveScene
+	state.MicLight = h.config.MicLight
 	state.Macros = make([]MacroState, len(h.config.Macros))
 	for i, macro := range h.config.Macros {
 		state.Macros[i] = MacroState{Macro: macro, On: h.macroOn[macro.Index], Dormant: h.dormant(macro)}
@@ -1066,7 +1092,9 @@ func (h *Hub) decorate(state *State) {
 			}
 		case macroKindRoute:
 			state.Macros[i].On = len(macro.Channels) == 1 && routed(*state, macro.Channels[0].Index, macro.Route)
-		case macroKindScene, macroKindGain, macroKindStep, macroKindApp, macroKindMedia, macroKindLabel, macroKindValue, macroKindFader, macroKindStrip, macroKindFolder, macroKindRest, macroKindMixer, macroKindChoice:
+		case macroKindLight:
+			state.Macros[i].On = h.lightOn(macro.Light)
+		case macroKindScene, macroKindGain, macroKindStep, macroKindApp, macroKindMedia, macroKindLabel, macroKindValue, macroKindFader, macroKindStrip, macroKindFolder, macroKindRest, macroKindMixer, macroKindChoice, macroKindGlow:
 			state.Macros[i].On = false
 		}
 	}

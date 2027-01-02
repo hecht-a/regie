@@ -3366,3 +3366,7 @@ html[data-motion="off"] [data-found] { animation: none; }
 .settings-steps + .settings-hint { margin-top: 12px; }
 .settings-steps small { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
 .settings-steps code { overflow-wrap: anywhere; font-size: 12.5px; user-select: all; }
+
+/* Lumières Philips Hue (v0.44.0). */
+.lights-pairing { max-width: 560px; }
+#lights-status[data-problem="true"] { color: var(--warn, #d9822b); }

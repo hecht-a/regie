@@ -49,7 +49,7 @@ export type MacroMode = "pulse" | "toggle" | "hold";
 // « live » : un bouton de coupure écrit son état en toutes lettres et montre le niveau de sa voie.
 export type MacroDisplay = "" | "icon" | "label" | "live";
 export type MacroSize = "" | "small" | "large" | "fit";
-export type MacroKind = "" | "scene" | "mute" | "gain" | "step" | "app" | "route" | "media" | "label" | "value" | "fader" | "strip" | "folder" | "rest" | "mixer" | "choice";
+export type MacroKind = "" | "scene" | "mute" | "gain" | "step" | "app" | "route" | "media" | "label" | "value" | "fader" | "strip" | "folder" | "rest" | "mixer" | "choice" | "light" | "glow";
 // Condition d'affichage d'un bouton ; vide : toujours visible.
 export type ShowIf = "" | "app" | "scene";
 // Ce que montre une case en direct.
@@ -98,6 +98,8 @@ export interface MacroShape {
   hidden?: boolean;      // pas affiché : il ne sert qu'à l'appui long d'un autre
   value?: LiveValue;     // ce que montre une case en direct
   sound?: string;        // application dont un curseur règle le volume
+  light?: string;        // lumière qu'un bouton allume, ou dont un curseur règle la luminosité
+  glow?: string;         // scène de lumières à rappeler
   image?: string;        // empreinte d'une image envoyée, à la place de l'icône
   items?: number[];      // boutons rangés dans un dossier, par identifiant, dans l'ordre
   showIf?: ShowIf;       // n'apparaît que si une application est ouverte, ou une scène active
@@ -178,8 +180,42 @@ export interface PresetInfo {
   builtIn: boolean;      // fourni avec Régie : il ne se supprime pas
 }
 
+// Ce qu'un bouton peut commander chez Philips Hue : une lampe, une pièce, une zone ou la maison.
+export interface LightTarget {
+  ref: string;           // « light/… » ou « grouped_light/… », tel que le pont le nomme
+  name: string;
+  kind: "home" | "room" | "zone" | "light";
+  on: boolean;
+  dimmable: boolean;
+  brightness: number;    // de 1 à 100
+  color: boolean;        // sait changer de couleur
+}
+
+export interface LightScene {
+  id: string;
+  name: string;
+  group: string;         // pièce ou zone à laquelle elle appartient
+}
+
+export interface LightsState {
+  paired: boolean;
+  bridge?: string;       // adresse du pont relié
+  problem?: string;      // pourquoi le pont ne répond pas
+  targets: LightTarget[];
+  scenes: LightScene[];
+}
+
+// Lampe témoin du micro ; sans lampe, pas de témoin.
+export interface MicLight {
+  strip: number;
+  light: string;
+  muted: string;         // couleur quand le micro est coupé, #rrggbb ; vide : lampe éteinte
+  open: string;
+}
+
 export interface MixerState {
   connected: boolean;
+  micLight: MicLight;
   title: string;
   version: string;
   stripOrder: number[];

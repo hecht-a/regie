@@ -49,6 +49,8 @@ const (
 	macroKindRest   = "rest"   // n'agit pas sur le PC : affiche l'écran de repos de la tablette
 	macroKindMixer  = "mixer"  // tuile de mixage : quelques voies, chacune avec son curseur, son vumètre et sa coupure
 	macroKindChoice = "choice" // sélecteur : parmi quelques voies, une seule reste ouverte (casque ou enceintes)
+	macroKindLight  = "light"  // allume ou éteint une lumière de la maison (lampe, pièce, zone)
+	macroKindGlow   = "glow"   // rappelle une scène de lumières
 
 	valuePlaying = "playing" // le morceau en lecture ; la toucher fait lecture ou pause
 	valueLevel   = "level"   // le niveau d'une voie
@@ -181,6 +183,8 @@ type Macro struct {
 	Page     string       `json:"page,omitempty"`    // page du pavé où il se trouve ; vide : la première
 	Value    string       `json:"value,omitempty"`   // ce que montre une case en direct
 	Sound    string       `json:"sound,omitempty"`   // application dont un curseur règle le volume (spotify.exe)
+	Light    string       `json:"light,omitempty"`   // lumière qu'un bouton allume, ou dont un curseur règle la luminosité
+	Glow     string       `json:"glow,omitempty"`    // scène de lumières à rappeler
 	Items    []int        `json:"items,omitempty"`   // boutons rangés dans un dossier, par identifiant, dans l'ordre
 	// Condition d'affichage : vide (toujours visible), « app » (ShowApp est ouverte) ou
 	// « scene » (ShowScene est la dernière scène rappelée).
@@ -404,9 +408,14 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 		}
 		action.Value, action.Mode = macro.Value, macroPulse
 	case macroKindFader:
-		// Le curseur règle une voie, ou une application désignée par le nom de son
-		// programme : ce nom ne sert qu'à la retrouver dans le mélangeur de Windows.
-		if macro.Sound != "" {
+		// Le curseur règle une voie, la luminosité d'une lumière, ou une application désignée
+		// par le nom de son programme : ce nom ne sert qu'à la retrouver dans le mélangeur de Windows.
+		if macro.Light != "" {
+			if !lightRefPattern.MatchString(macro.Light) {
+				return macro, errors.New("lumière à régler invalide")
+			}
+			action.Light = macro.Light
+		} else if macro.Sound != "" {
 			if !appSoundPattern.MatchString(macro.Sound) {
 				return macro, fmt.Errorf("application inconnue : %q", macro.Sound)
 			}
@@ -457,6 +466,17 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 		action.Mode = macroPulse
 	case macroKindRest:
 		action.Mode = macroPulse
+	case macroKindLight:
+		// Le bouton ne désigne la lumière que par l'identifiant que le pont lui a donné.
+		if !lightRefPattern.MatchString(macro.Light) {
+			return macro, errors.New("lumière à commander manquante ou invalide")
+		}
+		action.Light, action.Mode = macro.Light, macroToggle
+	case macroKindGlow:
+		if !lightScenePattern.MatchString(macro.Glow) {
+			return macro, errors.New("scène de lumières manquante ou invalide")
+		}
+		action.Glow, action.Mode = macro.Glow, macroPulse
 	default:
 		return macro, fmt.Errorf("action inconnue : %q", macro.Kind)
 	}
@@ -465,6 +485,7 @@ func normalizeMacroAction(macro Macro) (Macro, error) {
 	macro.Step = action.Step
 	macro.Route, macro.Media, macro.Invert = action.Route, action.Media, action.Invert
 	macro.Value, macro.Sound, macro.Items = action.Value, action.Sound, action.Items
+	macro.Light, macro.Glow = action.Light, action.Glow
 	return macro, nil
 }
 
@@ -572,6 +593,8 @@ type Config struct {
 	// Volume choisi dans Régie pour une application, par programme (spotify.exe) : il lui
 	// est remis quand elle revient dans le mélangeur de Windows.
 	AppVolumes map[string]float64 `json:"appVolumes,omitempty"`
+	// Lampe témoin du micro ; sans lampe choisie, pas de témoin.
+	MicLight MicLight `json:"micLight,omitzero"`
 }
 
 // normalizeOrder valide un ordre d'affichage : des index de voies, sans doublon.

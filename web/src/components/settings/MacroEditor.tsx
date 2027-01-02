@@ -7,12 +7,12 @@ import { BUTTON_SHAPES, BUTTON_STYLES, paletteName } from "../../lib/look";
 import { macroImageUrl, uploadMacroImage } from "../../lib/image";
 import { pageOf } from "../../lib/macroGrid";
 import { appName, describeMacro, MEDIA_KEYS } from "../../macros";
-import { getState, type MacroPreset } from "../../store";
+import { getState, useStore, type MacroPreset } from "../../store";
 import {
   type ButtonShape,
   type ButtonStyle,
   BANK_CAPTIONS, TARGETS,
-  type AppSound, type Bank, type Channel, type ChannelRef, type LiveValue, type Macro, type MacroCell, type MacroDisplay, type MacroKind, type MacroMode,
+  type AppSound, type Bank, type Channel, type ChannelRef, type LightsState, type LiveValue, type Macro, type MacroCell, type MacroDisplay, type MacroKind, type MacroMode,
   type MacroShape, type MacroSize, type MediaKey, type PcApp, type ShowIf,
 } from "../../types";
 import { usePagePalette } from "../../hooks/usePagePalette";
@@ -83,13 +83,20 @@ const ACTION_FAMILIES: readonly { caption: string; actions: readonly ActionCard[
     ],
   },
   {
+    caption: "Sur les lumières",
+    actions: [
+      { kind: "light", icon: "bulb", title: "Allumer ou éteindre", detail: "Une lampe, une pièce ou toute la maison" },
+      { kind: "glow", icon: "lamp", title: "Scène de lumières", detail: "Une scène de l'application Hue" },
+    ],
+  },
+  {
     caption: "Sur le pavé lui-même",
     actions: [
       { kind: "value", icon: "meter", title: "Case en direct", detail: "Morceau, scène active, niveau ou charge du PC" },
       { kind: "mixer", icon: "sliders", title: "Tuile de mixage", detail: "Plusieurs voies : curseur, vumètre, coupure" },
       { kind: "choice", icon: "headphones", title: "Sélecteur d'écoute", detail: "Une seule voie ouverte parmi quelques-unes" },
       { kind: "strip", icon: "sliders", title: "Tuile de voie", detail: "Fader, vumètre et coupure d'une voie" },
-      { kind: "fader", icon: "fader", title: "Curseur de volume", detail: "Une voie ou une application" },
+      { kind: "fader", icon: "fader", title: "Curseur", detail: "Une voie, une application ou une lumière" },
       { kind: "label", icon: "title", title: "Titre de zone", detail: "Un intertitre, qui n'agit pas" },
       { kind: "folder", icon: "folder", title: "Dossier", detail: "Déplie un groupe de boutons" },
       { kind: "rest", icon: "moon", title: "Écran de repos", detail: "Assombrit l'écran, avec l'heure" },
@@ -193,6 +200,8 @@ interface Fields {
   value: LiveValue;
   cellChannel: string;      // voie d'une case de niveau ou d'un curseur, écrite « strip:0 »
   sound: string;            // application d'un curseur ; vide : le curseur règle la voie
+  light: string;            // lumière d'un bouton ou d'un curseur, telle que le pont la nomme
+  glow: string;             // scène de lumières à rappeler
   image: string;            // empreinte de l'image envoyée ; vide : pas d'image
   items: number[];          // boutons rangés dans un dossier, dans l'ordre où on les coche
   showIf: ShowIf;           // condition d'affichage ; vide : toujours visible
@@ -285,6 +294,8 @@ function initialFields(macro: Macro | null, { scenes, routes, pages, padPage }: 
     value: macro?.value ?? "playing",
     cellChannel: action === "value" || action === "fader" || action === "strip" ? channelKey(macro?.channels?.[0]) : "strip:0",
     sound: macro?.sound ?? "",
+    light: macro?.light ?? "",
+    glow: macro?.glow ?? "",
     image: macro?.image ?? "",
     items: action === "folder" ? [...(macro?.items ?? [])] : [],
     showIf: macro?.showIf ?? "",
@@ -302,7 +313,7 @@ function toDraft(id: number, fields: Fields): MacroDraft {
   const passive = kind === "label" || kind === "value" || kind === "fader" || kind === "strip" || kind === "mixer" || kind === "choice";
   // Un dossier ou un écran de repos a l'allure d'un bouton, mais n'agit que sur la tablette.
   const inert = passive || kind === "folder" || kind === "rest";
-  const mode: MacroMode = kind === "" ? fields.mode : held ? "hold" : kind === "mute" || kind === "route" ? "toggle" : "pulse";
+  const mode: MacroMode = kind === "" ? fields.mode : held ? "hold" : kind === "mute" || kind === "route" || kind === "light" ? "toggle" : "pulse";
   return {
     id,
     kind,
@@ -341,7 +352,9 @@ function toDraft(id: number, fields: Fields): MacroDraft {
     ...(kind === "value" && { value: fields.value }),
     ...(kind === "value" && fields.value === "level" && { channels: [channelOf(fields.cellChannel)] }),
     ...(kind === "strip" && { channels: [channelOf(fields.cellChannel)] }),
-    ...(kind === "fader" && (fields.sound ? { sound: fields.sound } : { channels: [channelOf(fields.cellChannel)] })),
+    ...(kind === "fader" && (fields.light ? { light: fields.light } : fields.sound ? { sound: fields.sound } : { channels: [channelOf(fields.cellChannel)] })),
+    ...(kind === "light" && { light: fields.light }),
+    ...(kind === "glow" && { glow: fields.glow }),
     ...(fields.image && { image: fields.image }),
   };
 }
@@ -806,7 +819,75 @@ function ValueFields({ fields, set, view }: FieldsProps & { view: Record<Bank, C
   );
 }
 
-// Curseur : le niveau d'une voie, ou le volume d'une application du PC.
+// ───────────── Lumières (Philips Hue) ─────────────
+
+const LIGHT_GROUPS: readonly (readonly [caption: string, kinds: readonly string[]])[] = [
+  ["Pièces et zones", ["home", "room", "zone"]],
+  ["Lampes", ["light"]],
+];
+
+// Ce qu'il manque pour choisir une lumière : un pont relié, et qui réponde.
+function LightsNotice({ lights }: { lights: LightsState }) {
+  if (lights.paired && !lights.problem) return null;
+  return (
+    <p className="settings-hint" data-lights-notice>
+      {lights.paired ? `Le pont Hue ne répond pas : ${lights.problem}` : "Relie d'abord le pont Hue : dans les réglages (la roue), « Pont Philips Hue »."}
+    </p>
+  );
+}
+
+function LightFields({ fields, set }: FieldsProps) {
+  const lights = useStore(state => state.lights);
+  const known = lights.targets.some(target => target.ref === fields.light);
+  const choose = (ref: string) => {
+    set("light", ref);
+    // Le bouton prend le nom de sa lumière, tant qu'on ne lui en a pas donné un.
+    const name = lights.targets.find(target => target.ref === ref)?.name;
+    if (name && !fields.label) set("label", name);
+  };
+  return (
+    <ActionFields kinds="light" action={fields.action}>
+      <Field label="Lumière à allumer ou éteindre">
+        <select id="macro-light" value={fields.light} onChange={event => choose(event.target.value)}>
+          <option value="">Choisir…</option>
+          {fields.light && !known && <option value={fields.light}>La lumière déjà choisie</option>}
+          {LIGHT_GROUPS.map(([caption, kinds]) => (
+            <optgroup key={caption} label={caption}>
+              {lights.targets.filter(target => kinds.includes(target.kind)).map(target => <option key={target.ref} value={target.ref}>{target.name}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </Field>
+      <LightsNotice lights={lights} />
+      <p className="settings-hint">Le bouton s'allume quand la lumière l'est, même si elle a été commandée ailleurs (interrupteur, application Hue).</p>
+    </ActionFields>
+  );
+}
+
+function GlowFields({ fields, set }: FieldsProps) {
+  const lights = useStore(state => state.lights);
+  const known = lights.scenes.some(scene => scene.id === fields.glow);
+  const choose = (id: string) => {
+    set("glow", id);
+    const name = lights.scenes.find(scene => scene.id === id)?.name;
+    if (name && !fields.label) set("label", name);
+  };
+  return (
+    <ActionFields kinds="glow" action={fields.action}>
+      <Field label="Scène à rappeler">
+        <select id="macro-glow" value={fields.glow} onChange={event => choose(event.target.value)}>
+          <option value="">Choisir…</option>
+          {fields.glow && !known && <option value={fields.glow}>La scène déjà choisie</option>}
+          {lights.scenes.map(scene => <option key={scene.id} value={scene.id}>{scene.group ? `${scene.group} · ${scene.name}` : scene.name}</option>)}
+        </select>
+      </Field>
+      <LightsNotice lights={lights} />
+      <p className="settings-hint">Les scènes sont celles de l'application Hue : c'est là qu'on les crée et qu'on les modifie.</p>
+    </ActionFields>
+  );
+}
+
+// Curseur : le niveau d'une voie, le volume d'une application du PC ou la luminosité d'une lumière.
 function FaderFields({ fields, set, view }: FieldsProps & { view: Record<Bank, Channel[]> }) {
   const [apps, setApps] = useState<AppSound[]>([]);
   const wanted = fields.action === "fader";
@@ -816,15 +897,22 @@ function FaderFields({ fields, set, view }: FieldsProps & { view: Record<Bank, C
   }, [wanted]);
   // L'application déjà choisie reste proposée même si elle ne joue pas en ce moment.
   const listed = apps.some(app => app.id === fields.sound) || !fields.sound ? apps : [...apps, { id: fields.sound, name: appName(fields.sound), volume: 1, mute: false, active: false, peak: 0 }];
+  const dimmable = useStore(state => state.lights.targets).filter(target => target.dimmable);
+  const choose = (value: string) => {
+    set("sound", value.startsWith("app:") ? value.slice(4) : "");
+    set("light", value.startsWith("light:") ? value.slice(6) : "");
+  };
   return (
     <ActionFields kinds="fader" action={fields.action}>
       <Field label="Ce que règle le curseur">
-        <select id="macro-fader-target" value={fields.sound ? `app:${fields.sound}` : "channel"} onChange={event => set("sound", event.target.value.startsWith("app:") ? event.target.value.slice(4) : "")}>
+        <select id="macro-fader-target" value={fields.light ? `light:${fields.light}` : fields.sound ? `app:${fields.sound}` : "channel"} onChange={event => choose(event.target.value)}>
           <option value="channel">Le niveau d'une voie</option>
           {listed.map(app => <option key={app.id} value={`app:${app.id}`}>Le volume de {app.name}</option>)}
+          {fields.light && !dimmable.some(target => target.ref === fields.light) && <option value={`light:${fields.light}`}>La luminosité de la lumière déjà choisie</option>}
+          {dimmable.map(target => <option key={target.ref} value={`light:${target.ref}`}>La luminosité de {target.name}</option>)}
         </select>
       </Field>
-      {!fields.sound && (
+      {!fields.sound && !fields.light && (
         <Field label="Voie">
           <ChannelSelect id="macro-fader-channel" value={fields.cellChannel} view={view} onChange={value => set("cellChannel", value)} />
         </Field>
@@ -986,6 +1074,8 @@ function SettingsStep({ fields, set, around, draft, onChooseApp, onChangeAction 
       <MediaFields fields={fields} set={set} />
       <ValueFields fields={fields} set={set} view={around.view} />
       <FaderFields fields={fields} set={set} view={around.view} />
+      <LightFields fields={fields} set={set} />
+      <GlowFields fields={fields} set={set} />
       <StripFields fields={fields} set={set} view={around.view} />
       <FolderFields fields={fields} set={set} choices={around.foldable} />
       <ActionFields kinds="rest" action={fields.action}>
@@ -1125,6 +1215,8 @@ function problemOf(draft: MacroDraft, fields: Fields): Problem | null {
   if (draft.kind === "gain" && !inRange(fields.gain, GAIN_MIN, GAIN_MAX)) return settings(`Indique un niveau de ${GAIN_MIN} à +${GAIN_MAX} dB`);
   if (draft.kind === "route" && !draft.route) return settings("Choisis une sortie");
   if (draft.kind === "app" && !draft.app) return settings("Choisis une application");
+  if (draft.kind === "light" && !draft.light) return settings("Choisis une lumière");
+  if (draft.kind === "glow" && !draft.glow) return settings("Choisis une scène de lumières");
   if (draft.kind === "folder" && !draft.items?.length) return settings("Choisis au moins un bouton à ranger dans le dossier");
   if (fields.showIf === "app" && !fields.showApp) return { step: "look", message: "Choisis l'application qui fait apparaître le bouton" };
   if (fields.showIf === "scene" && !fields.showScene) return { step: "look", message: "Enregistre d'abord une scène, dans la rubrique Scènes" };

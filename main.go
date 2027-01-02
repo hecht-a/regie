@@ -134,11 +134,13 @@ func run() error {
 	// La démo n'ouvre aucune application : elle fait semblant, avec un faux menu Démarrer.
 	hub.launcher, hub.media, hub.monitor, hub.appMixer, hub.player = newLauncher(), newMediaKeys(), newSystemMonitor(), newAppMixer(), newPlayer()
 	hub.autostart = newAutostart(executable)
+	hub.lights = newHueBridge(directory)
 	if !*demo {
 		repairAutostart(executable)
 	}
 	if *demo {
 		hub.autostart = &demoAutostart{}
+		hub.lights = newDemoLights()
 		player := newDemoPlayer()
 		hub.launcher, hub.media, hub.monitor, hub.appMixer = &demoLauncher{}, &demoMediaKeys{onPress: player.press}, &demoMonitor{started: time.Now()}, newDemoAppMixer()
 		hub.player = player
@@ -150,6 +152,7 @@ func run() error {
 	go hub.FollowPlayer(ctx, hub.player, trackInterval)
 	go hub.FollowApps(ctx, appWatchInterval)
 	go hub.FollowAppSounds(ctx, hub.appMixer, appSoundWatchInterval)
+	go hub.FollowLights(ctx, lightsInterval)
 	updater := NewUpdater(executable, newRestart(executable, stop))
 	if *demo {
 		updater.disabled = "le mode démo ne se met pas à jour"

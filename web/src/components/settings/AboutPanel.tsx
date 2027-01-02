@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage, getJSON, post, postForJSON } from "../../api";
+import { useConsoleLayout } from "../../hooks/useMediaQuery";
 import { useSecondTap } from "../../hooks/useSecondTap";
 import { useStore } from "../../store";
 import type { AutostartState, Check, UpdateStatus } from "../../types";
 import { report, showToast } from "../../ui";
 import { Toggle } from "../Controls";
+import { LightsPanel } from "./LightsPanel";
 import { SecureAccess } from "./SecureAccess";
 
 function describeUpdate(update: UpdateStatus) {
@@ -127,6 +129,7 @@ function Autostart() {
 
 // Rubrique « Régie » : version installée, mise à jour, démarrage, relance du moteur audio, diagnostic.
 export function AboutPanel() {
+  const wide = useConsoleLayout();
   const open = useStore(state => state.settings.open);
   const [status, setStatus] = useState("Vérification de la version…");
   const [checking, setChecking] = useState(false);
@@ -195,6 +198,7 @@ export function AboutPanel() {
       </div>
       <Autostart />
       <SecureAccess />
+      {!wide && <LightsPanel />}
       <h3>Voicemeeter</h3>
       <p className="settings-hint">À utiliser quand un périphérique audio a décroché. Le son se coupe un instant.</p>
       <button

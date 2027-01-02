@@ -114,6 +114,8 @@ export function HelpPanel() {
       <dd>Dans Apparence (le pinceau), « Garder l'écran allumé » empêche cet appareil de se mettre en veille tant que Régie est affichée. Le navigateur réserve cette fonction aux pages sécurisées : sur une tablette ou un téléphone, passe d'abord en connexion sécurisée.</dd>
       <dt>Connexion sécurisée</dt>
       <dd>Dans les réglages de Régie (la roue), « Connexion sécurisée » guide l'installation, une fois par appareil : télécharger le certificat de Régie, l'installer et lui faire confiance dans les Réglages de l'appareil, puis rouvrir Régie par le lien sécurisé et l'ajouter à l'écran d'accueil. Tes réglages de l'appareil suivent. Le certificat ne vaut que pour ce PC sur ton réseau.</dd>
+      <dt>Lumières Philips Hue</dt>
+      <dd>Dans les réglages (la roue), « Lumières » relie le pont Hue : « Chercher » trouve son adresse, puis il faut appuyer sur le bouton rond du pont et toucher « Relier ». Ensuite, sur le pavé, « Organiser » puis « Ajouter » proposent « Lumière » (allumer ou éteindre une lampe, une pièce ou toute la maison ; le bouton s'allume avec elle), « Scène de lumières » (une scène de l'application Hue) et « Curseur », qui peut régler une luminosité. La « lampe témoin du micro » change de couleur quand ton micro est coupé.</dd>
       <dt>Icône seule, taille, couleur allumé</dt>
       <dd>À l'étape « Apparence », sous « Plus d'options » : « Affichage » cache le libellé ou l'icône, « Taille » grossit l'icône et le texte ou les ajuste à la case, et une seconde couleur peut marquer le bouton quand il est allumé.</dd>
       <dt>Savoir ce qui marche chez toi</dt>

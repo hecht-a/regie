@@ -42,6 +42,8 @@ export function MacroIcon({ macro, active }: { macro: MacroShape; active?: boole
   if (macro.kind === "media" && macro.media) return <Glyph name={MEDIA_KEYS[macro.media].icon} />;
   if (macro.kind === "folder") return <Glyph name="folder" />;
   if (macro.kind === "rest") return <Glyph name="moon" />;
+  if (macro.kind === "light") return <IconMark value="icon:bulb" outline={!active} />;
+  if (macro.kind === "glow") return <Glyph name="lamp" />;
   if (macro.kind === "mixer") return <Glyph name="sliders" />;
   if (macro.kind === "choice") return <Glyph name="headphones" />;
   return "";
@@ -55,7 +57,7 @@ interface FaceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 // Un bouton sans icône ne peut pas n'afficher que son icône : il garde son libellé.
 function hasIcon(macro: MacroShape) {
-  return Boolean(macro.image) || isDrawable(macro.icon) || (macro.kind === "app" && Boolean(macro.app)) || (macro.kind === "media" && Boolean(macro.media)) || macro.kind === "folder" || macro.kind === "rest" || macro.kind === "mixer" || macro.kind === "choice";
+  return Boolean(macro.image) || isDrawable(macro.icon) || (macro.kind === "app" && Boolean(macro.app)) || (macro.kind === "media" && Boolean(macro.media)) || macro.kind === "folder" || macro.kind === "rest" || macro.kind === "light" || macro.kind === "glow" || macro.kind === "mixer" || macro.kind === "choice";
 }
 
 // L'affichage qu'un bouton peut tenir : sans icône, pas d'icône seule ; et seule une

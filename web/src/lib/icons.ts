@@ -82,6 +82,9 @@ export const ICONS: Record<string, Icon> = {
   "timer": { label: "Minuteur", body: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 2.5h5"/><circle cx="12" cy="13.5" r="1" fill="currentColor"/>' },
   "house": { label: "Maison", body: '<path d="M3.5 11.5 12 4l8.5 7.5v9h-17z"/><rect x="10" y="14.5" width="4" height="6" rx="0.5" fill="currentColor"/>' },
   "coffee": { label: "Pause café", body: '<path d="M4 9.5h13V14a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="currentColor"/><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12.5 3v3"/>' },
+  "bulb": { label: "Ampoule", body: '<path d="M8.6 14.6a6 6 0 1 1 6.8 0c-.6.5-.9 1.1-.9 1.9v.5h-5v-.5c0-.8-.3-1.4-.9-1.9z" fill="currentColor"/><path d="M9.5 20h5M10.8 22.5h2.4"/>' },
+  "lamp": { label: "Lampe", body: '<path d="M8.5 3.5h7l3.5 8.5H5z" fill="currentColor"/><path d="M12 12v8M8 20.5h8"/>' },
+  "sun": { label: "Luminosité", body: '<circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>' },
   "moon": { label: "Nuit", body: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 6.8 6.8 0 0 0 20 14.5z" fill="currentColor"/>' },
   "grid": { label: "Pavé de boutons", body: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.8" fill="currentColor"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/>' },
   "search": { label: "Chercher", body: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>' },
@@ -105,7 +108,7 @@ export const ICON_THEMES: readonly (readonly [caption: string, names: readonly s
   ["Musique", ["music", "play", "pause", "play-pause", "stop", "skip-back", "skip-forward", "shuffle", "repeat", "guitar", "piano", "drum", "disc", "playlist"]],
   ["Jeu et discussion", ["gamepad", "joystick", "dice", "trophy", "swords", "car", "chat", "phone", "video", "users", "headset", "ghost"]],
   ["PC et écran", ["monitor", "laptop", "keyboard", "mouse", "globe", "folder", "camera", "movie", "tv", "lock", "power", "settings"]],
-  ["Divers", ["star", "heart", "zap", "flame", "check", "x", "alert", "alarm", "timer", "house", "coffee", "moon"]],
+  ["Divers", ["star", "heart", "zap", "flame", "check", "x", "alert", "alarm", "timer", "house", "coffee", "moon", "bulb", "lamp", "sun"]],
 ];
 
 const NAME_PREFIX = "icon:";   // la même écriture que sur le PC (config.go)

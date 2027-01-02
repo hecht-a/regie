@@ -1,7 +1,7 @@
 import { applyLevels } from "./meters";
 import { applyState } from "./mixer";
 import { getState, setState } from "./store";
-import type { Levels, MixerState, SystemUsage, Track } from "./types";
+import type { Levels, MixerState, SystemUsage, Track, LightsState } from "./types";
 
 // Connexion au serveur : l'état et les niveaux arrivent par Server-Sent Events.
 
@@ -55,6 +55,9 @@ function connect() {
   });
   source.addEventListener("system", event => {
     setState({ system: JSON.parse(event.data) as SystemUsage });
+  });
+  source.addEventListener("lights", event => {
+    setState({ lights: JSON.parse(event.data) as LightsState });
   });
   source.addEventListener("playing", event => {
     setState({ playing: JSON.parse(event.data) as Track, playingAt: performance.now() });

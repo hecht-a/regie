@@ -166,6 +166,7 @@ function ChannelFader({ macro }: { macro: Macro }) {
 // Volume des applications : une seule relecture pour tous les curseurs à l'écran.
 const SOUND_REFRESH_MS = 1500;
 const SOUND_ECHO_MS = 1500;
+const LIGHT_ECHO_MS = 2500;   // un groupe n'est commandé qu'une fois par seconde, puis le pont redit son état
 const soundWatchers = new Set<(apps: AppSound[]) => void>();
 let soundTimer: ReturnType<typeof setInterval> | undefined;
 let lastSounds: AppSound[] = [];
@@ -229,6 +230,44 @@ function SoundFader({ macro }: { macro: Macro }) {
   );
 }
 
+const sendLight = createLatestSender<{ ref: string; on: boolean; brightness: number }>(request => post("/api/lights/set", request), report);
+
+// Luminosité d'une lampe ou d'une pièce. Bouger le curseur l'allume ; le pont ne commande
+// un groupe qu'une fois par seconde, la dernière position du doigt est toujours envoyée.
+function LightFader({ macro }: { macro: Macro }) {
+  const ref = macro.light ?? "";
+  const target = useStore(state => state.lights.targets.find(other => other.ref === ref));
+  const [moved, setMoved] = useState<number | null>(null);   // valeur du doigt, le temps que le pont la confirme
+  useEffect(() => {
+    if (moved === null) return;
+    const timer = setTimeout(() => setMoved(null), LIGHT_ECHO_MS);
+    return () => clearTimeout(timer);
+  }, [moved]);
+  if (!target) {
+    return <Shell macro={macro} kind="fader"><span className="live-text"><strong>{macro.label}</strong><small>Lumière indisponible</small></span></Shell>;
+  }
+  const percent = moved ?? target.brightness;
+  return (
+    <Shell macro={macro} kind="fader">
+      <span className="live-text"><strong>{macro.label}</strong><small>{moved === null && !target.on ? "éteinte" : `${percent} %`}</small></span>
+      <input
+        type="range"
+        min={1}
+        max={100}
+        step={1}
+        aria-label={`Luminosité de ${target.name}`}
+        value={percent}
+        onChange={event => {
+          const brightness = Number(event.target.value);
+          setMoved(brightness);
+          sendLight(ref, { ref, on: true, brightness });
+        }}
+      />
+    </Shell>
+  );
+}
+
 export function FaderCell({ macro }: { macro: Macro }) {
+  if (macro.light) return <LightFader macro={macro} />;
   return macro.sound ? <SoundFader macro={macro} /> : <ChannelFader macro={macro} />;
 }
