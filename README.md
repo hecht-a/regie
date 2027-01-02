@@ -443,7 +443,8 @@ partagés par tous les appareils. Le verrou, la largeur des macros et l'épaisse
 chaque appareil.
 
 Sur une tablette dédiée, « Garder l'écran allumé » (Apparence, par appareil) empêche la
-mise en veille tant que Régie est affichée. Les navigateurs réservent cette fonction aux
+mise en veille tant que Régie est affichée (sur iPad et iPhone, depuis l'écran d'accueil :
+à partir d'iOS 18.4). Les navigateurs réservent cette fonction aux
 pages en HTTPS : il faut d'abord passer la tablette en connexion sécurisée, ci-dessous.
 
 ## Connexion sécurisée (HTTPS)
@@ -454,9 +455,10 @@ certificat de son serveur. Chaque appareil doit s'y fier une fois. Le guide est 
 Réglages › Régie › « Connexion sécurisée », à ouvrir sur l'appareil à préparer :
 
 1. « Télécharger le certificat » (dans Safari ; l'adresse est aussi affichée en clair).
-2. Réglages de l'iPad ou de l'iPhone : « Profil téléchargé », puis « Installer ».
-3. Réglages › Général › Informations › Réglages des certificats : activer la confiance
-   pour « Régie ».
+2. Réglages de l'iPad ou de l'iPhone : « Profil téléchargé », puis « Installer » (sans
+   attendre : l'appareil oublie un profil laissé en attente plus de quelques minutes).
+3. Réglages › Général › Informations › Réglages de confiance des certificats : activer
+   la confiance totale pour « Régie ».
 4. « Ouvrir Régie en connexion sécurisée » : le lien garde le code d'accès et emporte les
    réglages de l'appareil (thème, habillage, raccourcis…), que le navigateur ne partage
    pas entre la page en HTTP et la page en HTTPS.

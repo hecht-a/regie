@@ -209,7 +209,7 @@ export function InterfacePanel() {
         id="keep-awake"
         title="Garder l'écran allumé"
         detail={canStayAwake
-          ? "Tant que Régie est affichée, cet appareil ne se met pas en veille"
+          ? "Tant que Régie est affichée, cet appareil ne se met pas en veille (iPad et iPhone : à partir d'iOS 18.4)"
           : "Demande une page sécurisée : voir « Connexion sécurisée » dans les réglages de Régie (la roue)"}
         checked={awake && canStayAwake}
         disabled={!canStayAwake}

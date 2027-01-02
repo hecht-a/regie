@@ -48,8 +48,8 @@ export function SecureAccess() {
               <a id="https-certificate" className="sheet-action" href={state.certificate}>Télécharger le certificat</a>
               <small>Dans Safari. Depuis l'icône de l'écran d'accueil, si rien ne se passe, ouvre cette adresse dans Safari : <code>{`${location.origin}${state.certificate ?? ""}`}</code></small>
             </li>
-            <li>Dans l'appli Réglages : « Profil téléchargé », puis « Installer ».</li>
-            <li>Toujours dans Réglages : Général › Informations › Réglages des certificats, et active la confiance pour « Régie ».</li>
+            <li>Dans l'appli Réglages : « Profil téléchargé », puis « Installer ». <small>Dans les minutes qui suivent : l'appareil oublie vite un profil laissé en attente.</small></li>
+            <li>Toujours dans Réglages : Général › Informations › Réglages de confiance des certificats, et active la confiance totale pour « Régie ».</li>
             <li>
               <a id="https-open" className="sheet-action" href={state.url ? transferLink(state.url) : undefined}>Ouvrir Régie en connexion sécurisée</a>
               <small>Tes réglages de cet appareil (thème, raccourcis, habillage…) suivent.</small>
