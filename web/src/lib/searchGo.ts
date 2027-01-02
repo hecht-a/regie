@@ -39,14 +39,22 @@ export function goTo(target: SearchTarget) {
       });
       pointAt(() => document.querySelector(`#${target.bank} .channel[data-index="${target.index}"]`));
       return;
+    case "preset":
+      glide(() => openScenes("presets"));
+      pointAt(() => document.querySelector(`#scenes-page [data-preset-card="${CSS.escape(target.name)}"][data-bank="${target.bank}"]`));
+      return;
+    case "device":
+      glide(() => openScenes("devices"));
+      pointAt(() => document.querySelector(`#scenes-page [data-device-card="${target.bank}-${target.index}"]`));
+      return;
     case "scene":
-      glide(openScenes);
+      glide(() => openScenes("scenes"));
       pointAt(() => document.querySelector(`#scenes-page .scene-card[data-scene="${CSS.escape(target.name)}"]`));
       return;
     case "page":
       glide(() => {
         if (target.page === "apps") openApps();
-        else if (target.page === "scenes") openScenes();
+        else if (target.page === "scenes") openScenes(target.library);
         else showScreen(target.page);
         if (target.padPage) setPadPage(target.padPage);
       });

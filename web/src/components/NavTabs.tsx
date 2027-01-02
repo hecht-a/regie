@@ -38,7 +38,7 @@ export function NavTabs() {
     <nav className="nav-tabs" aria-label="Pages">
       <Tab id="pad-toggle" icon="grid" current={page === "pad"} onClick={() => showScreen("pad")}>Pavé</Tab>
       <Tab id="mix-toggle" icon="sliders" current={isMixPage(page)} onClick={openMix}>Mixage</Tab>
-      <Tab id="scenes-open" icon="book" current={page === "scenes"} disabled={blocked} onClick={openScenes}>Bibliothèque</Tab>
+      <Tab id="scenes-open" icon="book" current={page === "scenes"} disabled={blocked} onClick={() => openScenes()}>Bibliothèque</Tab>
     </nav>
   );
 }

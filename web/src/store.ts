@@ -20,6 +20,7 @@ export type Page = Screen | "apps" | "scenes" | "settings";
 export const SIDE_TABS: readonly SettingsTab[] = ["macros", "channels", "interface"];
 export const isSideTab = (tab: SettingsTab) => SIDE_TABS.includes(tab);
 export type ShownTab = Bank | "macros";
+export type LibraryView = "scenes" | "presets" | "devices";
 export type SettingsTab = "channels" | "scenes" | "macros" | "interface" | "help" | "app";
 // Épaisseur du trait des icônes de Régie.
 export type IconStroke = "thin" | "normal" | "bold";
@@ -120,6 +121,7 @@ export interface AppState {
   settings: { open: boolean; tab: SettingsTab };
   apps: boolean;                      // volume des applications du PC : fenêtre, ou page sur tablette
   scenes: boolean;                    // page des scènes, sur tablette
+  library: LibraryView;               // volet de la bibliothèque affiché, sur tablette
   macroEditor: MacroEditorRequest | null;   // bouton en cours de création ou de modification
   padPage: string;                    // page du pavé affichée ; vide : la première
   iconStroke: IconStroke;             // retenue sur cet appareil
@@ -184,6 +186,7 @@ let state: AppState = {
   settings: { open: false, tab: "channels" },
   apps: false,
   scenes: false,
+  library: "scenes",
   macroEditor: null,
   padPage: "",
   iconStroke: storedIconStroke(),

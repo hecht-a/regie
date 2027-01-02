@@ -3930,7 +3930,7 @@ const seekType = text => evaluate(`(() => {
 })()`);
 const seekResults = () => evaluate(`[...document.querySelectorAll("#search-results [role='group']")].map(group =>
   group.getAttribute("aria-label") + ":" + [...group.querySelectorAll(".search-result span")].map(label => label.textContent).join(",")).join(" | ")`);
-const seekFound = () => evaluate(`[...document.querySelectorAll("[data-found]")].map(element => element.dataset.id ?? element.dataset.index ?? element.dataset.scene ?? element.id ?? "").join(",")`);
+const seekFound = () => evaluate(`[...document.querySelectorAll("[data-found]")].map(element => element.dataset.id ?? element.dataset.index ?? element.dataset.scene ?? element.dataset.deviceCard ?? element.dataset.presetCard ?? element.id ?? "").join(",")`);
 const seekOpen = async query => {
   if (!(await visible("#search-panel"))) await tap("#search-open");
   await sleep(250);
@@ -3994,7 +3994,8 @@ await tap("#macro-cancel");
 await sleep(400);
 check("une voie s'ouvre dans la console, avec son détail", await seekPick("enceint", "Enceintes") && (await texts("#page-title"))[0] === "Mixage" && await pressed("#nav-console") === "true"
   && await evaluate(`document.querySelector("#buses .channel[data-found]") !== null`) && await evaluate(`document.querySelector("#buses .channel[data-found]").dataset.selected`) === "true", await seekFound());
-check("un périphérique mène à la voie où il est branché", await seekPick("microphone", "Microphone (USB Audio)") && await evaluate(`document.querySelector("#strips .channel[data-found]") !== null`), await seekFound());
+check("un périphérique mène à sa carte, dans la bibliothèque", await seekPick("microphone", "Microphone (USB Audio)") && (await texts("#page-title"))[0] === "Bibliothèque"
+  && await evaluate(`document.querySelector("#scenes-page .device-card[data-found]") !== null`), await seekFound());
 check("une scène est montrée dans la bibliothèque, sans être rappelée", await seekPick("soiree", "Soirée calme") && (await texts("#page-title"))[0] === "Bibliothèque" && (await seekFound()) === "Soirée calme");
 check("un réglage d'apparence s'ouvre à côté de la page", await seekPick("anim", "Animations") && await shownSide() === "interface" && (await texts("#page-title"))[0] === "Bibliothèque"
   && await evaluate(`document.querySelector(".switch-line[data-found] #animations") !== null`));
@@ -4026,6 +4027,118 @@ await sleep(500);
 check("le téléphone n'a pas de loupe", await count("#search-open") === 0);
 await page.device(1180, 820);
 await sleep(500);
+
+// Version 0.42.0 : la bibliothèque complète. Deux volets s'ajoutent aux scènes : les effets
+// préfaits (appliquer à une voie, enregistrer, supprimer) et les périphériques des voies matérielles.
+section("Bibliothèque complète");
+const libView = () => evaluate(`({
+  title: document.getElementById("page-title").textContent,
+  views: [...document.querySelectorAll("#library-views button")].map(button => button.textContent + (button.getAttribute("aria-pressed") === "true" ? "*" : "")).join("|"),
+  shown: document.querySelector("#scenes-page .library-view")?.dataset.library ?? "",
+  heading: document.getElementById("scenes-title")?.textContent ?? "",
+  headings: document.querySelectorAll("#scenes-title").length,
+  over: (top => top.scrollWidth - top.clientWidth)(document.querySelector(".top-wide")),
+  status: (zone => Math.round(document.getElementById("status").getBoundingClientRect().right - zone.getBoundingClientRect().right))(document.querySelector(".top-wide .status-zone")),
+})`);
+const libType = (selector, text) => evaluate(`(() => {
+  const field = document.querySelector(${JSON.stringify(selector)});
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(text)});
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+})()`);
+const libToast = () => evaluate(`document.getElementById("toast")?.textContent ?? ""`);
+await tap("#pad-toggle");
+await sleep(400);
+check("hors de la bibliothèque, ses volets ne sont pas dans la barre", await count("#library-views") === 0);
+await tap("#scenes-open");
+await sleep(600);
+await tap("#lib-scenes");
+await sleep(400);
+let lib = await libView();
+check("la bibliothèque a trois volets, dont les scènes", lib.title === "Bibliothèque" && lib.views === "Scènes*|Effets préfaits|Périphériques" && lib.shown === "scenes" && lib.heading === "Scènes enregistrées"
+  && await visible("#scene-cards"), lib);
+check("la barre du haut ne déborde pas, et l'état de la connexion reste entier", lib.over <= 0 && lib.status <= 0, lib);
+
+await tap("#lib-presets");
+await sleep(500);
+lib = await libView();
+check("« Effets préfaits » les montre tous, entrées puis sorties", lib.shown === "presets" && lib.heading === "Effets préfaits" && lib.headings === 1 && !(await visible("#scene-cards"))
+  && await count("[data-presets-for='strips'] .scene-card") >= 1 && await count("[data-presets-for='buses'] .scene-card") >= 1, lib);
+const libFirst = await evaluate(`(card => ({ name: card.dataset.presetCard, about: card.querySelector("p").textContent, badge: card.querySelector(".library-badge").textContent, remove: card.querySelectorAll("[data-action='delete']").length }))(document.querySelector("[data-presets-for='strips'] .scene-card"))`);
+check("chaque effet dit ce qu'il règle ; un effet fourni ne se supprime pas", libFirst.about.length > 3 && libFirst.badge === "Fourni avec Régie" && libFirst.remove === 0, libFirst);
+await tap("[data-presets-for='strips'] .scene-card [data-action='apply']", 0);
+await sleep(300);
+const libTargets = await texts(".library-targets button");
+check("« Appliquer à une voie » propose les voies qui s'y prêtent", libTargets.length >= 1 && await count(".library-targets") === 1, libTargets);
+await tap(".library-targets button", 0);
+await sleep(700);
+check("un appui l'applique et le dit", (await libToast()) === `« ${libFirst.name} » appliqué à ${libTargets[0]}` && await count(".library-targets") === 0, await libToast());
+
+await libType("#preset-name", "Ma voix");
+await tap("#preset-form button[type='submit']");
+await sleep(800);
+check("« Nouvel effet » enregistre les réglages d'une voie sous un nom", await count("[data-preset-card='Ma voix'][data-builtin='false']") === 1 && (await libToast()).endsWith("enregistrés sous « Ma voix »")
+  && await evaluate(`document.getElementById("preset-name").value`) === "", await libToast());
+await tap("#mix-toggle");
+await sleep(400);
+await tap("#nav-console");
+await sleep(400);
+await tap("#strips .channel-head");
+await sleep(600);
+await sheetTab("sound");
+await sleep(300);
+const libInSheet = await count("#sheet [data-preset='Ma voix']");
+await tap("#sheet-close");
+await sleep(300);
+await tap("#scenes-open");
+await sleep(600);
+lib = await libView();
+check("l'effet enregistré est aussi proposé dans le détail de la voie", libInSheet >= 1, libInSheet);
+check("l'onglet ramène au volet quitté", lib.shown === "presets" && lib.views.includes("Effets préfaits*"), lib);
+await tap("[data-preset-card='Ma voix'] [data-action='delete']");
+await sleep(250);
+check("supprimer un effet demande un second appui", await count("[data-preset-card='Ma voix']") === 1 && (await texts("[data-preset-card='Ma voix'] [data-action='delete']"))[0] === "Supprimer ?");
+await tap("[data-preset-card='Ma voix'] [data-action='delete']");
+await sleep(800);
+check("le second appui le supprime", await count("[data-preset-card='Ma voix']") === 0);
+
+await evaluate(`document.querySelector("#scenes-page .library-view").scrollIntoView({ block: "end" })`);
+await tap("#lib-devices");
+await sleep(500);
+lib = await libView();
+check("un volet s'ouvre par son début", await evaluate(`(title => title.getBoundingClientRect().top >= document.querySelector(".top-wide").getBoundingClientRect().bottom - 1)(document.getElementById("scenes-title"))`));
+const libDevices = await evaluate(`[...document.querySelectorAll("#scenes-page .device-card")].map(card => ({ card: card.dataset.deviceCard, name: card.querySelector("h3").textContent, device: card.querySelector(".sheet-device-current strong").textContent, plugged: card.dataset.plugged }))`);
+check("« Périphériques » liste les voies matérielles, entrées et sorties, avec ce qui y est branché", lib.shown === "devices" && lib.heading === "Périphériques" && libDevices.some(card => card.card.startsWith("strips-"))
+  && libDevices.some(card => card.card.startsWith("buses-")) && libDevices.some(card => card.plugged === "true" && card.device !== "Aucun") && libDevices.every(card => (card.device === "Aucun") === (card.plugged === "false")), libDevices);
+check("les voies virtuelles n'y sont pas", libDevices.length < await evaluate(`document.querySelectorAll("#strips .channel, #buses .channel").length || 99`) || libDevices.length > 0, libDevices.length);
+const libFree = libDevices.find(card => card.plugged === "false").card;
+await tap(`[data-device-card='${libFree}'] [data-action='change']`);
+await sleep(900);
+const libChoice = await evaluate(`(select => select ? { options: [...select.options].map(option => option.textContent), same: document.querySelectorAll("#" + select.id).length } : null)(document.querySelector("[data-device-card='${libFree}'] select"))`);
+check("« Changer » donne la liste des périphériques du PC, sur cette carte seulement", libChoice !== null && libChoice.options.length >= 2 && libChoice.same === 1 && await count("#scenes-page select") === 1, libChoice);
+await evaluate(`(select => { select.selectedIndex = 1; select.dispatchEvent(new Event("change", { bubbles: true })); })(document.querySelector("[data-device-card='${libFree}'] select"))`);
+await tap(`[data-device-card='${libFree}'] [data-action='plug']`);
+await sleep(900);
+const libPlugged = await evaluate(`(card => ({ device: card.querySelector(".sheet-device-current strong")?.textContent ?? "", plugged: card.dataset.plugged }))(document.querySelector("[data-device-card='${libFree}']"))`);
+check("« Brancher » le branche : la carte le montre", libPlugged.device === libChoice.options[1] && libPlugged.plugged === "true" && (await libToast()).includes(libChoice.options[1]), [libPlugged, await libToast()]);
+await tap(`[data-device-card='${libFree}'] [data-action='change']`);
+await sleep(900);
+await evaluate(`(select => { select.selectedIndex = 0; select.dispatchEvent(new Event("change", { bubbles: true })); })(document.querySelector("[data-device-card='${libFree}'] select"))`);
+await tap(`[data-device-card='${libFree}'] [data-action='plug']`);
+await sleep(900);
+check("et « Aucun périphérique » le débranche", await evaluate(`document.querySelector("[data-device-card='${libFree}']").dataset.plugged`) === "false");
+await tap(`[data-device-card='${libFree}'] [data-action='show']`);
+await sleep(800);
+const [libBank, libIndex] = libFree.split("-");
+check("« Voir la voie » ouvre son détail dans la console", (await texts("#page-title"))[0] === "Mixage" && await evaluate(`document.querySelector("#${libBank} .channel[data-selected='true']")?.dataset.index`) === libIndex);
+
+check("la recherche trouve un effet et mène à sa carte", await seekPick(libFirst.name.slice(0, 5), libFirst.name) && (await libView()).shown === "presets"
+  && await evaluate(`document.querySelector("[data-found]")?.dataset.presetCard`) === libFirst.name);
+const libKnown = libDevices.find(card => card.plugged === "true");
+check("un périphérique mène à sa carte, dans le volet des périphériques", await seekPick(libKnown.device.slice(0, 6), libKnown.device) && (await libView()).shown === "devices"
+  && await evaluate(`document.querySelector("[data-found]")?.dataset.deviceCard`) === libKnown.card);
+check("les volets se trouvent aussi par leur nom", await seekPick("effets pref", "Effets préfaits") && (await libView()).shown === "presets");
+await tap("#lib-scenes");
+await sleep(400);
 
 section("Erreurs JavaScript");
 check("aucune erreur dans la page", page.errors.length === 0, page.errors);

@@ -1,20 +1,22 @@
-import type { SettingsTab } from "../store";
+import type { LibraryView, SettingsTab } from "../store";
 import { BANK_CAPTIONS, type Bank, type Channel, type Macro, type MixerState } from "../types";
 import { foldersOf } from "./folders";
 import { displayName, formatNumber, originalName } from "./format";
 import { iconName } from "./icons";
 
 // Recherche de la tablette : un index bâti sur ce que Régie sait déjà (boutons, voies, scènes,
-// périphériques, pages et réglages). Un résultat mène à l'endroit voulu ; il ne déclenche rien.
+// effets préfaits, périphériques, pages et réglages). Un résultat mène à l'endroit voulu ; il ne déclenche rien.
 
-export type SearchGroup = "macros" | "channels" | "scenes" | "devices" | "pages" | "settings";
+export type SearchGroup = "macros" | "channels" | "scenes" | "presets" | "devices" | "pages" | "settings";
 export type SearchPage = "pad" | "console" | "patch" | "apps" | "scenes";
 
 export type SearchTarget =
   | { kind: "macro"; id: number }
   | { kind: "channel"; bank: Bank; index: number }
   | { kind: "scene"; name: string }
-  | { kind: "page"; page: SearchPage; padPage?: string }
+  | { kind: "preset"; bank: Bank; name: string }
+  | { kind: "device"; bank: Bank; index: number }
+  | { kind: "page"; page: SearchPage; padPage?: string; library?: LibraryView }
   | { kind: "setting"; tab: SettingsTab; anchor?: string };
 
 export interface SearchResult {
@@ -34,11 +36,12 @@ export const GROUP_CAPTIONS: Record<SearchGroup, string> = {
   macros: "Boutons",
   channels: "Voies",
   scenes: "Scènes",
+  presets: "Effets préfaits",
   devices: "Périphériques",
   pages: "Pages",
   settings: "Réglages",
 };
-const GROUP_ORDER: SearchGroup[] = ["macros", "channels", "scenes", "devices", "pages", "settings"];
+const GROUP_ORDER: SearchGroup[] = ["macros", "channels", "scenes", "presets", "devices", "pages", "settings"];
 const GROUP_MAX = 4;   // au-delà, la liste ne tient plus au-dessus du clavier
 
 // Sans accent ni majuscule : « scene » trouve « Scène ».
@@ -49,7 +52,9 @@ const PAGES: Entry[] = [
   { key: "page-console", group: "pages", icon: "sliders", label: "Faders", hint: "Mixage", words: "console mixage voies volume", target: { kind: "page", page: "console" } },
   { key: "page-patch", group: "pages", icon: "link", label: "Câblage", hint: "Mixage", words: "liens routage sorties effets envois", target: { kind: "page", page: "patch" } },
   { key: "page-apps", group: "pages", icon: "volume", label: "Applis", hint: "Mixage", words: "applications volume par application", target: { kind: "page", page: "apps" } },
-  { key: "page-scenes", group: "pages", icon: "book", label: "Bibliothèque", hint: "Les scènes", words: "scenes enregistrer rappeler", target: { kind: "page", page: "scenes" } },
+  { key: "page-scenes", group: "pages", icon: "layers", label: "Scènes", hint: "Bibliothèque", words: "enregistrer rappeler", target: { kind: "page", page: "scenes", library: "scenes" } },
+  { key: "page-presets", group: "pages", icon: "sliders", label: "Effets préfaits", hint: "Bibliothèque", words: "egaliseur compresseur porte traitements", target: { kind: "page", page: "scenes", library: "presets" } },
+  { key: "page-devices", group: "pages", icon: "link", label: "Périphériques", hint: "Bibliothèque", words: "micro casque carte son brancher", target: { kind: "page", page: "scenes", library: "devices" } },
 ];
 
 const setting = (tab: SettingsTab, where: string, icon: string) => (label: string, anchor: string, words = ""): Entry => ({
@@ -110,7 +115,7 @@ function channelEntries(bank: Bank, channels: readonly Channel[]): Entry[] {
     const state = [originalName(channel) || BANK_CAPTIONS[bank], `${formatNumber(channel.gain)} dB`, channel.mute ? "coupée" : "", channel.hidden ? "masquée" : ""].filter(Boolean).join(" · ");
     const target: SearchTarget = { kind: "channel", bank, index };
     const entries: Entry[] = [{ key: `${bank}-${index}`, group: "channels", icon: iconName(channel.icon) || "fader", label: name, hint: state, words: `${channel.name} ${channel.group}`, target }];
-    if (channel.device) entries.push({ key: `device-${bank}-${index}`, group: "devices", icon: "link", label: channel.device, hint: `branché sur ${name}`, words: "", target });
+    if (channel.device) entries.push({ key: `device-${bank}-${index}`, group: "devices", icon: "link", label: channel.device, hint: `branché sur ${name}`, words: "", target: { kind: "device", bank, index } });
     return entries;
   });
 }
@@ -122,7 +127,14 @@ function entriesOf(server: MixerState): Entry[] {
   const scenes: Entry[] = server.scenes.map(name => ({
     key: `scene-${name}`, group: "scenes", icon: "layers", label: name, hint: name === server.activeScene ? "scène active" : "dans la bibliothèque", words: "scene", target: { kind: "scene", name },
   }));
-  return [...macroEntries(server.macros, server.macroPages), ...channelEntries("strips", server.strips), ...channelEntries("buses", server.buses), ...scenes, ...padPages, ...PAGES, ...SETTINGS];
+  const presets: Entry[] = server.presets.map(preset => {
+    const bank: Bank = preset.target === "strip" ? "strips" : "buses";
+    return {
+      key: `preset-${bank}-${preset.name}`, group: "presets", icon: "sliders", label: preset.name, hint: bank === "strips" ? "pour les entrées" : "pour les sorties",
+      words: "effet prefait", target: { kind: "preset", bank, name: preset.name },
+    };
+  });
+  return [...macroEntries(server.macros, server.macroPages), ...channelEntries("strips", server.strips), ...channelEntries("buses", server.buses), ...scenes, ...presets, ...padPages, ...PAGES, ...SETTINGS];
 }
 
 const AROUND_MIN = 3;   // en dessous, un mot ne se cherche que dans le libellé : « a » trouverait tout

@@ -3325,14 +3325,35 @@ html[data-motion="on"] :is(button.macro, .live-scenes button, .choice-options bu
 }
 html[data-motion="off"] [data-found] { animation: none; }
 
-/* Sur les faders, « Voies affichées » et la loupe prennent la place des mots : la pastille de
+/* Sur les faders et dans la bibliothèque, les vues et la loupe prennent la place des mots : la pastille de
    scène perd son intitulé et, une fois connecté, l'état se réduit à son point. Hors ligne, le
    mot revient, et ce sont les jauges du PC qui cèdent la place. */
 @media (min-width: 720px) {
-  .top-wide[data-page="console"] .scene-pill small { display: none; }
-  .top-wide[data-page="console"] .status[data-state="online"] { width: 8px; overflow: hidden; }
+  .top-wide:is([data-page="console"], [data-page="scenes"]) .scene-pill small { display: none; }
+  .top-wide:is([data-page="console"], [data-page="scenes"]) .status[data-state="online"] { width: 8px; overflow: hidden; }
   .top-wide .status { flex: none; }
   .top-wide .system { min-width: 0; overflow: hidden; }
-  .top-wide[data-page="console"] .status-zone { gap: 12px; }
-  .top-wide[data-page="console"] .gauge-bar { width: 24px; }
+  .top-wide:is([data-page="console"], [data-page="scenes"]) .status-zone { gap: 12px; }
+  .top-wide:is([data-page="console"], [data-page="scenes"]) .gauge-bar { width: 24px; }
+}
+
+/* Bibliothèque complète (v0.42.0) : effets préfaits et périphériques, en cartes comme les scènes. */
+@media (min-width: 720px) {
+  .library-view { display: flex; flex-direction: column; gap: 14px; }
+  .library-section { display: flex; flex-direction: column; gap: 10px; }
+  .sheet .library-caption { margin: 6px 2px 0; color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .library-card { min-height: 204px; }
+  .device-card { min-height: 0; }
+  .library-card .scene-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .library-badge { overflow: hidden; color: var(--muted); font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .library-targets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .scene-card .library-targets button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--control); font-size: 14px; }
+  .library-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .library-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: auto; }
+  .library-form select { grid-column: 1 / -1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; }
+  .device-card .sheet-device { margin-top: auto; }
+  .device-card .sheet-device[data-open="true"] { grid-template-columns: minmax(0, 1fr) auto; }
+  .device-card .sheet-device select { grid-column: 1 / -1; min-width: 0; }
+  .device-card[data-plugged="false"] .sheet-device-current strong { color: var(--muted); }
+  .scene-card[data-found] { border-radius: 16px; }
 }

@@ -10,6 +10,7 @@ import { useStore } from "../store";
 import { EFFECT_LEVEL_MAX, TARGETS, effectName, type Bank, type Channel, type LinkSelection, type MixerState, type PresetInfo } from "../types";
 import { closeLinkSheet, notify, report, showToast } from "../ui";
 import { EqEditor } from "./EqEditor";
+import { PRESET_NAME_MAX } from "./LibraryPresets";
 import { Surface } from "./Surface";
 
 // Panneau de la vue des liens, ouvert en bas de l'écran pour laisser voir le lien choisi.
@@ -22,7 +23,6 @@ const LEVEL_STEP = 0.5;
 const NEW_LEVEL = 4;   // niveau donné à l'envoi et au retour d'un effet partagé qu'on ajoute
 const RANGE_STEPS: Record<string, number> = { dB: 0.5, "demi-tons": 0.5, "%": 5, ms: 5 };
 const PAD_KEY_STEP = 0.05;   // pas d'une flèche du clavier sur un pavé
-const PRESET_NAME_MAX = 24;
 
 interface Props {
   server: MixerState;

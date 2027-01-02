@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useSecondTap } from "../hooks/useSecondTap";
 import { deleteScene, recallScene, renameScene, replaceScene, saveNewScene, SCENE_NAME_MAX, SCENES_MAX } from "../lib/scenes";
 import { useStore } from "../store";
 import { closeScenes } from "../ui";
 import { Glyph } from "./Glyph";
+import { LibraryDevices } from "./LibraryDevices";
+import { LibraryPresets } from "./LibraryPresets";
 import { Surface } from "./Surface";
 
 // Page des scènes, sur tablette : une carte par scène, d'où on la rappelle, la remplace par
@@ -95,12 +97,11 @@ function NewSceneCard() {
 
 const NO_SCENES: string[] = [];
 
-export function ScenesPage() {
-  const open = useStore(state => state.scenes);
+function ScenesView() {
   const scenes = useStore(state => state.server?.scenes) ?? NO_SCENES;
   const active = useStore(state => state.server?.activeScene);
   return (
-    <Surface id="scenes-page" className="sheet scenes-page" labelledBy="scenes-title" open={open} onClose={closeScenes} wide="page">
+    <>
       <header className="page-caption">
         <h2 id="scenes-title" className="group-caption">Scènes enregistrées</h2>
         <p>Une scène retient les gains, les mutes et les envois de toutes les voies.</p>
@@ -111,6 +112,26 @@ export function ScenesPage() {
       </ul>
       {scenes.length === 0 && <p id="scenes-empty" className="sheet-hint">Aucune scène pour l'instant. Règle ta console, puis enregistre-la sous un nom.</p>}
       {scenes.length >= SCENES_MAX && <p className="sheet-hint">{SCENES_MAX} scènes au plus : supprimes-en une pour en enregistrer une autre.</p>}
+    </>
+  );
+}
+
+// La bibliothèque : ce qu'on a enregistré ou branché, en trois volets choisis dans la barre du haut.
+export function ScenesPage() {
+  const open = useStore(state => state.scenes);
+  const view = useStore(state => state.library);
+  const top = useRef<HTMLDivElement>(null);
+  // Un volet s'ouvre par son début, pas là où le précédent avait défilé.
+  useLayoutEffect(() => {
+    top.current?.scrollIntoView({ block: "start" });
+  }, [view]);
+  return (
+    <Surface id="scenes-page" className="sheet scenes-page" labelledBy="scenes-title" open={open} onClose={closeScenes} wide="page">
+      <div ref={top} className="library-view" data-library={view}>
+        {view === "scenes" && <ScenesView />}
+        {view === "presets" && <LibraryPresets />}
+        {view === "devices" && <LibraryDevices />}
+      </div>
     </Surface>
   );
 }

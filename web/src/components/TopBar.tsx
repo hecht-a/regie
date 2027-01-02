@@ -8,9 +8,9 @@ import { Glyph } from "./Glyph";
 import { isMixPage } from "./NavTabs";
 import { Search } from "./Search";
 import { toggle } from "../mixer";
-import { currentPage, isSideTab, useStore, type Page, type ShownTab } from "../store";
+import { currentPage, isSideTab, useStore, type LibraryView, type Page, type ShownTab } from "../store";
 import { BANK_CAPTIONS } from "../types";
-import { closeSettings, leavePages, notify, openApps, openSettings, report, selectTab, setLocked, setResting, setScreen, showScreen, showToast } from "../ui";
+import { closeSettings, leavePages, notify, openApps, openScenes, openSettings, report, selectTab, setLocked, setResting, setScreen, showScreen, showToast } from "../ui";
 
 const UNLOCK_HOLD_MS = 800;   // durée d'appui sur le cadenas pour déverrouiller
 
@@ -297,6 +297,22 @@ function MixViews({ page }: { page: Page }) {
   );
 }
 
+// Les trois volets de la bibliothèque.
+const LIBRARY_VIEWS: { view: LibraryView; id: string; label: string }[] = [
+  { view: "scenes", id: "lib-scenes", label: "Scènes" },
+  { view: "presets", id: "lib-presets", label: "Effets préfaits" },
+  { view: "devices", id: "lib-devices", label: "Périphériques" },
+];
+
+function LibraryViews() {
+  const shown = useStore(state => state.library);
+  return (
+    <div id="library-views" className="mix-views" role="group" aria-label="Volets de la bibliothèque">
+      {LIBRARY_VIEWS.map(({ view, id, label }) => <button key={view} type="button" id={id} aria-pressed={shown === view} onClick={() => openScenes(view)}>{label}</button>)}
+    </div>
+  );
+}
+
 // Près de la console : quelles voies elle montre, et dans quel ordre. La rubrique s'ouvre à côté.
 function ShownChannels() {
   const blocked = useBlocked();
@@ -335,10 +351,11 @@ function WideBar() {
   const page = useStore(currentPage);
   const mix = isMixPage(page);
   return (
-    <header className="top top-wide" data-mix={mix || undefined} data-page={page}>
+    <header className="top top-wide" data-mix={mix || page === "scenes" || undefined} data-page={page}>
       <h1 id="page-title">{PAGE_TITLES[page]}</h1>
       <SceneMenu />
       {mix && <MixViews page={page} />}
+      {page === "scenes" && <LibraryViews />}
       {page === "console" && <ShownChannels />}
       <SoloAlert />
       <Status />

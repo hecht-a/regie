@@ -93,7 +93,7 @@ const deviceKey = (device: Device) => `${device.driver}:${device.name}`;
 
 // Le périphérique sur lequel la voie est branchée, et de quoi en changer : la liste est
 // celle que Voicemeeter donne sur le PC, demandée à l'ouverture.
-function DeviceField({ bank, index, channel }: ChannelProps) {
+export function DeviceField({ bank, index, channel, idPrefix = "sheet-device" }: ChannelProps & { idPrefix?: string }) {
   const target = TARGETS[bank];
   const [devices, setDevices] = useState<Device[] | null>(null);   // null : liste fermée
   const [loading, setLoading] = useState(false);
@@ -114,9 +114,9 @@ function DeviceField({ bank, index, channel }: ChannelProps) {
       <div className="sheet-device">
         <span className="sheet-device-current">
           <small>Périphérique</small>
-          <strong id="sheet-device-name">{channel.device || "Aucun"}</strong>
+          <strong id={`${idPrefix}-name`}>{channel.device || "Aucun"}</strong>
         </span>
-        <button type="button" id="sheet-device-change" className="sheet-action" disabled={loading} onClick={open}>{loading ? "Lecture…" : "Changer"}</button>
+        <button type="button" id={`${idPrefix}-change`} data-action="change" className="sheet-action" disabled={loading} onClick={open}>{loading ? "Lecture…" : "Changer"}</button>
       </div>
     );
   }
@@ -133,7 +133,7 @@ function DeviceField({ bank, index, channel }: ChannelProps) {
   const drivers = [...new Set(devices.map(device => device.driver))];
   return (
     <form className="sheet-device" data-open="true" onSubmit={apply}>
-      <select id="sheet-device" aria-label="Périphérique de la voie" value={chosen} onChange={event => setChosen(event.target.value)}>
+      <select id={idPrefix} aria-label="Périphérique de la voie" value={chosen} onChange={event => setChosen(event.target.value)}>
         <option value="">Aucun périphérique</option>
         {drivers.map(driver => (
           <optgroup key={driver} label={DRIVER_NAMES[driver] ?? driver}>
@@ -141,8 +141,8 @@ function DeviceField({ bank, index, channel }: ChannelProps) {
           </optgroup>
         ))}
       </select>
-      <button type="submit" id="sheet-device-apply" className="sheet-action">Brancher</button>
-      <button type="button" id="sheet-device-cancel" className="sheet-action" onClick={() => setDevices(null)}>Annuler</button>
+      <button type="submit" id={`${idPrefix}-apply`} data-action="plug" className="sheet-action">Brancher</button>
+      <button type="button" id={`${idPrefix}-cancel`} data-action="cancel" className="sheet-action" onClick={() => setDevices(null)}>Annuler</button>
       <p className="sheet-hint">Le même périphérique apparaît sous plusieurs pilotes : WDM est le plus courant. Le son de la voie se coupe un instant au changement.</p>
     </form>
   );
@@ -270,7 +270,7 @@ export function ColorField({ bank, index, channel, id = "sheet-swatches" }: Chan
 
 type Rubric = "sound" | "routes" | "position" | "look";
 
-const isPhysical = (channel: Channel) => channel.group === "in" || channel.group === "out";
+export const isPhysical = (channel: Channel) => channel.group === "in" || channel.group === "out";
 const kindOf = (bank: Bank, channel: Channel) => `${bank === "strips" ? "entrée" : "sortie"} ${isPhysical(channel) ? "matérielle" : "virtuelle"}`;
 
 interface RubricsProps extends ChannelProps {

@@ -3,7 +3,7 @@ import { folderItems } from "./lib/folders";
 import type { PadShape, PadStyle } from "./lib/look";
 import { placedShortcut, shortcutSlots } from "./lib/shortcuts";
 import { STORAGE_KEYS, store, storeFlag } from "./lib/storage";
-import { getState, isSideTab, setState, SHORTCUT_COUNT_MAX, type RestExit, type ShortcutDrop, type AppState, type IconStroke, type MacroPreset, type PinnedChannel, type Screen, type SettingsTab, type Skin, type ShownTab, type Theme, type UiFont } from "./store";
+import { getState, isSideTab, setState, SHORTCUT_COUNT_MAX, type RestExit, type ShortcutDrop, type AppState, type IconStroke, type MacroPreset, type PinnedChannel, type Screen, type SettingsTab, type Skin, type ShownTab, type Theme, type UiFont, type LibraryView } from "./store";
 import type { Bank, LinkSelection, MacroCell } from "./types";
 
 // Actions sur l'interface elle-même : messages, vues, fenêtres, verrou.
@@ -85,7 +85,8 @@ export function openApps() {
   setState(current => ({ ...shownPage(current, "apps"), macroEditor: null }));
 }
 export const closeApps = () => setState({ apps: false });
-export const openScenes = () => setState(current => ({ ...shownPage(current, "scenes"), macroEditor: null }));
+// La bibliothèque a trois volets : l'onglet y ramène sur le dernier regardé.
+export const openScenes = (library?: LibraryView) => setState(current => ({ ...shownPage(current, "scenes"), macroEditor: null, library: library ?? current.library }));
 export const closeScenes = () => setState({ scenes: false });
 
 // Quitte la page affichée : la vue du dessous reparaît.
