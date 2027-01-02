@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
@@ -258,5 +259,68 @@ func TestAuthorityCertificateIsServedForInstallation(t *testing.T) {
 	(&Server{}).authorityCertificate(recorder, httptest.NewRequest(http.MethodGet, authorityPath, nil))
 	if recorder.Code != http.StatusNotFound {
 		t.Errorf("code %d, 404 attendu", recorder.Code)
+	}
+}
+
+// La page en HTTP et la page en HTTPS gardent chacune leur accès : passer à l'une ne ferme pas l'autre.
+func TestEachProtocolKeepsItsOwnAccessCookie(t *testing.T) {
+	hub, err := NewHub(newDemoRemote(), ConfigStore{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := (&Server{hub: hub, token: testToken, port: "8787", assets: fstest.MapFS{"index.html": {Data: []byte("régie")}}}).Handler()
+	plain, secure := httptest.NewServer(handler), httptest.NewTLSServer(handler)
+	defer plain.Close()
+	defer secure.Close()
+
+	login := func(server *httptest.Server) map[string]*http.Cookie {
+		t.Helper()
+		response, err := server.Client().Get(server.URL + "/?" + tokenParam + "=" + testToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		cookies := map[string]*http.Cookie{}
+		for _, cookie := range response.Cookies() {
+			cookies[cookie.Name] = cookie
+		}
+		return cookies
+	}
+	status := func(server *httptest.Server, cookie *http.Cookie) int {
+		t.Helper()
+		request, err := http.NewRequest(http.MethodGet, server.URL+"/api/https", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.AddCookie(cookie)
+		response, err := server.Client().Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		return response.StatusCode
+	}
+
+	inClear, encrypted := login(plain), login(secure)
+	clearCookie, secureCookie := inClear[accessCookie(false)], encrypted[accessCookie(true)]
+	if len(inClear) != 1 || clearCookie == nil || clearCookie.Secure {
+		t.Fatalf("cookies de la page en HTTP : %+v", inClear)
+	}
+	if secureCookie == nil || !secureCookie.Secure || secureCookie.Name == clearCookie.Name {
+		t.Fatalf("cookies de la page en HTTPS : %+v", encrypted)
+	}
+	// L'ancien cookie « Secure » posé sous le nom de la page en HTTP est retiré : il l'empêchait de poser le sien.
+	if legacy := encrypted[accessCookie(false)]; legacy == nil || legacy.MaxAge >= 0 || !legacy.Secure {
+		t.Errorf("l'ancien cookie devrait être retiré : %+v", legacy)
+	}
+	if got := status(plain, clearCookie); got != http.StatusOK {
+		t.Errorf("page en HTTP avec son cookie : statut %d", got)
+	}
+	if got := status(secure, secureCookie); got != http.StatusOK {
+		t.Errorf("page en HTTPS avec son cookie : statut %d", got)
+	}
+	// Le cookie de la page en clair a pu être lu sur le réseau : il ne vaut pas pour la page chiffrée.
+	if got := status(secure, clearCookie); got != http.StatusUnauthorized {
+		t.Errorf("cookie de la page en HTTP présenté en HTTPS : statut %d, 401 attendu", got)
 	}
 }

@@ -118,19 +118,35 @@ func (s *Server) validToken(candidate string) bool {
 func (s *Server) login(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.validToken(r.URL.Query().Get(tokenParam)) {
+			// Un cookie par protocole. Le navigateur ne range les cookies ni par port ni par
+			// protocole : sous un seul nom, la page en HTTP ne pourrait plus poser le sien une
+			// fois que la page en HTTPS a posé un cookie « Secure », et répondrait « accès refusé ».
+			secure := r.TLS != nil
 			http.SetCookie(w, &http.Cookie{
-				Name: tokenCookie, Value: s.token, Path: "/", HttpOnly: true, Secure: r.TLS != nil,
+				Name: accessCookie(secure), Value: s.token, Path: "/", HttpOnly: true, Secure: secure,
 				SameSite: http.SameSiteStrictMode, MaxAge: int(cookieLifetime.Seconds()),
 			})
+			if secure {
+				// La v0.43.0 posait ce cookie « Secure » sous le nom de la page en HTTP : on le retire.
+				http.SetCookie(w, &http.Cookie{Name: tokenCookie, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+			}
 		}
 		w.Header().Set("Cache-Control", "no-cache")
 		next.ServeHTTP(w, r)
 	})
 }
 
+// accessCookie nomme le cookie d'accès de la page en HTTP ou de la page en HTTPS.
+func accessCookie(secure bool) string {
+	if secure {
+		return tokenCookie + "_s"
+	}
+	return tokenCookie
+}
+
 func (s *Server) protect(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie(tokenCookie)
+		cookie, err := r.Cookie(accessCookie(r.TLS != nil))
 		if err != nil || !s.validToken(cookie.Value) {
 			http.Error(w, "accès refusé : ouvrir le lien complet affiché sur le PC", http.StatusUnauthorized)
 			return
