@@ -119,6 +119,16 @@ runtime à installer.
     jour, démarrage, moteur audio, diagnostic) et Aide.
   Un panneau se referme par sa croix, par un second appui sur ce qui l'a ouvert, ou en
   changeant d'onglet. Pages, panneaux et fenêtre restent au-dessus du clavier.
+- **Recherche** (la loupe de la barre du haut, sur tablette) : quelques lettres trouvent un
+  bouton du pavé, une voie, une scène, un périphérique, une page ou un réglage, sans tenir
+  compte des accents. Un résultat mène à l'endroit voulu et y cercle un instant ce qu'on
+  cherchait ; il ne déclenche rien. Un bouton est montré sur sa page du pavé, dossier ouvert
+  s'il y est rangé (un bouton masqué ou en sommeil ouvre son éditeur) ; une voie ou un
+  périphérique ouvre le détail de la voie dans la console ; une scène est montrée dans la
+  Bibliothèque, sans être rappelée ; un réglage s'ouvre là où il se trouve (Apparence, Voies
+  affichées, Régie). Au clavier : les flèches, Entrée, Échap. Écran verrouillé, la loupe
+  est inactive. Sur les faders, la barre du haut se resserre pour lui faire place : la
+  pastille de scène perd son intitulé et l'état, une fois connecté, se réduit à son point.
 - **Messages** : chaque action des réglages est confirmée par un message bref, une
   erreur s'affiche en rouge. À la première ouverture, un message d'accueil renvoie vers
   l'aide ; il disparaît dès qu'une scène ou un bouton macro existe.
